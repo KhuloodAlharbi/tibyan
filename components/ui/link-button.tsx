@@ -1,6 +1,8 @@
 import { type VariantProps } from "class-variance-authority";
 import { type ComponentProps, type ReactNode } from "react";
 
+import { Link } from "@/i18n/navigation";
+
 import { Button, buttonVariants } from "./button";
 
 export interface LinkButtonProps {
@@ -12,6 +14,7 @@ export interface LinkButtonProps {
   size?: ComponentProps<typeof Button>["size"];
 }
 
+/** Internal paths keep the current locale; #anchors and mailto: stay plain. */
 export function LinkButton({
   href,
   children,
@@ -20,13 +23,20 @@ export function LinkButton({
   iconRight,
   size = "lg",
 }: LinkButtonProps) {
+  const content = (
+    <>
+      {icon}
+      {children}
+      {iconRight}
+    </>
+  );
   return (
     <Button variant={variant} size={size} asChild>
-      <a href={href}>
-        {icon}
-        {children}
-        {iconRight}
-      </a>
+      {href.startsWith("/") ? (
+        <Link href={href}>{content}</Link>
+      ) : (
+        <a href={href}>{content}</a>
+      )}
     </Button>
   );
 }

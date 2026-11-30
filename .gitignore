@@ -35,6 +35,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# pro
-/app/pro/
-/components/pro/
+# Thmanyah font files: licensed, never commit. Each developer downloads their own copy.
+/app/fonts/thmanyah/

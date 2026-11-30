@@ -7,27 +7,85 @@ AI regulatory assessment for bank requests (outsourcing, new products).
 
 The AI is advisory only, and every finding cites its regulation.
 
+**Status:** the landing page and the auth flow are done, in English and Arabic. Auth runs on a mock; see [docs/backend.md](docs/backend.md) to connect the real API.
+
 ## Stack
 
-Next.js (App Router), TypeScript, Tailwind CSS v4, shadcn/ui.
+Next.js 16 (App Router), TypeScript, Tailwind CSS v4, shadcn/ui, next-intl, react-hook-form + zod.
 
-## Run locally
+## Setup
+
+### 1. Fonts (required)
+
+TIBYAN uses the **Thmanyah** fonts: Sans for the interface, Serif Text for Arabic headlines. The files are licensed and **not in this repository**, so every developer downloads their own copy:
+
+1. Download the Thmanyah font family from https://thmanyah.com
+2. Copy these 10 woff2 files into `app/fonts/thmanyah/`:
+   - `thmanyahsans-Light.woff2`, `-Regular`, `-Medium`, `-Bold`, `-Black`
+   - `thmanyahseriftext-Light.woff2`, `-Regular`, `-Medium`, `-Bold`, `-Black`
+
+License rules:
+
+- Never commit, share or upload the font files. `app/fonts/thmanyah/` is git-ignored; keep it that way.
+- Don't put them in `public/` or any other service.
+- Don't modify, convert or rename them.
+
+`npm run dev` and `npm run build` stop with instructions if any file is missing.
+
+### 2. Run
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Open http://localhost:3000. It goes to `/en`, or to `/ar` if you chose Arabic before.
 
-## Project layout
+### Scripts
 
-- `app/globals.css`: TIBYAN design tokens (light theme, navy / teal / slate)
-- `app/page.tsx`: landing page
-- `components/sections/`: landing page sections
-- `components/ui/status-badge.tsx`: the one badge for every request status
-- `config/site.ts`: name, navigation, regulations list, contact
+| Command             | What it does                   |
+| ------------------- | ------------------------------ |
+| `npm run dev`       | Start the dev server           |
+| `npm run build`     | Production build               |
+| `npm run lint`      | ESLint                         |
+| `npm run typecheck` | TypeScript check               |
+| `npm run format`    | Format all files with Prettier |
+
+## Project structure
+
+```
+app/
+  [locale]/              Every page lives under /en or /ar
+    page.tsx             Landing page
+    (auth)/              Sign in, request access, status, forgot password
+    brand/               Internal page showing all brand elements
+  globals.css            Design tokens and global styles
+components/
+  landing/               Landing page sections and navbar
+  auth/                  Auth forms and the shared auth layout
+  brand/                 Logos, icons, illustrations, StatusBadge
+  typography/            Arabic display headings (kashida, swash, marks)
+  ui/                    Base components (shadcn/ui, Launch UI)
+config/                  Site, auth and typography settings
+hooks/                   Scroll spy, reduced motion
+i18n/  proxy.ts          Language routing
+lib/
+  auth/                  Auth API used by the UI (mock today)
+  fonts.ts  format.ts    Fonts, number and date formatting
+messages/                en.json, ar.json, Arabic review list
+docs/backend.md          Backend handoff
+scripts/check-fonts.mjs  Font check before dev and build
+```
+
+## Conventions
+
+- **Text:** all interface text lives in `messages/en.json` and `messages/ar.json`. Never hardcode text in components. `messages/ar.review.md` lists the Arabic strings that need a native review.
+- **Right to left:** use logical classes (`ms-`/`me-`, `ps-`/`pe-`, `start-`/`end-`, `text-start`), never `left`/`right`, so Arabic mirrors correctly.
+- **Colors:** use the tokens in `app/globals.css`. Teal is an accent only; never use it for text on white.
+- **Statuses:** always use `<StatusBadge>`.
+- **Numbers and dates:** use `lib/format.ts` (Western digits in both languages).
 
 ## Credits
 
-The landing page is built on [Launch UI](https://github.com/launch-ui/launch-ui) by Mikołaj Dobrucki (MIT license, see `LICENSE.md`).
+Built on [Launch UI](https://github.com/launch-ui/launch-ui) by Mikołaj Dobrucki (MIT, see `LICENSE.md`).
