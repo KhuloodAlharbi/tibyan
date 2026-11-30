@@ -58,6 +58,9 @@
   --tb-draft-tint: #eef3f7; /* "Draft" */
   --tb-draft-text: #5b6b7f;
 
+  /* Headline emphasis (requested accents, outside the base palette) */
+  --tb-turmeric: #e8a317; /* highlight behind a phrase; navy text on it */
+
   /* Text on navy sections */
   --tb-on-navy: #ffffff;
   --tb-on-navy-muted: #a9b8c8;
@@ -208,6 +211,11 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
 
+  /* Fixed brand colors for logo, icons and illustrations.
+     These never flip inside .section-navy, unlike primary/foreground. */
+  --color-brand-navy: var(--tb-navy);
+  --color-brand-teal: var(--tb-teal);
+
   --color-compliant: var(--compliant);
   --color-compliant-foreground: var(--compliant-foreground);
   --color-compliant-tint: var(--compliant-tint);
@@ -245,6 +253,11 @@
   --color-sidebar-ring: var(--sidebar-ring);
 
   --color-glow: var(--glow);
+
+  /* Font: Thmanyah Sans for both languages (lib/fonts.ts) */
+  --font-sans: var(--font-thmanyah), system-ui, sans-serif;
+  /* Thmanyah Serif Text: Arabic headlines and reading text (lib/fonts.ts) */
+  --font-display: var(--font-thmanyah-serif), var(--font-thmanyah), serif;
 
   /* Radius */
   --radius-sm: calc(var(--radius) - 4px);
@@ -324,9 +337,307 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Arabic letters must stay joined: never add letter-spacing to Arabic
+     text, even where a component uses tracking-* utilities. */
+  :lang(ar),
+  :lang(ar) * {
+    letter-spacing: normal !important;
+  }
   /* Anchor targets clear the sticky navbar */
   section[id] {
     scroll-margin-top: 5rem;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Landing navbar motion (from references/navbar-reference)             */
+/* ------------------------------------------------------------------ */
+@theme {
+  --animate-nav-reveal: nav-reveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-panel-drop: panel-drop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --shadow-subtle:
+    0 1px 2px 0 rgb(15 42 71 / 0.06), 0 1px 3px 0 rgb(15 42 71 / 0.04);
+
+  @keyframes nav-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes panel-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scaleY(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scaleY(1);
+    }
+  }
+}
+
+@utility transition-smooth {
+  transition-property:
+    color, background-color, border-color, text-decoration-color, fill, stroke,
+    outline-color, opacity, box-shadow, transform, filter, backdrop-filter;
+  transition-duration: 0.3s;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Auth step rail (components/auth/step-rail.tsx)                       */
+/* The component skips these entirely under prefers-reduced-motion.    */
+/* ------------------------------------------------------------------ */
+@keyframes tb-rail-fill {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+/* No visual change: only times the pause before the rail loops */
+@keyframes tb-rail-hold {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Animated hero visual: <Assessment animated />                        */
+/* Motion only; colors and shapes come from the element itself.         */
+/* Timeline: document -> rows -> scan -> findings -> links -> cards ->  */
+/* check badge, then a calm loop (scan sweep, flowing links, pulse).    */
+/* ------------------------------------------------------------------ */
+.tb-assess [data-a] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.tb-assess [data-a="doc"] {
+  animation: tb-rise 0.7s 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.tb-assess [data-a="row-1"] {
+  animation: tb-rise-sm 0.5s 1.2s ease-out both;
+}
+.tb-assess [data-a="row-2"] {
+  animation: tb-rise-sm 0.5s 1.35s ease-out both;
+}
+.tb-assess [data-a="row-3"] {
+  animation: tb-rise-sm 0.5s 1.5s ease-out both;
+}
+
+/* Teal scan line sweeps the document, on a loop */
+.tb-assess [data-a="scan"] {
+  transform-origin: left center;
+  animation:
+    tb-scan-in 0.6s 1.7s ease-out both,
+    tb-scan 3s 2.3s ease-in-out infinite;
+}
+
+/* Findings light up one by one, then all three keep pulsing in turn */
+.tb-assess [data-a="dot-1"] {
+  animation:
+    tb-pop 0.45s 2s cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    tb-pulse 1.8s 3.4s ease-in-out infinite;
+}
+.tb-assess [data-a="dot-2"] {
+  animation:
+    tb-pop 0.45s 2.3s cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    tb-pulse 1.8s 4s ease-in-out infinite;
+}
+.tb-assess [data-a="dot-3"] {
+  animation:
+    tb-pop 0.45s 2.6s cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    tb-pulse 1.8s 4.6s ease-in-out infinite;
+}
+
+/* Dashed links appear in turn, then keep flowing toward the cards */
+.tb-assess [data-a^="link-"] {
+  animation:
+    tb-fade 0.5s both,
+    tb-flow 0.6s linear infinite;
+}
+.tb-assess [data-a="link-1"] {
+  animation-delay: 2.15s, 2.15s;
+}
+.tb-assess [data-a="link-2"] {
+  animation-delay: 2.45s, 2.45s;
+}
+.tb-assess [data-a="link-3"] {
+  animation-delay: 2.75s, 2.75s;
+}
+
+/* Regulation cards slide in from the right, then float gently.
+   (The check badge sits inside card-1, so it floats with it.) */
+.tb-assess [data-a="card-1"] {
+  animation:
+    tb-slide 0.7s 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    tb-float 4s 3.1s ease-in-out infinite;
+}
+.tb-assess [data-a="card-2"] {
+  animation:
+    tb-slide 0.7s 2.7s cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    tb-float 4s 4.4s ease-in-out infinite;
+}
+
+/* Check badge confirms the source, then keeps a soft heartbeat */
+.tb-assess [data-a="badge"] {
+  animation:
+    tb-pop 0.55s 3.2s cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    tb-heartbeat 2.2s 3.9s ease-in-out infinite;
+}
+
+/* Background rings breathe, plus marks twinkle (transform only, so the
+   element's own faint opacity is kept) */
+.tb-assess [data-a="ring"] {
+  animation: tb-breathe 6s ease-in-out infinite;
+}
+.tb-assess [data-a="ring-2"] {
+  animation: tb-breathe 6s 1.5s ease-in-out infinite;
+}
+.tb-assess [data-a="plus"] {
+  animation: tb-twinkle 5s ease-in-out infinite;
+}
+
+@keyframes tb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tb-rise-sm {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tb-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes tb-slide {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tb-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tb-float {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes tb-heartbeat {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  15% {
+    transform: scale(1.15);
+  }
+  28% {
+    transform: scale(0.96);
+  }
+}
+@keyframes tb-pulse {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: scale(1.35);
+  }
+}
+@keyframes tb-scan-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Line rests at its original spot (y=126), sweeps down over the rows,
+   up to the header lines, and back */
+@keyframes tb-scan {
+  0%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(60px);
+  }
+  70% {
+    transform: translateY(-62px);
+  }
+}
+@keyframes tb-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+@keyframes tb-breathe {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+@keyframes tb-twinkle {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: scale(0.8) rotate(45deg);
+  }
+}
+
+/* Reduced motion: show the finished, static picture */
+@media (prefers-reduced-motion: reduce) {
+  .tb-assess [data-a] {
+    animation: none !important;
   }
 }
 
@@ -342,4 +653,55 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Arabic typography (English stays on Thmanyah Sans)                   */
+/* - .tb-headline: Serif Text Bold for hero, section titles, auth       */
+/*   panel headline                                                      */
+/* - .tb-reading: Serif Text Regular for longer landing text (16px+)    */
+/* App UI (forms, tables, buttons, badges, navbar, < 16px) stays Sans.  */
+/* Unlayered on purpose so it beats font-semibold/font-medium utilities. */
+/* ------------------------------------------------------------------ */
+:lang(ar) .tb-headline {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+:lang(ar) .tb-reading {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+
+/* Radix keeps a hidden native <input> beside each radio and shifts it with
+   translateX(-100%). In RTL that pushes it past the page's left edge and
+   adds a horizontal scrollbar. It is invisible and ignores pointer events,
+   so keep it in place inside the group. */
+[role="radiogroup"] {
+  position: relative;
+}
+[role="radiogroup"] input[aria-hidden="true"] {
+  transform: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Headline marks (DisplayHeading `marks`)                              */
+/* ------------------------------------------------------------------ */
+/* Turmeric highlighter behind a phrase. Text turns navy on it for
+   contrast (navy on turmeric ~7:1; white on turmeric would be ~2:1). */
+.tb-mark-highlight {
+  background-color: var(--tb-turmeric);
+  color: var(--tb-navy);
+  border-radius: 0.15em;
+  padding-inline: 0.12em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* Red line under a phrase. Arabic descenders (ح ي ة) cross the line
+   instead of breaking it into pieces. */
+.tb-mark-underline {
+  text-decoration-line: underline;
+  text-decoration-color: var(--tb-noncompliant);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: none;
 }

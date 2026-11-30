@@ -1,31 +1,25 @@
+import { useTranslations } from "next-intl";
+
 import { siteConfig } from "@/config/site";
 
 import { Section } from "../../ui/section";
 
-interface LogosProps {
-  title?: string;
-  /** Regulation names, text only (no official logos) */
-  regulations?: string[];
-  className?: string;
-}
-
 /**
  * Launch UI "logos" row, reused as "regulations covered".
  * Renders nothing until the list in siteConfig.regulations is filled in,
- * so no unverified regulation name ever ships.
+ * so no unverified regulation name ever ships. Official names (e.g. SAMA)
+ * are shown as written in both languages.
  */
-export default function Logos({
-  title = "Assessed against",
-  regulations = siteConfig.regulations,
-  className,
-}: LogosProps) {
+export default function Logos({ className }: { className?: string }) {
+  const t = useTranslations("logos");
+  const regulations = siteConfig.regulations;
   if (regulations.length === 0) return null;
 
   return (
     <Section className={className}>
       <div className="max-w-container mx-auto flex flex-col items-center gap-8 text-center">
         <h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-          {title}
+          {t("title")}
         </h2>
         <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
           {regulations.map((name) => (

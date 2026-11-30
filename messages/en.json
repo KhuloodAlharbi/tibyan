@@ -1,0 +1,313 @@
+{
+  "meta": {
+    "title": "TIBYAN",
+    "description": "AI regulatory assessment for bank requests. TIBYAN checks outsourcing and new-product requests against the regulations, cites every finding, and leaves the decision to your compliance officer."
+  },
+  "common": {
+    "brand": "TIBYAN",
+    "homeLink": "TIBYAN home",
+    "backToHome": "Back to home",
+    "signIn": "Sign in",
+    "backToSignIn": "Back to sign in",
+    "or": "or",
+    "language": {
+      "switchTo": "العربية",
+      "switchToLang": "ar",
+      "switchLabel": "Switch to Arabic"
+    }
+  },
+  "nav": {
+    "howItWorks": "How it works",
+    "features": "Features",
+    "about": "About",
+    "contact": "Contact",
+    "primary": "Primary",
+    "mobile": "Mobile",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
+  },
+  "status": {
+    "compliant": "Approved internally",
+    "needsReview": "Needs revision",
+    "nonCompliant": "Rejected",
+    "aiRunning": "AI review running",
+    "withOfficer": "With compliance officer",
+    "draft": "Draft",
+    "pendingApproval": "Pending approval"
+  },
+  "hero": {
+    "title": "Regulatory assessment for every bank request",
+    "description": "TIBYAN checks outsourcing and new-product requests against the regulations before they reach compliance. Employees fix the flagged gaps. Officers review the cited findings and decide.",
+    "howItWorks": "How it works"
+  },
+  "logos": {
+    "title": "Assessed against"
+  },
+  "roles": {
+    "title": "Two roles. One review.",
+    "description": "The employee prepares the request, the AI checks it against the regulations, and the compliance officer makes the call.",
+    "step": "Step {step}",
+    "employee": {
+      "name": "Bank employee",
+      "description": "Submits the request and fixes what the AI flags.",
+      "f1": "Outsourcing or new-product request form",
+      "f2": "Service type, criticality, hosting location and sub-contractors",
+      "f3": "Sees each flagged gap with its regulation",
+      "f4": "Tracks status from draft to decision"
+    },
+    "ai": {
+      "name": "AI review",
+      "description": "Checks the request against the regulations. Advisory only.",
+      "f1": "Every finding cites its regulation and clause",
+      "f2": "Gaps link to their source",
+      "f3": "Sends the request back for revision or on to compliance",
+      "f4": "Never approves or rejects on its own"
+    },
+    "officer": {
+      "name": "Compliance officer",
+      "description": "Reviews the cited findings and decides.",
+      "f1": "Review queue of incoming requests",
+      "f2": "Request name, ID and AI findings on one page",
+      "f3": "One decision control per request",
+      "f4": "Analytics on volumes and common gap types"
+    }
+  },
+  "features": {
+    "title": "Built for how bank requests are actually reviewed",
+    "preAssessment": {
+      "title": "AI pre-assessment",
+      "description": "Outsourcing and new-product requests are checked against the regulations before they reach compliance."
+    },
+    "cited": {
+      "title": "Every finding cited",
+      "description": "Each gap the AI raises links to the regulation and clause it comes from. No citation, no finding."
+    },
+    "fixFlags": {
+      "title": "Fix flags before submitting",
+      "description": "Employees see what the AI flagged, correct the request and track its status step by step."
+    },
+    "hosting": {
+      "title": "Hosting and sub-contractors",
+      "description": "Requests capture where the provider hosts data and who it sub-contracts to, so the review covers them."
+    },
+    "officerDecides": {
+      "title": "The officer decides",
+      "description": "AI findings are advisory. The compliance officer reviews them and records one decision per request."
+    },
+    "analytics": {
+      "title": "Officer analytics",
+      "description": "Requests received versus decided over time, and the gap types that come up most often."
+    }
+  },
+  "stats": {
+    "cited": "of AI findings cite the regulation they come from",
+    "aiDecisions": "decisions made by the AI. The officer always decides",
+    "requestTypes": "request types: outsourcing and new products",
+    "roles": "roles: bank employee and compliance officer"
+  },
+  "faq": {
+    "title": "Questions and answers",
+    "what": {
+      "q": "What is TIBYAN?",
+      "a": "TIBYAN is an AI regulatory assessment tool for banks. It reviews internal requests, such as outsourcing arrangements and new products, against the applicable regulations before they reach the compliance team."
+    },
+    "decide": {
+      "q": "Does the AI approve or reject requests?",
+      "a": "No. The AI is advisory only. It raises findings; the compliance officer reviews them and records the decision."
+    },
+    "source": {
+      "q": "How do I know where a finding comes from?",
+      "a": "Every finding cites the regulation it is based on, with a link to the source. Gaps carry their source link too, so employees and officers can check the text themselves."
+    },
+    "who": {
+      "q": "Who uses TIBYAN?",
+      "a": "Two roles. Bank employees submit requests, track their status and fix what the AI flags. Compliance officers work through the review queue and decide. Your role comes from your account."
+    },
+    "info": {
+      "q": "What information does a request need?",
+      "a": "The request form asks for the service type, its criticality, where the provider hosts data and which sub-contractors it relies on, so the review covers all of them."
+    }
+  },
+  "cta": {
+    "title": "Bring your next request to compliance ready",
+    "description": "Questions or a pilot for your bank: {email}",
+    "contact": "Contact us"
+  },
+  "footer": {
+    "tagline": "AI regulatory assessment for bank requests.",
+    "product": "Product",
+    "company": "Company",
+    "copyright": "© {year} TIBYAN. All rights reserved"
+  },
+  "elements": {
+    "LogoMark": "Circle and check",
+    "Favicon32": "Favicon, 32 pixels",
+    "Favicon16": "Favicon, 16 pixels",
+    "Request": "Request",
+    "Upload": "Upload document",
+    "AiCheck": "AI check",
+    "Regulation": "Regulation",
+    "Gap": "Gap found",
+    "Missing": "Missing information",
+    "Approved": "Approved",
+    "Revision": "Returned for revision",
+    "Decision": "Officer decision",
+    "Source": "Source link",
+    "Analytics": "Analytics",
+    "Notification": "Notification",
+    "CheckPattern": "Check pattern",
+    "DataPattern": "Structured data pattern",
+    "Assessment": "Request, finding and source",
+    "Submit": "Step 1: employee submits",
+    "CheckCite": "Step 2: AI checks and cites",
+    "Officer": "Step 3: officer decides",
+    "NoRequests": "No requests yet",
+    "NoGaps": "No gaps found",
+    "ReviewRunning": "AI review running",
+    "Divider": "Section divider",
+    "Corner": "Corner accent"
+  },
+  "brandPage": {
+    "metaTitle": "Brand test",
+    "title": "TIBYAN brand test",
+    "intro": "Every element rendered on white (light tone), on plain navy and inside .section-navy (both navy tone). Internal check page, not linked from the site.",
+    "white": "White",
+    "plainNavy": "Plain navy #0F2A47",
+    "sectionNavy": ".section-navy",
+    "statusBadge": "StatusBadge",
+    "groups": {
+      "logo": "Logo",
+      "icons": "Icons",
+      "patterns": "Patterns",
+      "heroSteps": "Hero and steps",
+      "emptyStates": "Empty states",
+      "decoration": "Decoration"
+    }
+  },
+  "auth": {
+    "headline": "AI checks the request. People make the decision.",
+    "subtext": "Submit banking requests, get them checked against SAMA regulations, and keep every finding traceable to its source.",
+    "railLabel": "How TIBYAN works",
+    "steps": {
+      "submit": "Employees submit forms and supporting documents",
+      "check": "The AI agent finds gaps and cites the regulation",
+      "officer": "Compliance officers review and decide"
+    },
+    "stepDone": "(done)",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "validation": {
+      "emailRequired": "Enter your work email",
+      "emailInvalid": "Enter a valid email address",
+      "passwordRequired": "Enter your password"
+    },
+    "signin": {
+      "metaTitle": "Sign in",
+      "title": "Sign in",
+      "description": "Use your bank work account.",
+      "email": "Work email",
+      "emailPlaceholder": "name@{domain}",
+      "password": "Password",
+      "forgot": "Forgot password?",
+      "keepSignedIn": "Keep me signed in",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "microsoft": "Sign in with Microsoft",
+      "newTo": "New to TIBYAN?",
+      "requestAccess": "Request access",
+      "invalid": "Email or password is incorrect.",
+      "pendingTitle": "Pending approval",
+      "pendingBody": "Your compliance officer access is waiting for an admin to approve it. You can sign in once it's approved.",
+      "ssoUnavailable": "Microsoft sign-in isn't connected yet. Use your work email and password for now.",
+      "welcome": "Welcome, {name}",
+      "redirecting": "Taking you to your workspace…"
+    },
+    "register": {
+      "metaTitle": "Request access",
+      "title": "Request access",
+      "description": "Your request is reviewed before access is granted.",
+      "stepOf": "Step {step} of {total}",
+      "roleHeading": "Your role",
+      "detailsHeading": "Your details",
+      "roleLabel": "Role you are requesting",
+      "employeeTitle": "Bank employee",
+      "employeeDescription": "Submit and track requests",
+      "officerTitle": "Compliance officer",
+      "officerDescription": "Review findings and decide",
+      "officerNote": "Officer access needs admin approval.",
+      "continue": "Continue",
+      "back": "Back",
+      "submit": "Submit request",
+      "submitting": "Submitting…",
+      "fullName": "Full name",
+      "email": "Work email",
+      "emailHint": "Use your <ltr>{domains}</ltr> address.",
+      "department": "Department",
+      "departmentPlaceholder": "Select",
+      "departments": {
+        "retail": "Retail Banking",
+        "operations": "Operations",
+        "corporate": "Corporate Banking",
+        "digital": "Digital Banking",
+        "other": "Other"
+      },
+      "employeeId": "Employee ID",
+      "password": "Password",
+      "passwordHint": "Use at least 8 characters, with a number, a capital letter and a symbol.",
+      "rules": {
+        "length": "8+ characters",
+        "number": "A number",
+        "capital": "A capital letter",
+        "symbol": "A symbol"
+      },
+      "ruleMet": "(met)",
+      "ruleNotMet": "(not met)",
+      "confirmPassword": "Confirm password",
+      "acknowledge": "I understand that AI findings are advisory and decisions stay with compliance officers.",
+      "failed": "We couldn't send your request. Please try again.",
+      "haveAccess": "Already have access?",
+      "errors": {
+        "role": "Choose the role you're requesting",
+        "fullName": "Enter your full name",
+        "emailDomain": "Use your bank work email",
+        "department": "Choose your department",
+        "employeeIdRequired": "Enter your employee ID",
+        "employeeIdFormat": "Use 3 to 20 letters, numbers or dashes",
+        "passwordLength": "Use at least 8 characters",
+        "passwordNumber": "Add a number",
+        "passwordCapital": "Add a capital letter",
+        "passwordSymbol": "Add a symbol",
+        "confirmRequired": "Confirm your password",
+        "mismatch": "Passwords don't match",
+        "acknowledge": "Confirm that you understand to submit your request"
+      }
+    },
+    "submitted": {
+      "metaTitle": "Request submitted",
+      "genericTitle": "Request submitted",
+      "genericDescription": "If you requested access, check your work email for the next step.",
+      "employeeTitle": "Check your email",
+      "employeeBody": "We sent a verification link to <email>{address}</email>. Open it to activate your employee account.",
+      "resend": "Resend email",
+      "resendIn": "Resend email in {seconds}s",
+      "sending": "Sending…",
+      "resent": "Email sent again.",
+      "spam": "Can't find it? Check your spam folder.",
+      "officerTitle": "Request sent for approval",
+      "officerDescription": "Compliance officer access is granted by an admin, not automatically.",
+      "officerStep1": "An admin reviews your compliance officer request.",
+      "officerStep2": "We email <email>{address}</email> when it's approved, or if we need more information.",
+      "officerStep3": "Until then, you can't sign in as a compliance officer."
+    },
+    "forgot": {
+      "metaTitle": "Reset password",
+      "title": "Reset your password",
+      "description": "Enter your work email and we'll send you a reset link.",
+      "email": "Work email",
+      "submit": "Send reset link",
+      "submitting": "Sending…",
+      "successTitle": "Check your email",
+      "successBody": "If an account exists for <email>{address}</email>, a reset link is on its way. It may take a few minutes."
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 /**
  * Launch UI PricingColumn, reused for the "two roles" section:
  * same frame, glass and glow; the price block becomes a role + step list.
+ * The top glow and rule are centered, so they need no RTL handling.
  */
 const roleColumnVariants = cva(
   "max-w-container relative flex flex-col gap-6 overflow-hidden rounded-2xl p-8 shadow-xl",
@@ -15,7 +16,7 @@ const roleColumnVariants = cva(
       variant: {
         default: "glass-1 to-transparent",
         "glow-brand":
-          "glass-3 from-card/100 to-card/100 after:content-[''] after:absolute after:-top-[128px] after:left-1/2 after:h-[128px] after:w-[100%] after:max-w-[960px] after:-translate-x-1/2 after:rounded-[50%] after:bg-brand/40 after:blur-[72px]",
+          "glass-3 from-card/100 to-card/100 after:content-[''] after:absolute after:-top-[128px] after:inset-x-0 after:mx-auto after:h-[128px] after:w-[100%] after:max-w-[960px] after:rounded-[50%] after:bg-brand/40 after:blur-[72px]",
       },
     },
     defaultVariants: {
@@ -28,8 +29,11 @@ export interface RoleColumnProps
   extends
     React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof roleColumnVariants> {
-  step: number;
+  /** Already translated, e.g. "Step 1" */
+  stepLabel: string;
   name: string;
+  /** Brand step illustration shown at the top of the card */
+  illustration?: ReactNode;
   icon?: ReactNode;
   description: string;
   /** Optional element under the description, e.g. a StatusBadge */
@@ -38,8 +42,9 @@ export interface RoleColumnProps
 }
 
 export function RoleColumn({
-  step,
+  stepLabel,
   name,
+  illustration,
   icon,
   description,
   status,
@@ -52,14 +57,19 @@ export function RoleColumn({
     <div className={cn(roleColumnVariants({ variant, className }))} {...props}>
       <hr
         className={cn(
-          "via-foreground/30 absolute top-0 left-[10%] h-[1px] w-[80%] border-0 bg-linear-to-r from-transparent to-transparent",
+          "via-foreground/30 absolute inset-x-[10%] top-0 h-[1px] border-0 bg-linear-to-r from-transparent to-transparent",
           variant === "glow-brand" && "via-brand",
         )}
       />
       <div className="flex flex-col gap-6">
+        {illustration && (
+          <div className="bg-muted -mx-2 flex items-center justify-center rounded-xl px-6 py-4">
+            {illustration}
+          </div>
+        )}
         <header className="flex flex-col gap-3">
           <span className="text-muted-foreground text-sm font-semibold">
-            Step {step}
+            {stepLabel}
           </span>
           <h3 className="flex items-center gap-2 text-xl font-bold">
             {icon && (

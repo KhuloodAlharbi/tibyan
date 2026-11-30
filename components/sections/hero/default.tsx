@@ -1,122 +1,77 @@
 import { ArrowRightIcon } from "lucide-react";
-import { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
+import { DisplayHeading } from "@/components/typography/arabic-display";
 import { siteConfig } from "@/config/site";
+import { arabicDisplay } from "@/config/typography";
 import { cn } from "@/lib/utils";
 
-import { Badge } from "../../ui/badge";
+import { Assessment, DataPattern } from "../../brand/elements";
 import Glow from "../../ui/glow";
-import { LinkButton, type LinkButtonProps } from "../../ui/link-button";
-import { Mockup, MockupFrame } from "../../ui/mockup";
-import Screenshot from "../../ui/screenshot";
+import { LinkButton } from "../../ui/link-button";
 import { Section } from "../../ui/section";
 
-interface HeroButtonProps extends Omit<LinkButtonProps, "children"> {
-  text: string;
-}
+export default function Hero({ className }: { className?: string }) {
+  const t = useTranslations("hero");
+  const common = useTranslations("common");
 
-interface HeroProps {
-  title?: string;
-  description?: string;
-  mockup?: ReactNode | false;
-  badge?: ReactNode | false;
-  buttons?: HeroButtonProps[] | false;
-  className?: string;
-}
-
-const DEFAULT_HERO_BUTTONS: HeroButtonProps[] = [
-  {
-    href: siteConfig.signInUrl,
-    text: "Sign in",
-    variant: "default",
-  },
-  {
-    href: "#how-it-works",
-    text: "How it works",
-    variant: "glow",
-    iconRight: <ArrowRightIcon className="ml-2 size-4" />,
-  },
-];
-
-const DEFAULT_HERO_BADGE = (
-  <Badge variant="outline" className="animate-appear">
-    <span className="text-muted-foreground">
-      AI is advisory. Every finding cites its regulation.
-    </span>
-  </Badge>
-);
-
-// TODO: replace with a TIBYAN screenshot (officer review queue or decision page).
-const DEFAULT_HERO_MOCKUP = (
-  <Screenshot
-    srcLight="/dashboard-light.png"
-    alt="TIBYAN officer review screen"
-    width={1248}
-    height={765}
-    loading="eager"
-    className="w-full"
-  />
-);
-
-export default function Hero({
-  title = "Regulatory assessment for every bank request",
-  description = "TIBYAN checks outsourcing and new-product requests against the regulations before they reach compliance. Employees fix the flagged gaps. Officers review the cited findings and decide.",
-  mockup = DEFAULT_HERO_MOCKUP,
-  badge = DEFAULT_HERO_BADGE,
-  buttons = DEFAULT_HERO_BUTTONS,
-  className,
-}: HeroProps) {
   return (
     <Section
+      id="top"
       className={cn(
-        "section-navy overflow-hidden border-b-0 pb-0 sm:pb-0 md:pb-0",
+        // Fills the first screen; top padding clears the fixed navbar (h-20)
+        "section-navy relative flex min-h-svh flex-col overflow-hidden border-b-0 pt-28 pb-0 sm:pt-30 sm:pb-0 md:pt-32 md:pb-0",
         className,
       )}
     >
-      <div className="max-w-container mx-auto flex flex-col gap-12 pt-16 sm:gap-24">
-        <div className="flex flex-col items-center gap-6 text-center sm:gap-12">
-          {badge !== false && badge}
-          <h1 className="animate-appear relative z-10 inline-block text-4xl leading-tight font-semibold text-balance sm:text-6xl sm:leading-tight md:text-7xl md:leading-tight">
-            {title}
-          </h1>
-          <p className="text-md animate-appear text-muted-foreground relative z-10 max-w-[740px] font-medium text-balance opacity-0 delay-100 sm:text-xl">
-            {description}
+      <DataPattern
+        tone="navy"
+        className="fade-bottom pointer-events-none absolute inset-0 h-full w-full"
+        background
+      />
+      <div className="max-w-container relative mx-auto flex w-full flex-1 flex-col">
+        <div className="flex flex-1 flex-col items-center gap-5 text-center sm:gap-6">
+          <DisplayHeading
+            as="h1"
+            text={t("title")}
+            {...arabicDisplay.heroTitle}
+            decorateFrom="always"
+            className="animate-appear relative z-10 inline-block text-4xl leading-tight font-semibold text-balance sm:text-6xl sm:leading-tight md:text-6xl md:leading-tight"
+          />
+          <p className="tb-reading text-md animate-appear text-muted-foreground relative z-10 max-w-[740px] font-medium text-balance opacity-0 delay-100 sm:text-xl">
+            {t("description")}
           </p>
-          {buttons !== false && buttons.length > 0 && (
-            <div className="animate-appear relative z-10 flex justify-center gap-4 opacity-0 delay-300">
-              {buttons.map((button) => (
-                <LinkButton
-                  key={`${button.href}-${button.text}`}
-                  variant={button.variant || "default"}
-                  size="lg"
-                  href={button.href}
-                  icon={button.icon}
-                  iconRight={button.iconRight}
-                >
-                  {button.text}
-                </LinkButton>
-              ))}
-            </div>
-          )}
-          {mockup !== false && (
-            <div className="relative w-full pt-12">
-              <MockupFrame
-                className="animate-appear opacity-0 delay-700"
-                size="small"
-              >
-                <Mockup
-                  type="responsive"
-                  className="bg-background/90 w-full rounded-xl rounded-b-none border-0"
-                >
-                  {mockup}
-                </Mockup>
-              </MockupFrame>
-              <Glow
-                variant="top"
-                className="animate-appear-zoom opacity-0 delay-1000"
+          <div className="animate-appear relative z-10 flex justify-center gap-4 opacity-0 delay-300">
+            <LinkButton variant="default" size="lg" href={siteConfig.signInUrl}>
+              {common("signIn")}
+            </LinkButton>
+            <LinkButton
+              variant="glow"
+              size="lg"
+              href="#how-it-works"
+              iconRight={
+                <ArrowRightIcon className="ms-2 size-4 rtl:rotate-180" />
+              }
+            >
+              {t("howItWorks")}
+            </LinkButton>
+          </div>
+          {/* Brand hero visual: a request scanned, findings linked to a
+              regulation card. Decorative: the heading carries the message. */}
+          <div className="relative flex w-full flex-1 flex-col justify-center pt-2 pb-12 sm:pb-16">
+            <Glow
+              variant="center"
+              className="animate-appear-zoom opacity-0 delay-1000"
+            />
+            <div className="animate-appear relative z-10 opacity-0 delay-700">
+              <Assessment
+                tone="navy"
+                animated
+                label={null}
+                className="mx-auto h-auto w-full max-w-[800px]"
               />
             </div>
-          )}
+          </div>
         </div>
       </div>
     </Section>

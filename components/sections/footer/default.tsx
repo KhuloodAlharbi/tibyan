@@ -1,8 +1,11 @@
-import { ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 
 import { siteConfig } from "@/config/site";
+import { Link } from "@/i18n/navigation";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { LogoNavy } from "../../brand/elements";
 import {
   Footer,
   FooterBottom,
@@ -10,64 +13,48 @@ import {
   FooterContent,
 } from "../../ui/footer";
 
-interface FooterLink {
-  text: string;
-  href: string;
-}
+export default function FooterSection({ className }: { className?: string }) {
+  const t = useTranslations("footer");
+  const nav = useTranslations("nav");
+  const common = useTranslations("common");
+  const locale = useLocale();
+  const year = formatNumber(locale, new Date().getFullYear(), {
+    useGrouping: false,
+  });
 
-interface FooterColumnProps {
-  title: string;
-  links: FooterLink[];
-}
-
-interface FooterProps {
-  logo?: ReactNode;
-  name?: string;
-  tagline?: string;
-  columns?: FooterColumnProps[];
-  copyright?: string;
-  policies?: FooterLink[];
-  className?: string;
-}
-
-export default function FooterSection({
-  logo,
-  name = siteConfig.name,
-  tagline = "AI regulatory assessment for bank requests.",
-  columns = [
+  const columns = [
     {
-      title: "Product",
+      title: t("product"),
       links: [
-        { text: "How it works", href: "#how-it-works" },
-        { text: "Features", href: "#features" },
-        { text: "Sign in", href: siteConfig.signInUrl },
+        { text: nav("howItWorks"), href: "#how-it-works" },
+        { text: nav("features"), href: "#features" },
       ],
     },
     {
-      title: "Company",
+      title: t("company"),
       links: [
-        { text: "About", href: "#about" },
-        { text: "Contact", href: "#contact" },
+        { text: nav("about"), href: "#about" },
+        { text: nav("contact"), href: "#contact" },
       ],
     },
-  ],
-  copyright = `© ${new Date().getFullYear()} ${siteConfig.name}. All rights reserved`,
+  ];
   // TODO: add Privacy Policy / Terms once the pages exist
-  policies = [],
-  className,
-}: FooterProps) {
+
   return (
     <footer className={cn("bg-background w-full px-4", className)}>
       <div className="max-w-container mx-auto">
         <Footer>
           <FooterContent>
             <FooterColumn className="col-span-2 sm:col-span-3 md:col-span-1">
-              <div className="flex items-center gap-2">
-                {logo}
-                <h3 className="text-xl font-bold tracking-wide">{name}</h3>
-              </div>
+              <Link
+                href="/"
+                aria-label={common("homeLink")}
+                className="-ms-2 w-fit"
+              >
+                <LogoNavy className="h-16 w-auto" alt={common("brand")} />
+              </Link>
               <p className="text-muted-foreground max-w-[240px] text-sm">
-                {tagline}
+                {t("tagline")}
               </p>
             </FooterColumn>
             {columns.map((column) => (
@@ -75,27 +62,26 @@ export default function FooterSection({
                 <h3 className="text-md pt-1 font-semibold">{column.title}</h3>
                 {column.links.map((link) => (
                   <a
-                    key={`${link.href}-${link.text}`}
+                    key={link.href}
                     href={link.href}
                     className="text-muted-foreground hover:text-foreground text-sm"
                   >
                     {link.text}
                   </a>
                 ))}
+                {column === columns[0] && (
+                  <Link
+                    href={siteConfig.signInUrl}
+                    className="text-muted-foreground hover:text-foreground text-sm"
+                  >
+                    {common("signIn")}
+                  </Link>
+                )}
               </FooterColumn>
             ))}
           </FooterContent>
           <FooterBottom>
-            <div>{copyright}</div>
-            {policies.length > 0 && (
-              <div className="flex items-center gap-4">
-                {policies.map((policy) => (
-                  <a key={`${policy.href}-${policy.text}`} href={policy.href}>
-                    {policy.text}
-                  </a>
-                ))}
-              </div>
-            )}
+            <div>{t("copyright", { year })}</div>
           </FooterBottom>
         </Footer>
       </div>

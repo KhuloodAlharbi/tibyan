@@ -1,7 +1,8 @@
 export const siteConfig = {
   name: "TIBYAN",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  signInUrl: "/sign-in",
+  signInUrl: "/signin",
+  registerUrl: "/register",
   description:
     "AI regulatory assessment for bank requests. TIBYAN checks outsourcing and new-product requests against the regulations, cites every finding, and leaves the decision to your compliance officer.",
 

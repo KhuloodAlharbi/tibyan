@@ -1,81 +1,49 @@
+import { useLocale, useTranslations } from "next-intl";
+
+import { formatNumber } from "@/lib/format";
+
 import { Section } from "../../ui/section";
-
-interface StatItemProps {
-  label?: string;
-  value: string | number;
-  suffix?: string;
-  description?: string;
-}
-
-interface StatsProps {
-  items?: StatItemProps[] | false;
-  className?: string;
-}
 
 /**
  * Real numbers only. These are guarantees of the product design, not
  * usage figures; swap in measured numbers (requests assessed, median
  * review time...) once the pilot produces them.
  */
-const DEFAULT_STATS: StatItemProps[] = [
-  {
-    value: 100,
-    suffix: "%",
-    description: "of AI findings cite the regulation they come from",
-  },
-  {
-    value: 0,
-    description: "decisions made by the AI. The officer always decides",
-  },
-  {
-    value: 2,
-    description: "request types: outsourcing and new products",
-  },
-  {
-    value: 2,
-    description: "roles: bank employee and compliance officer",
-  },
-];
+const STATS = [
+  { key: "cited", value: 1, percent: true },
+  { key: "aiDecisions", value: 0 },
+  { key: "requestTypes", value: 2 },
+  { key: "roles", value: 2 },
+] as const;
 
-export default function Stats({
-  items = DEFAULT_STATS,
-  className,
-}: StatsProps) {
+export default function Stats({ className }: { className?: string }) {
+  const t = useTranslations("stats");
+  const locale = useLocale();
+
   return (
     <Section className={className}>
       <div className="container mx-auto max-w-[960px]">
-        {items !== false && items.length > 0 && (
-          <div className="grid grid-cols-2 gap-12 sm:grid-cols-4">
-            {items.map((item) => (
-              <div
-                key={`${item.value}-${item.description}`}
-                className="flex flex-col items-start gap-3 text-left"
-              >
-                {item.label && (
-                  <div className="text-muted-foreground text-sm font-semibold">
-                    {item.label}
-                  </div>
-                )}
-                <div className="flex items-baseline gap-1">
-                  <div className="text-foreground text-4xl font-medium sm:text-5xl md:text-6xl">
-                    {item.value}
-                  </div>
-                  {item.suffix && (
-                    <div className="text-foreground text-2xl font-semibold">
-                      {item.suffix}
-                    </div>
-                  )}
-                </div>
-                <div aria-hidden className="bg-brand h-0.5 w-8 rounded-full" />
-                {item.description && (
-                  <div className="text-muted-foreground text-sm font-semibold text-pretty">
-                    {item.description}
-                  </div>
+        <div className="grid grid-cols-2 gap-12 sm:grid-cols-4">
+          {STATS.map((item) => (
+            <div
+              key={item.key}
+              className="flex flex-col items-start gap-3 text-start"
+            >
+              <div className="text-foreground text-4xl font-medium sm:text-5xl md:text-6xl">
+                {/* Intl per locale, Western digits in both languages */}
+                {formatNumber(
+                  locale,
+                  item.value,
+                  "percent" in item ? { style: "percent" } : undefined,
                 )}
               </div>
-            ))}
-          </div>
-        )}
+              <div aria-hidden className="bg-brand h-0.5 w-8 rounded-full" />
+              <div className="text-muted-foreground text-sm font-semibold text-pretty">
+                {t(item.key)}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </Section>
   );
