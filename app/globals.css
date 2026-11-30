@@ -1,0 +1,345 @@
+/*
+ * TIBYAN design tokens
+ * Tailwind CSS v4 + shadcn/ui + Launch UI
+ *
+ * Contrast (WCAG AA needs 4.5 for body text):
+ *   navy on white 14.6 | slate on white 5.5 | teal on navy 6.7
+ *   badge text on its tint: compliant 5.3, review 5.1, non-compliant 4.7, info 12.2, draft 4.9
+ *
+ * Rules
+ *   - Teal is an accent (under 10% of any screen): shapes, lines, icons, glow, focus ring.
+ *     Never body text on white. A teal button carries navy text.
+ *   - Primary actions are navy with white text.
+ *   - Statuses always render as <StatusBadge> (icon + label), so the
+ *     compliant teal is never mistaken for decoration.
+ *   - Theme is LIGHT only. Navy appears only inside .section-navy
+ *     (landing navbar, Hero, final CTA).
+ */
+
+@import "tailwindcss";
+@import "../styles/utils.css";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ */
+/* Raw brand palette                                                    */
+/* ------------------------------------------------------------------ */
+:root {
+  /* Primary */
+  --tb-navy: #0f2a47;
+  --tb-teal: #2ec4b6;
+  --tb-slate: #5b6b7f;
+
+  /* Backgrounds and surfaces */
+  --tb-white: #ffffff;
+  --tb-cool-gray: #f6f8fa;
+  --tb-soft-surface: #eef3f7;
+  --tb-border: #dde4eb;
+
+  /* Status base colors (fills, dots, chart series) */
+  --tb-compliant: #2ec4b6;
+  --tb-review: #f4a261;
+  --tb-noncompliant: #e05d5d;
+
+  /* Status text shades (same hues, darkened to pass contrast) */
+  --tb-compliant-text: #167069;
+  --tb-review-text: #9a5414;
+  --tb-noncompliant-text: #b83b3b;
+
+  /* Status tints (badge backgrounds) */
+  --tb-compliant-tint: #e0f6f4;
+  --tb-review-tint: #fdeedf;
+  --tb-noncompliant-tint: #fbe5e5;
+
+  /* Neutral states not in the original palette, derived from it */
+  --tb-info-tint: #e3ecf5; /* "AI review running", "With compliance officer" */
+  --tb-info-text: #0f2a47;
+  --tb-draft-tint: #eef3f7; /* "Draft" */
+  --tb-draft-text: #5b6b7f;
+
+  /* Text on navy sections */
+  --tb-on-navy: #ffffff;
+  --tb-on-navy-muted: #a9b8c8;
+  --tb-on-navy-border: rgb(255 255 255 / 0.12);
+}
+
+/* ------------------------------------------------------------------ */
+/* shadcn semantic tokens: light (default theme)                        */
+/* ------------------------------------------------------------------ */
+:root {
+  --radius: 0.75rem;
+
+  --background: var(--tb-white);
+  --foreground: var(--tb-navy);
+
+  --card: var(--tb-white);
+  --card-foreground: var(--tb-navy);
+  --popover: var(--tb-white);
+  --popover-foreground: var(--tb-navy);
+
+  --primary: var(--tb-navy);
+  --primary-foreground: var(--tb-white);
+
+  --secondary: var(--tb-soft-surface);
+  --secondary-foreground: var(--tb-navy);
+
+  --muted: var(--tb-cool-gray);
+  --muted-foreground: var(--tb-slate);
+
+  --accent: var(--tb-soft-surface); /* shadcn uses accent for hover rows */
+  --accent-foreground: var(--tb-navy);
+
+  --destructive: var(--tb-noncompliant-text);
+  --destructive-foreground: var(--tb-white);
+
+  --border: var(--tb-border);
+  --input: var(--tb-border);
+  --ring: var(--tb-teal);
+
+  /* Brand accent, separate from shadcn's hover "accent" */
+  --brand: var(--tb-teal);
+  --brand-foreground: var(--tb-navy);
+
+  /* Status */
+  --compliant: var(--tb-compliant);
+  --compliant-foreground: var(--tb-compliant-text);
+  --compliant-tint: var(--tb-compliant-tint);
+  --review: var(--tb-review);
+  --review-foreground: var(--tb-review-text);
+  --review-tint: var(--tb-review-tint);
+  --noncompliant: var(--tb-noncompliant);
+  --noncompliant-foreground: var(--tb-noncompliant-text);
+  --noncompliant-tint: var(--tb-noncompliant-tint);
+  --info-foreground: var(--tb-info-text);
+  --info-tint: var(--tb-info-tint);
+  --draft-foreground: var(--tb-draft-text);
+  --draft-tint: var(--tb-draft-tint);
+
+  /* Finding severity (decision page) */
+  --severity-high: var(--noncompliant);
+  --severity-high-foreground: var(--noncompliant-foreground);
+  --severity-high-tint: var(--noncompliant-tint);
+  --severity-medium: var(--review);
+  --severity-medium-foreground: var(--review-foreground);
+  --severity-medium-tint: var(--review-tint);
+
+  /* Charts (analytics page): navy, teal, slate, review, non-compliant */
+  --chart-1: var(--tb-navy);
+  --chart-2: var(--tb-teal);
+  --chart-3: var(--tb-slate);
+  --chart-4: var(--tb-review);
+  --chart-5: var(--tb-noncompliant);
+
+  /* Sidebar (app pages after sign-in) */
+  --sidebar: var(--tb-white);
+  --sidebar-foreground: var(--tb-slate);
+  --sidebar-primary: var(--tb-navy);
+  --sidebar-primary-foreground: var(--tb-white);
+  --sidebar-accent: var(--tb-soft-surface);
+  --sidebar-accent-foreground: var(--tb-navy);
+  --sidebar-border: var(--tb-border);
+  --sidebar-ring: var(--tb-teal);
+
+  /* Landing page glow (Launch UI <Glow>). Faint on white, strong on navy. */
+  --glow: var(--tb-teal);
+  --glow-opacity: 0.15;
+
+  /* Launch UI shadows */
+  --shadow: rgb(15 42 71 / 0.04);
+  --shadow-strong: rgb(15 42 71 / 0.08);
+}
+
+/* ------------------------------------------------------------------ */
+/* Navy sections: landing navbar, Hero and final CTA                    */
+/* Usage: <section className="section-navy">...</section>              */
+/* ------------------------------------------------------------------ */
+.section-navy {
+  --background: var(--tb-navy);
+  --foreground: var(--tb-on-navy);
+  --card: rgb(255 255 255 / 0.04);
+  --card-foreground: var(--tb-on-navy);
+  --muted-foreground: var(--tb-on-navy-muted);
+  --border: var(--tb-on-navy-border);
+  --input: var(--tb-on-navy-border);
+
+  /* Hover rows / nav links on navy */
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: var(--tb-on-navy);
+
+  /* On navy the main CTA turns teal with navy text (contrast 6.7) */
+  --primary: var(--tb-teal);
+  --primary-foreground: var(--tb-navy);
+  --secondary: rgb(255 255 255 / 0.08);
+  --secondary-foreground: var(--tb-on-navy);
+
+  --glow-opacity: 0.6;
+  --shadow: rgb(0 0 0 / 0.12);
+  --shadow-strong: rgb(0 0 0 / 0.4);
+
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tailwind v4 theme mapping                                            */
+/* ------------------------------------------------------------------ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+
+  --color-compliant: var(--compliant);
+  --color-compliant-foreground: var(--compliant-foreground);
+  --color-compliant-tint: var(--compliant-tint);
+  --color-review: var(--review);
+  --color-review-foreground: var(--review-foreground);
+  --color-review-tint: var(--review-tint);
+  --color-noncompliant: var(--noncompliant);
+  --color-noncompliant-foreground: var(--noncompliant-foreground);
+  --color-noncompliant-tint: var(--noncompliant-tint);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-tint: var(--info-tint);
+  --color-draft-foreground: var(--draft-foreground);
+  --color-draft-tint: var(--draft-tint);
+
+  --color-severity-high: var(--severity-high);
+  --color-severity-high-foreground: var(--severity-high-foreground);
+  --color-severity-high-tint: var(--severity-high-tint);
+  --color-severity-medium: var(--severity-medium);
+  --color-severity-medium-foreground: var(--severity-medium-foreground);
+  --color-severity-medium-tint: var(--severity-medium-tint);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-glow: var(--glow);
+
+  /* Radius */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  /* Launch UI layout */
+  --spacing-container: 1280px;
+  --spacing-container-lg: 1536px;
+  --line-width: 1px;
+  --breakpoint-xs: 30rem;
+
+  /* Launch UI shadows */
+  --shadow-md: 0 4px 6px -1px var(--shadow), 0 2px 4px -2px var(--shadow);
+  --shadow-xl: 0 20px 25px -5px var(--shadow), 0 8px 10px -6px var(--shadow);
+  --shadow-2xl: 0 25px 50px -12px var(--shadow);
+  --shadow-mockup: -12px 16px 48px var(--shadow-strong);
+
+  /* Launch UI animations */
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+  --animate-appear: appear 0.6s forwards ease-out;
+  --animate-appear-zoom: appear-zoom 0.6s forwards ease-out;
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+  @keyframes appear {
+    0% {
+      opacity: 0;
+      transform: translateY(1rem);
+      filter: blur(0.5rem);
+    }
+    50% {
+      filter: blur(0);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+  @keyframes appear-zoom {
+    0% {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Anchor targets clear the sticky navbar */
+  section[id] {
+    scroll-margin-top: 5rem;
+  }
+}
+
+/* Respect reduced-motion for React Bits / Launch UI animations.
+ * Launch UI's "appear" animations start at opacity-0 and end visible,
+ * so shortening them (not removing them) keeps content visible. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
