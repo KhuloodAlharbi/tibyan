@@ -24,17 +24,14 @@ const STEPS: {
 ];
 
 /**
- * Vertical 3-step rail. Each step is highlighted for ~3s while a teal line
- * draws down beside it; finished steps get a check; after the last step the
- * rail holds briefly and loops. Timing is driven by CSS animations
- * (onAnimationEnd), so hovering pauses everything with animation-play-state.
- * Under prefers-reduced-motion it renders static. The rail draws top to
- * bottom, so it reads the same in RTL; the grid puts markers on the start side.
+ * The 3 steps, highlighted one at a time (about 3s each) and looping.
+ * Timing comes from CSS animations, so hovering pauses it.
+ * Static when the user prefers reduced motion.
  */
 export function StepRail({ className }: { className?: string }) {
   const t = useTranslations("auth");
   const reduced = useReducedMotion();
-  // 0..2 = step in progress, 3 = all done (short hold before looping)
+  // 0-2: current step. 3: all done, short pause before looping.
   const [active, setActive] = useState(0);
   const [cycle, setCycle] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -129,7 +126,7 @@ export function StepRail({ className }: { className?: string }) {
         );
       })}
 
-      {/* Hold after the last step, then loop (pauses with the rail). */}
+      {/* Pause after the last step, then start over */}
       {!reduced && active === STEPS.length && (
         <span
           key={`hold-${cycle}`}

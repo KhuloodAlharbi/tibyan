@@ -1,16 +1,10 @@
 import { useTranslations } from "next-intl";
 
+import { Section } from "@/components/ui/section";
 import { siteConfig } from "@/config/site";
 
-import { Section } from "../../ui/section";
-
-/**
- * Launch UI "logos" row, reused as "regulations covered".
- * Renders nothing until the list in siteConfig.regulations is filled in,
- * so no unverified regulation name ever ships. Official names (e.g. SAMA)
- * are shown as written in both languages.
- */
-export default function Logos({ className }: { className?: string }) {
+/** "Assessed against" row. Hidden until config/site.ts lists the regulations. */
+export function Regulations({ className }: { className?: string }) {
   const t = useTranslations("logos");
   const regulations = siteConfig.regulations;
   if (regulations.length === 0) return null;

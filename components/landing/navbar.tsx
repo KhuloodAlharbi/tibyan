@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { LanguageSwitcher } from "./language-switcher";
 
-/** Section ids on the landing page and their label keys in messages ("nav.*"). */
+/** Landing section ids and their label keys in messages (nav.*). */
 export const NAV_LINKS = [
   { id: "how-it-works", key: "howItWorks" },
   { id: "features", key: "features" },
@@ -29,8 +29,7 @@ export const NAV_LINKS = [
 
 const NAV_IDS = NAV_LINKS.map((link) => link.id);
 
-// Collapse the bar below this width. Driven by matchMedia so the state is
-// explicit and cannot be defeated by a single Tailwind breakpoint prefix.
+// Below this width the links move into the mobile menu.
 const DESKTOP_QUERY = "(min-width: 1024px)";
 
 function subscribeDesktop(onChange: () => void) {
@@ -39,7 +38,7 @@ function subscribeDesktop(onChange: () => void) {
   return () => mql.removeEventListener("change", onChange);
 }
 
-/** Server render assumes desktop; the client corrects it right after hydration. */
+/** Assumes desktop on the server, then corrects itself in the browser. */
 function useIsDesktop() {
   return useSyncExternalStore(
     subscribeDesktop,
@@ -48,7 +47,7 @@ function useIsDesktop() {
   );
 }
 
-// Teal glow on hover (was oklch(var(--accent)/x), where accent meant teal).
+// Teal glow on hover.
 const SIGN_IN_GLOW =
   "hover:shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-brand-teal)_70%,transparent),0_8px_24px_-8px_color-mix(in_oklab,var(--color-brand-teal)_55%,transparent)]";
 
@@ -78,8 +77,8 @@ export function Navbar({
 
   const indicatorTarget = hoveredId ?? activeId;
 
-  // Position the gliding teal rule under the hovered or active link.
-  // Measured from the inline start edge so it also works in RTL.
+  // Places the teal underline under the hovered or active link.
+  // Measured from the start edge so it also works in Arabic.
   const measure = useCallback(() => {
     const el = indicatorTarget ? itemRefs.current[indicatorTarget] : null;
     const list = listRef.current;
@@ -95,7 +94,7 @@ export function Navbar({
       width: elRect.width,
       visible: true,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-measure when the locale changes text widths
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- remeasure when the language changes
   }, [indicatorTarget, locale]);
 
   useLayoutEffect(() => {
@@ -104,15 +103,14 @@ export function Navbar({
     return () => window.removeEventListener("resize", measure);
   }, [measure, isDesktop]);
 
-  // Close the mobile panel when the viewport grows to desktop
-  // (state adjusted during render when isDesktop changes, not in an effect).
+  // Close the mobile menu when the window grows to desktop size.
   const [prevIsDesktop, setPrevIsDesktop] = useState(isDesktop);
   if (prevIsDesktop !== isDesktop) {
     setPrevIsDesktop(isDesktop);
     if (isDesktop) setMobileOpen(false);
   }
 
-  // Close the mobile panel on Escape.
+  // Close the mobile menu on Escape.
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -122,8 +120,7 @@ export function Navbar({
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileOpen]);
 
-  // Focus management: into the panel when it opens, back to the menu button
-  // when it closes.
+  // Move focus into the menu when it opens, and back to the button when it closes.
   useEffect(() => {
     if (mobileOpen) {
       firstMobileLinkRef.current?.focus();
@@ -156,7 +153,6 @@ export function Navbar({
           className="animate-nav-reveal transition-smooth focus-visible:ring-brand-teal rounded-md hover:opacity-90 focus-visible:ring-2 focus-visible:outline-none"
           style={{ animationDelay: "0ms" }}
         >
-          {/* Original logo PNG (234x132), never redrawn. */}
           <Image
             src="/brand/tibyan-logo-white.png"
             alt={common("brand")}
@@ -257,7 +253,7 @@ export function Navbar({
         </div>
       </div>
 
-      {/* Mobile panel */}
+      {/* Mobile menu */}
       {!isDesktop ? (
         <div
           id="mobile-nav-panel"

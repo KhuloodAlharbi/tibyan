@@ -1,13 +1,9 @@
 import localFont from "next/font/local";
 
-/**
- * Thmanyah Sans (Arabic + Latin, both digit styles), used for both languages.
- *
- * LICENSE: the files in app/fonts/thmanyah/ are licensed to this project and
- * are git-ignored. Never commit, copy, convert, subset or rename them, and
- * never move them to public/. next/font bundles them with hashed names.
- * Each developer downloads their own copy (see README).
- */
+// Thmanyah fonts. The files are licensed and git-ignored: never commit,
+// share, convert or rename them, or put them in public/. See README.
+
+/** Sans: the whole interface, in both languages. */
 export const thmanyah = localFont({
   src: [
     {
@@ -41,13 +37,7 @@ export const thmanyah = localFont({
   fallback: ["system-ui", "sans-serif"],
 });
 
-/**
- * Thmanyah Serif Text: Arabic headlines (Bold, the default headline weight)
- * and longer Arabic reading text on the landing page (Regular).
- * Exposed to CSS as --font-display (see globals.css). App UI (forms, tables,
- * buttons, badges, navbar, anything under 16px) stays on Thmanyah Sans.
- * Same license rules as above.
- */
+/** Serif Text: Arabic headlines and longer Arabic reading text only. */
 export const thmanyahSerif = localFont({
   src: [
     {

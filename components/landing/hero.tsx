@@ -1,17 +1,16 @@
 import { ArrowRightIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Assessment, DataPattern } from "@/components/brand/elements";
 import { DisplayHeading } from "@/components/typography/arabic-display";
+import Glow from "@/components/ui/glow";
+import { LinkButton } from "@/components/ui/link-button";
+import { Section } from "@/components/ui/section";
 import { siteConfig } from "@/config/site";
 import { arabicDisplay } from "@/config/typography";
 import { cn } from "@/lib/utils";
 
-import { Assessment, DataPattern } from "../../brand/elements";
-import Glow from "../../ui/glow";
-import { LinkButton } from "../../ui/link-button";
-import { Section } from "../../ui/section";
-
-export default function Hero({ className }: { className?: string }) {
+export function Hero({ className }: { className?: string }) {
   const t = useTranslations("hero");
   const common = useTranslations("common");
 
@@ -19,7 +18,7 @@ export default function Hero({ className }: { className?: string }) {
     <Section
       id="top"
       className={cn(
-        // Fills the first screen; top padding clears the fixed navbar (h-20)
+        // Fills the first screen; top padding clears the fixed navbar
         "section-navy relative flex min-h-svh flex-col overflow-hidden border-b-0 pt-28 pb-0 sm:pt-30 sm:pb-0 md:pt-32 md:pb-0",
         className,
       )}
@@ -56,8 +55,7 @@ export default function Hero({ className }: { className?: string }) {
               {t("howItWorks")}
             </LinkButton>
           </div>
-          {/* Brand hero visual: a request scanned, findings linked to a
-              regulation card. Decorative: the heading carries the message. */}
+          {/* Decorative: the headline carries the message */}
           <div className="relative flex w-full flex-1 flex-col justify-center pt-2 pb-12 sm:pb-16">
             <Glow
               variant="center"

@@ -8,11 +8,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 
-/**
- * Switches between English and Arabic on the same page. Shows the OTHER
- * language's name in that language ("العربية" / "English"). next-intl stores
- * the choice in the NEXT_LOCALE cookie when the locale changes.
- */
+/** Switches language on the same page. next-intl remembers the choice in a cookie. */
 export function LanguageSwitcher({
   className,
   onSwitch,
@@ -36,7 +32,7 @@ export function LanguageSwitcher({
       onClick={() => {
         onSwitch?.();
         startTransition(() => {
-          // Same page (and same #section) in the other language.
+          // Keep the same page and section.
           router.replace(`${pathname}${window.location.hash}`, {
             locale: next,
             scroll: false,
@@ -51,7 +47,6 @@ export function LanguageSwitcher({
       )}
       style={style}
     >
-      {/* Globe-style icon is not directional: never flipped. */}
       <Languages className="size-4" aria-hidden />
       <span lang={t("switchToLang")}>{t("switchTo")}</span>
     </button>

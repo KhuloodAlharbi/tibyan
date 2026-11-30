@@ -1,9 +1,7 @@
-/**
- * Auth configuration.
- * TODO: replace the example domain with the bank's real work-email domain(s).
- */
+// Auth settings.
 export const authConfig = {
-  /** Work emails must end in one of these domains (case-insensitive). */
+  // TODO: the bank's real work-email domain(s).
+  /** Allowed work-email domains. */
   allowedEmailDomains: ["examplebank.sa"],
 
   /** Where each role lands after signing in. */
@@ -12,7 +10,7 @@ export const authConfig = {
     officer: "/officer",
   },
 
-  /** Stable ids; display names live in messages ("auth.register.departments.*"). */
+  /** Department ids. Names are in messages (auth.register.departments). */
   departments: ["retail", "operations", "corporate", "digital", "other"],
 
   /** Seconds before "Resend email" can be used again. */

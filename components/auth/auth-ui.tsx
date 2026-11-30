@@ -57,7 +57,7 @@ const NOTICE_TONES = {
   },
 } as const;
 
-/** Inline message. Errors are announced immediately (role=alert). */
+/** Inline message. Errors are read out right away by screen readers. */
 export const Notice = React.forwardRef<
   HTMLDivElement,
   {
@@ -88,7 +88,7 @@ export const Notice = React.forwardRef<
   );
 });
 
-/** Password field with a show/hide toggle. Props go to the <input>. */
+/** Password field with a show/hide button. */
 export function PasswordInput({
   className,
   ...props
@@ -99,7 +99,6 @@ export function PasswordInput({
     <div className="relative">
       <Input
         type={visible ? "text" : "password"}
-        // Toggle sits on the inline end, so pad that side in both directions.
         className={cn("pe-11", className)}
         {...props}
       />
@@ -120,7 +119,7 @@ export function PasswordInput({
   );
 }
 
-/** Solid navy (Launch UI's default button is a lighter gradient). */
+/** Solid navy for auth buttons (the default button is a lighter gradient). */
 export const AUTH_PRIMARY = "bg-primary hover:bg-primary/90 bg-none";
 
 /** Full-width navy primary button with a loading state. */
@@ -170,7 +169,7 @@ export function OrDivider() {
 export const AUTH_LINK =
   "text-foreground focus-visible:ring-ring/40 rounded-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:outline-none";
 
-/** Bold, LTR-isolated email inside translated sentences. */
+/** An email address inside a translated sentence, kept left to right. */
 export function EmailText({ children }: { children: React.ReactNode }) {
   return (
     <bdi dir="ltr" className="text-foreground font-semibold break-all">
@@ -178,3 +177,12 @@ export function EmailText({ children }: { children: React.ReactNode }) {
     </bdi>
   );
 }
+
+/** Email inputs: typed left to right, aligned to the end on Arabic pages. */
+export const EMAIL_INPUT_PROPS = {
+  type: "email",
+  autoComplete: "email",
+  inputMode: "email",
+  dir: "ltr",
+  className: "rtl:text-end",
+} as const;

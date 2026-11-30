@@ -2,18 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-/** Distance past the top of the page that switches the navbar to solid. */
+/** Scroll distance after which the navbar turns solid. */
 const SCROLLED_AT = 24;
 
 /**
- * Tracks which landing section is current and whether the page has scrolled.
- *
- * Reads scroll position instead of an IntersectionObserver band, so:
- * - no section is active while the hero is still in view;
- * - a section becomes active once its top passes the read line (just under
- *   the fixed navbar, a third of the way down the viewport);
- * - at the bottom of the page the last section is active, even if it is too
- *   short to ever reach the read line (Contact).
+ * Which landing section is on screen, and whether the page has scrolled.
+ * A section turns active once it reaches a third of the way down the screen.
+ * At the bottom of the page the last section is active, however short it is.
  */
 export function useScrollSpy(ids: readonly string[]) {
   const [activeId, setActiveId] = useState<string | null>(null);

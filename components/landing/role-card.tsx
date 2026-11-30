@@ -4,12 +4,8 @@ import { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-/**
- * Launch UI PricingColumn, reused for the "two roles" section:
- * same frame, glass and glow; the price block becomes a role + step list.
- * The top glow and rule are centered, so they need no RTL handling.
- */
-const roleColumnVariants = cva(
+// One card in the "How it works" section (adapted from Launch UI's pricing card).
+const roleCardVariants = cva(
   "max-w-container relative flex flex-col gap-6 overflow-hidden rounded-2xl p-8 shadow-xl",
   {
     variants: {
@@ -25,23 +21,22 @@ const roleColumnVariants = cva(
   },
 );
 
-export interface RoleColumnProps
+export interface RoleCardProps
   extends
     React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof roleColumnVariants> {
-  /** Already translated, e.g. "Step 1" */
+    VariantProps<typeof roleCardVariants> {
+  /** Translated label, e.g. "Step 1" */
   stepLabel: string;
   name: string;
-  /** Brand step illustration shown at the top of the card */
   illustration?: ReactNode;
   icon?: ReactNode;
   description: string;
-  /** Optional element under the description, e.g. a StatusBadge */
+  /** Shown under the description, e.g. a StatusBadge */
   status?: ReactNode;
   features: string[];
 }
 
-export function RoleColumn({
+export function RoleCard({
   stepLabel,
   name,
   illustration,
@@ -52,9 +47,9 @@ export function RoleColumn({
   variant,
   className,
   ...props
-}: RoleColumnProps) {
+}: RoleCardProps) {
   return (
-    <div className={cn(roleColumnVariants({ variant, className }))} {...props}>
+    <div className={cn(roleCardVariants({ variant, className }))} {...props}>
       <hr
         className={cn(
           "via-foreground/30 absolute inset-x-[10%] top-0 h-[1px] border-0 bg-linear-to-r from-transparent to-transparent",
@@ -96,4 +91,4 @@ export function RoleColumn({
   );
 }
 
-export { roleColumnVariants };
+export { roleCardVariants };

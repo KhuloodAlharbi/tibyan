@@ -10,10 +10,8 @@ import { Link } from "@/i18n/navigation";
 import { StepRail } from "./step-rail";
 
 /**
- * Shared split layout for all auth pages.
- * Start side (45%): navy brand panel. End side (55%): white, centered form.
- * Below lg the navy panel collapses to a compact header (logo + headline).
- * Grid order + logical properties mirror it automatically in RTL.
+ * Layout shared by all auth pages: navy brand panel + form.
+ * On small screens the panel shrinks to a header with the logo and headline.
  */
 export function AuthShell({ children }: { children: ReactNode }) {
   const t = useTranslations("auth");
@@ -47,10 +45,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
               as="p"
               text={t("headline")}
               {...arabicDisplay.authHeadline}
-              // 24px on small screens, 36px from lg: decorate from lg only
+              // Kashida only from lg, where the headline is 36px
               decorateFrom="lg"
-              // Arabic: extra line spacing so the turmeric highlight on the
-              // first line does not touch the second line.
+              // Extra line spacing in Arabic so the highlight doesn't touch the next line
               className="text-2xl leading-tight font-semibold text-balance lg:text-4xl rtl:leading-[1.7]"
             />
             <p className="text-muted-foreground hidden max-w-[460px] text-base lg:block">
@@ -68,7 +65,6 @@ export function AuthShell({ children }: { children: ReactNode }) {
           href="/"
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/40 inline-flex w-fit items-center gap-1.5 rounded-md text-sm font-medium focus-visible:ring-[3px] focus-visible:outline-none"
         >
-          {/* Directional: points "back" (start side) in both languages. */}
           <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
           {common("backToHome")}
         </Link>

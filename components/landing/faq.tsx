@@ -5,12 +5,12 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
-} from "../../ui/accordion";
-import { Section } from "../../ui/section";
+} from "@/components/ui/accordion";
+import { Section } from "@/components/ui/section";
 
 const ITEMS = ["what", "decide", "source", "who", "info"] as const;
 
-export default function FAQ({ className }: { className?: string }) {
+export function Faq({ className }: { className?: string }) {
   const t = useTranslations("faq");
 
   return (

@@ -42,11 +42,11 @@ import {
   AUTH_LINK,
   AUTH_PRIMARY,
   AuthHeading,
+  EMAIL_INPUT_PROPS,
   Notice,
   PasswordInput,
   SubmitButton,
 } from "./auth-ui";
-import { EMAIL_INPUT_PROPS } from "./signin-form";
 
 const PASSWORD_RULES = [
   { key: "length", test: (p: string) => p.length >= 8 },
@@ -102,9 +102,7 @@ export function RegisterForm() {
         .refine((x) => x.password === x.confirmPassword, {
           path: ["confirmPassword"],
           message: t("errors.mismatch"),
-          // Zod skips object checks while any field is invalid; run this one
-          // as soon as both password fields have a value, so the mismatch
-          // shows together with the other errors.
+          // Show the mismatch alongside other errors, not only after they're fixed.
           when: ({ value }) => {
             const x = value as {
               password?: unknown;
@@ -140,7 +138,7 @@ export function RegisterForm() {
 
   function goTo(next: 1 | 2) {
     setStep(next);
-    // Move focus to the new step's heading for keyboard/screen reader users.
+    // Focus the new step's heading for keyboard and screen reader users.
     requestAnimationFrame(() => stepHeadingRef.current?.focus());
   }
 
@@ -164,8 +162,6 @@ export function RegisterForm() {
         employeeId: values.employeeId,
         password: values.password,
       });
-      // The status screen reads the role to show the right next step
-      // (employee: verify email; officer: pending admin approval).
       rememberSubmittedRequest({ email: values.email, role: values.role });
       router.push("/register/submitted");
     } catch {
@@ -203,7 +199,7 @@ export function RegisterForm() {
           onSubmit={
             step === 1
               ? (event) => {
-                  // Enter on step 1 continues instead of validating step 2.
+                  // Enter on step 1 just continues.
                   event.preventDefault();
                   void onContinue();
                 }
@@ -368,7 +364,6 @@ export function RegisterForm() {
                     <FormItem>
                       <FormLabel>{t("employeeId")}</FormLabel>
                       <FormControl>
-                        {/* IDs use Latin letters and digits in both languages */}
                         <Input
                           autoComplete="off"
                           dir="ltr"

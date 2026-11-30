@@ -4,26 +4,17 @@ import type { CSSProperties, ElementType, ReactNode } from "react";
 import { marksForSentence } from "@/config/typography";
 import { cn } from "@/lib/utils";
 
-/*
- * Arabic display typography for Thmanyah (Sans and Serif Text both support it).
- *
- * Kashida: U+0640 (tatweel) after a letter renders a slanted kashida stroke.
- * Thmanyah's guide: at most ONE kashida per word, never the maximum length.
- * Here: length is clamped to 1 or 2, and only one word per heading is ever
- * decorated.
- *
- * The tatweel is inserted only in the rendered output. Strings in
- * messages/ar.json stay clean, so search, copy-paste and translation are
- * unaffected. Screen readers get the clean text; the decorated copy is
- * aria-hidden and not selectable, so copying the heading copies clean text.
- *
- * Use sparingly: hero headline, auth panel headline, section titles only.
- * Never in body text, forms, tables, buttons, or anything under 32px.
- * English (or any non-Arabic locale): no effect.
- */
+// Arabic display headings: kashida, swash and phrase marks.
+//
+// Kashida follows Thmanyah's guide: one per word, length 1 or 2. Tatweel is
+// added only when rendering, so messages/ar.json stays clean. Screen readers
+// and copy-paste get the clean text.
+//
+// Use only for big headlines (32px+): hero, auth panel, section titles.
+// No effect in English.
 
 const TATWEEL = "ـ";
-/** Arabic letters that do not join to the following letter. */
+/** Letters that never join the next letter, so no kashida after them. */
 const NON_JOINING = new Set([
   "ا",
   "أ",
@@ -41,27 +32,26 @@ const NON_JOINING = new Set([
   "ء",
 ]);
 const isArabicLetter = (ch: string) => /[ؠ-يٱ-ۓ]/.test(ch);
-/** Harakat, shadda, sukun, superscript alef: they belong to the letter before. */
+/** Harakat and similar marks belong to the letter before them. */
 const isMark = (ch: string) => /[ً-ٰٟ]/.test(ch);
 
 export interface KashidaSpec {
-  /** 1-based letter position in the word; the kashida goes after this letter. */
+  /** Kashida goes after this letter (1 = first letter). */
   at: number;
-  /** 1 or 2 tatweel characters (clamped). */
+  /** 1 or 2 (clamped). */
   length?: number;
 }
 
 /**
- * Returns `word` with a kashida after letter `at`, or the word unchanged if
- * the rules do not allow it there (with a warning in development).
- * Rules: the letter must join forward (not ا د ذ ر ز و ة ى ...), must not be
- * the last letter of the word, and the word gets at most one kashida.
+ * Adds one kashida after letter `at`. Returns the word unchanged (and warns
+ * in development) if the spot breaks the rules: last letter, or a letter
+ * that doesn't join forward (ا د ذ ر ز و ة ى ...).
  */
 export function applyKashida(word: string, { at, length = 1 }: KashidaSpec) {
   const clean = word.replaceAll(TATWEEL, "");
   const n = Math.min(2, Math.max(1, Math.round(length)));
 
-  // Index of each base letter (marks are skipped when counting).
+  // Positions of the letters, skipping marks.
   const letters: number[] = [];
   for (let i = 0; i < clean.length; i++) {
     if (!isMark(clean[i])) letters.push(i);
@@ -90,13 +80,13 @@ export function applyKashida(word: string, { at, length = 1 }: KashidaSpec) {
     return reject(`"${letter}" does not join the next letter`);
   }
 
-  // Insert after the letter and any marks attached to it.
+  // Insert after the letter and its marks.
   let insertAt = index + 1;
   while (insertAt < clean.length && isMark(clean[insertAt])) insertAt++;
   return clean.slice(0, insertAt) + TATWEEL.repeat(n) + clean.slice(insertAt);
 }
 
-/** Screen readers and copy get `clean`; sighted users see `decorated`. */
+/** Screen readers get `clean`; everyone else sees `decorated`. */
 function Decorated({ clean, decorated }: { clean: string; decorated: string }) {
   if (clean === decorated) return <>{clean}</>;
   return (
@@ -122,12 +112,7 @@ export function Kashida({
   );
 }
 
-/**
- * Where decoration is allowed. Below the breakpoint the heading is under
- * 32px, so it renders plain.
- *  - "always": heading is 32px+ at every size
- *  - "sm" / "lg": heading reaches 32px+ from that breakpoint
- */
+/** Screen size from which the heading is 32px+. Smaller sizes render plain. */
 export type DecorateFrom = "always" | "sm" | "lg";
 
 const SHOW = {
@@ -136,22 +121,19 @@ const SHOW = {
   lg: { decorated: "hidden lg:inline", plain: "lg:hidden" },
 } as const;
 
-/** Swash forms (ss01) for the one decorated word only. */
+/** Swash letter forms (ss01). */
 const SWASH = "[font-feature-settings:'ss01'_1]";
 
-/** Emphasis on a phrase inside a heading (highlight, underline...). */
+/** Highlight or underline on a phrase inside a heading. */
 export interface HeadingMark {
-  /** Exact phrase as it appears in the clean text. */
+  /** Exact phrase from the text. */
   phrase: string;
   className?: string;
-  /** Inline style, so the mark never depends on a stylesheet being fresh. */
+  /** Inline so the mark shows even with a cached stylesheet. */
   style?: CSSProperties;
 }
 
-/**
- * Wraps the FIRST occurrence of each mark's phrase in a span (later
- * repeats stay plain); unmatched phrases are ignored.
- */
+/** Wraps the first occurrence of each phrase. */
 function withMarks(text: string, marks: HeadingMark[] | undefined): ReactNode {
   if (!marks?.length) return text;
   const parts: ReactNode[] = [];
@@ -182,34 +164,22 @@ function withMarks(text: string, marks: HeadingMark[] | undefined): ReactNode {
 
 export interface DisplayHeadingProps {
   as?: ElementType;
-  /** Clean text from messages (no tatweel). */
+  /** Text from messages, without tatweel. */
   text: string;
-  /**
-   * The ONE decorated word: where its kashida goes. Swash (if on) is applied
-   * to this same word only, never to the rest of the heading.
-   */
+  /** The one decorated word and where its kashida goes. */
   kashida?: KashidaSpec & { word: string };
-  /** Swash letter forms (ss01) on the decorated word. Arabic only. */
+  /** Swash on the decorated word only. */
   swash?: boolean;
-  /**
-   * Phrase emphasis (e.g. highlight, underline). Must not overlap the kashida
-   * word. Defaults to the marks registered for this exact sentence in
-   * config/typography.ts (sentenceMarks), so the same words inside other
-   * sentences are never marked.
-   */
+  /** Defaults to the marks set for this exact sentence in config/typography.ts. */
   marks?: HeadingMark[];
-  /** Breakpoint from which the heading is 32px or larger. */
+  /** Screen size from which kashida and swash show. */
   decorateFrom?: DecorateFrom;
   className?: string;
   style?: CSSProperties;
   id?: string;
 }
 
-/**
- * Display heading: Serif Text Bold in Arabic (via .tb-headline), with at most
- * one decorated word (kashida and/or swash) and optional phrase marks.
- * Kashida/swash are Arabic only; marks apply to whatever text is passed.
- */
+/** Headline in Serif Text Bold (Arabic), with optional kashida, swash and marks. */
 export function DisplayHeading({
   as: Tag = "h2",
   text,

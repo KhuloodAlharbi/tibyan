@@ -1,8 +1,6 @@
 import { useTranslations } from "next-intl";
 import type { ComponentType } from "react";
 
-import { cn } from "@/lib/utils";
-
 import {
   AiCheck,
   Analytics,
@@ -10,14 +8,19 @@ import {
   Request,
   Revision,
   Source,
-} from "../../brand/elements";
-import { Item, ItemDescription, ItemIcon, ItemTitle } from "../../ui/item";
-import { Section } from "../../ui/section";
+} from "@/components/brand/elements";
+import {
+  Item,
+  ItemDescription,
+  ItemIcon,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Section } from "@/components/ui/section";
+import { cn } from "@/lib/utils";
 
 type Icon = ComponentType<{ className?: string; label?: string | null }>;
 
-// TIBYAN brand icons: navy strokes, teal only where the icon itself uses it.
-// Decorative here (label={null}): the title next to each says the same.
+// Icons are decorative: each title already says the same thing.
 const ITEMS: { key: string; Icon: Icon }[] = [
   { key: "preAssessment", Icon: AiCheck },
   { key: "cited", Icon: Source },
@@ -27,7 +30,7 @@ const ITEMS: { key: string; Icon: Icon }[] = [
   { key: "analytics", Icon: Analytics },
 ];
 
-export default function Items({ className }: { className?: string }) {
+export function Features({ className }: { className?: string }) {
   const t = useTranslations("features");
 
   return (

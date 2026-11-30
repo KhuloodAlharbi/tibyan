@@ -1,19 +1,18 @@
 import { useLocale, useTranslations } from "next-intl";
 
+import { LogoNavy } from "@/components/brand/elements";
+import {
+  Footer as FooterLayout,
+  FooterBottom,
+  FooterColumn,
+  FooterContent,
+} from "@/components/ui/footer";
 import { siteConfig } from "@/config/site";
 import { Link } from "@/i18n/navigation";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { LogoNavy } from "../../brand/elements";
-import {
-  Footer,
-  FooterBottom,
-  FooterColumn,
-  FooterContent,
-} from "../../ui/footer";
-
-export default function FooterSection({ className }: { className?: string }) {
+export function Footer({ className }: { className?: string }) {
   const t = useTranslations("footer");
   const nav = useTranslations("nav");
   const common = useTranslations("common");
@@ -43,7 +42,7 @@ export default function FooterSection({ className }: { className?: string }) {
   return (
     <footer className={cn("bg-background w-full px-4", className)}>
       <div className="max-w-container mx-auto">
-        <Footer>
+        <FooterLayout>
           <FooterContent>
             <FooterColumn className="col-span-2 sm:col-span-3 md:col-span-1">
               <Link
@@ -83,7 +82,7 @@ export default function FooterSection({ className }: { className?: string }) {
           <FooterBottom>
             <div>{t("copyright", { year })}</div>
           </FooterBottom>
-        </Footer>
+        </FooterLayout>
       </div>
     </footer>
   );

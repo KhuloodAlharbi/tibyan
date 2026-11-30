@@ -1,14 +1,10 @@
 import { useLocale, useTranslations } from "next-intl";
 
+import { Section } from "@/components/ui/section";
 import { formatNumber } from "@/lib/format";
 
-import { Section } from "../../ui/section";
-
-/**
- * Real numbers only. These are guarantees of the product design, not
- * usage figures; swap in measured numbers (requests assessed, median
- * review time...) once the pilot produces them.
- */
+// Facts from the product design, not usage numbers.
+// TODO: replace with real figures once the pilot runs.
 const STATS = [
   { key: "cited", value: 1, percent: true },
   { key: "aiDecisions", value: 0 },
@@ -16,7 +12,7 @@ const STATS = [
   { key: "roles", value: 2 },
 ] as const;
 
-export default function Stats({ className }: { className?: string }) {
+export function Stats({ className }: { className?: string }) {
   const t = useTranslations("stats");
   const locale = useLocale();
 
@@ -30,7 +26,6 @@ export default function Stats({ className }: { className?: string }) {
               className="flex flex-col items-start gap-3 text-start"
             >
               <div className="text-foreground text-4xl font-medium sm:text-5xl md:text-6xl">
-                {/* Intl per locale, Western digits in both languages */}
                 {formatNumber(
                   locale,
                   item.value,

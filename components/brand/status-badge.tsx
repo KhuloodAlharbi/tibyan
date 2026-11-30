@@ -3,11 +3,6 @@ import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 
-/**
- * One badge for every request status in TIBYAN.
- * Icon + label every time, so the compliant teal never reads as decoration.
- * Labels come from messages/{locale}.json ("status.*").
- */
 export type RequestStatus =
   | "compliant"
   | "needs-review"
@@ -52,13 +47,14 @@ const STATUS = {
   { key: string; icon: typeof Check; className: string }
 >;
 
+/** The one badge for every request status: always an icon plus a label. */
 export function StatusBadge({
   status,
   label,
   className,
 }: {
   status: RequestStatus;
-  /** Override the default (translated) label, e.g. "Pending approval" */
+  /** Replaces the default label, e.g. "Pending approval" */
   label?: string;
   className?: string;
 }) {
@@ -72,8 +68,6 @@ export function StatusBadge({
         className,
       )}
     >
-      {/* Status icons (check, clock, x, spinner, send, pen) are not
-          directional, so they do not flip in RTL. */}
       <Icon className="size-3.5 shrink-0" aria-hidden />
       {label ?? t(key)}
     </span>

@@ -1,7 +1,5 @@
-// Runs before `npm run dev` and `npm run build` (predev / prebuild).
-// The Thmanyah font files are licensed and git-ignored, so a fresh clone
-// does not have them. Stop early with clear instructions instead of a
-// cryptic next/font error.
+// Runs before dev and build. The licensed font files aren't in Git, so a
+// fresh clone stops here with instructions instead of a confusing error.
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

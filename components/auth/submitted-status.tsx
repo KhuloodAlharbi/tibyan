@@ -19,7 +19,7 @@ import { formatNumber } from "@/lib/format";
 
 import { AUTH_LINK, AuthHeading, EmailText, Notice } from "./auth-ui";
 
-// Read the hand-off from /register once on the client (sessionStorage).
+// Reads what /register saved for this tab (email and role).
 const noop = () => () => {};
 function useSubmittedRequest(): SubmittedRequest | null | undefined {
   const raw = useSyncExternalStore(
@@ -66,7 +66,7 @@ export function SubmittedStatus() {
 function EmployeeVerify({ address }: { address: string }) {
   const t = useTranslations("auth.submitted");
   const locale = useLocale();
-  // The first email was just sent, so the cooldown starts immediately.
+  // The first email was just sent, so start with the cooldown.
   const [secondsLeft, setSecondsLeft] = useState<number>(
     authConfig.resendCooldownSeconds,
   );

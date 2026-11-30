@@ -22,11 +22,11 @@ import { requestPasswordReset } from "@/lib/auth";
 import {
   AUTH_LINK,
   AuthHeading,
+  EMAIL_INPUT_PROPS,
   EmailText,
   Notice,
   SubmitButton,
 } from "./auth-ui";
-import { EMAIL_INPUT_PROPS } from "./signin-form";
 
 export function ForgotPasswordForm() {
   const t = useTranslations("auth.forgot");

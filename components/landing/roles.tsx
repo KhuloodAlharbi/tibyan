@@ -1,17 +1,17 @@
 import { Gavel, ScanSearch, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { CheckCite, Officer, Submit } from "@/components/brand/elements";
+import { StatusBadge } from "@/components/brand/status-badge";
+import { Section } from "@/components/ui/section";
 import { cn } from "@/lib/utils";
 
-import { CheckCite, Officer, Submit } from "../../brand/elements";
-import { StatusBadge } from "../../brand/status-badge";
-import { RoleColumn } from "../../ui/role-column";
-import { Section } from "../../ui/section";
+import { RoleCard } from "./role-card";
 
 const ILLUSTRATION = "h-auto w-full max-w-[260px]";
 
-/** Launch UI Pricing section, reused as "two roles" / How it works. */
-export default function Roles({ className }: { className?: string }) {
+/** "How it works": employee, AI review, compliance officer. */
+export function Roles({ className }: { className?: string }) {
   const t = useTranslations("roles");
   const features = (key: "employee" | "ai" | "officer") =>
     (["f1", "f2", "f3", "f4"] as const).map((f) => t(`${key}.${f}`));
@@ -28,7 +28,7 @@ export default function Roles({ className }: { className?: string }) {
           </p>
         </div>
         <div className="max-w-container mx-auto grid grid-cols-1 gap-8 md:grid-cols-3">
-          <RoleColumn
+          <RoleCard
             stepLabel={t("step", { step: "1" })}
             name={t("employee.name")}
             illustration={<Submit className={ILLUSTRATION} label={null} />}
@@ -37,7 +37,7 @@ export default function Roles({ className }: { className?: string }) {
             status={<StatusBadge status="draft" />}
             features={features("employee")}
           />
-          <RoleColumn
+          <RoleCard
             stepLabel={t("step", { step: "2" })}
             name={t("ai.name")}
             illustration={<CheckCite className={ILLUSTRATION} label={null} />}
@@ -47,7 +47,7 @@ export default function Roles({ className }: { className?: string }) {
             features={features("ai")}
             variant="glow-brand"
           />
-          <RoleColumn
+          <RoleCard
             stepLabel={t("step", { step: "3" })}
             name={t("officer.name")}
             illustration={<Officer className={ILLUSTRATION} label={null} />}

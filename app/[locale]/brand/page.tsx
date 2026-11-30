@@ -24,7 +24,9 @@ type ToneElement = ComponentType<{
   label?: string | null;
 }>;
 
-/** Element entries; `name` is the component identifier (code, not UI text). */
+// Internal page that shows every brand element on white and navy.
+
+/** `name` is the component name, shown as-is in both languages. */
 const GROUPS: {
   key:
     "logo" | "icons" | "patterns" | "heroSteps" | "emptyStates" | "decoration";

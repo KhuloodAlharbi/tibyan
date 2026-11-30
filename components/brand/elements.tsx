@@ -1,18 +1,6 @@
-/*
- * TIBYAN Brand Elements (from the Lovable export, fixed for this project)
- *
- * Colors come from app/globals.css: text-brand-navy, text-brand-teal,
- * text-white, fill-brand-navy, fill-background. These brand tokens never flip
- * inside .section-navy, unlike primary/foreground.
- * Do NOT paste the token block Lovable generated; it conflicts with globals.css
- * (its --compliant is the dark text shade, ours is the base teal).
- *
- * tone="light" -> navy artwork for white/light surfaces
- * tone="navy"  -> white artwork for navy surfaces
- *
- * Logos are the original PNGs in public/brand/. Never redraw or retype the
- * Arabic wordmark.
- */
+// TIBYAN brand elements: logos, icons, patterns and illustrations.
+// tone="light" draws navy (for white backgrounds), tone="navy" draws white.
+// Logos are the original PNGs in public/brand/; never redraw the Arabic wordmark.
 
 import Image from "next/image";
 import { useId } from "react";

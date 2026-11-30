@@ -1,14 +1,13 @@
 import { useTranslations } from "next-intl";
 
+import { CheckPattern } from "@/components/brand/elements";
+import Glow from "@/components/ui/glow";
+import { LinkButton } from "@/components/ui/link-button";
+import { Section } from "@/components/ui/section";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
 
-import { CheckPattern } from "../../brand/elements";
-import Glow from "../../ui/glow";
-import { LinkButton } from "../../ui/link-button";
-import { Section } from "../../ui/section";
-
-export default function CTA({ className }: { className?: string }) {
+export function Cta({ className }: { className?: string }) {
   const t = useTranslations("cta");
   const common = useTranslations("common");
   const email = siteConfig.links.email;

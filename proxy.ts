@@ -5,11 +5,8 @@ import { routing } from "./i18n/routing";
 
 const intl = createMiddleware(routing);
 
-/**
- * Locale routing. "/" goes to the saved choice (NEXT_LOCALE cookie) or English.
- * The browser's Accept-Language is ignored on purpose: English is the default
- * until the user picks Arabic with the switcher.
- */
+// Language routing. "/" opens the saved language, or English by default.
+// The browser's language is ignored on purpose.
 export default function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.delete("accept-language");
@@ -17,6 +14,6 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except Next internals, API routes and files with an extension.
+  // Every page except Next internals, API routes and static files.
   matcher: "/((?!api|_next|_vercel|.*\\..*).*)",
 };

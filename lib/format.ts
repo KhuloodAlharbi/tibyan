@@ -1,9 +1,5 @@
-/**
- * Locale-aware formatting with Western digits (0-9) in both languages,
- * so request IDs (REQ-2041), amounts and counts read the same in English
- * and Arabic. Separators, percent sign placement and date words still follow
- * the locale.
- */
+// Number and date formatting per language, always with Western digits (0-9)
+// so IDs like REQ-2041 and amounts look the same in English and Arabic.
 export function formatNumber(
   locale: string,
   value: number,

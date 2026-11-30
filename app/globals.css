@@ -1,26 +1,19 @@
 /*
- * TIBYAN design tokens
- * Tailwind CSS v4 + shadcn/ui + Launch UI
+ * TIBYAN design tokens and global styles (light theme only).
  *
- * Contrast (WCAG AA needs 4.5 for body text):
- *   navy on white 14.6 | slate on white 5.5 | teal on navy 6.7
- *   badge text on its tint: compliant 5.3, review 5.1, non-compliant 4.7, info 12.2, draft 4.9
+ * Color rules:
+ * - Teal is an accent (under 10% of a screen). Never use it for text on white.
+ * - Primary buttons are navy with white text.
+ * - Statuses always use <StatusBadge> (icon + label).
+ * - Navy backgrounds only inside .section-navy.
  *
- * Rules
- *   - Teal is an accent (under 10% of any screen): shapes, lines, icons, glow, focus ring.
- *     Never body text on white. A teal button carries navy text.
- *   - Primary actions are navy with white text.
- *   - Statuses always render as <StatusBadge> (icon + label), so the
- *     compliant teal is never mistaken for decoration.
- *   - Theme is LIGHT only. Navy appears only inside .section-navy
- *     (landing navbar, Hero, final CTA).
+ * Contrast checked for WCAG AA: navy/white 14.6, slate/white 5.5,
+ * teal/navy 6.7, every badge text/tint pair 4.7 or higher.
  */
 
 @import "tailwindcss";
 @import "../styles/utils.css";
 @import "tw-animate-css";
-
-@custom-variant dark (&:is(.dark *));
 
 /* ------------------------------------------------------------------ */
 /* Raw brand palette                                                    */
@@ -58,7 +51,7 @@
   --tb-draft-tint: #eef3f7; /* "Draft" */
   --tb-draft-text: #5b6b7f;
 
-  /* Headline emphasis (requested accents, outside the base palette) */
+  /* Highlight color for headline marks (added on request, not in the base palette) */
   --tb-turmeric: #e8a317; /* highlight behind a phrase; navy text on it */
 
   /* Text on navy sections */
@@ -68,7 +61,7 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* shadcn semantic tokens: light (default theme)                        */
+/* shadcn tokens                                                        */
 /* ------------------------------------------------------------------ */
 :root {
   --radius: 0.75rem;
@@ -119,7 +112,8 @@
   --draft-foreground: var(--tb-draft-text);
   --draft-tint: var(--tb-draft-tint);
 
-  /* Finding severity (decision page) */
+  /* For upcoming app pages: finding severity, charts, sidebar */
+  /* Finding severity */
   --severity-high: var(--noncompliant);
   --severity-high-foreground: var(--noncompliant-foreground);
   --severity-high-tint: var(--noncompliant-tint);
@@ -127,14 +121,14 @@
   --severity-medium-foreground: var(--review-foreground);
   --severity-medium-tint: var(--review-tint);
 
-  /* Charts (analytics page): navy, teal, slate, review, non-compliant */
+  /* Charts */
   --chart-1: var(--tb-navy);
   --chart-2: var(--tb-teal);
   --chart-3: var(--tb-slate);
   --chart-4: var(--tb-review);
   --chart-5: var(--tb-noncompliant);
 
-  /* Sidebar (app pages after sign-in) */
+  /* Sidebar */
   --sidebar: var(--tb-white);
   --sidebar-foreground: var(--tb-slate);
   --sidebar-primary: var(--tb-navy);
@@ -144,7 +138,7 @@
   --sidebar-border: var(--tb-border);
   --sidebar-ring: var(--tb-teal);
 
-  /* Landing page glow (Launch UI <Glow>). Faint on white, strong on navy. */
+  /* Glow behind the hero and CTA: faint on white, stronger on navy */
   --glow: var(--tb-teal);
   --glow-opacity: 0.15;
 
@@ -154,8 +148,7 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Navy sections: landing navbar, Hero and final CTA                    */
-/* Usage: <section className="section-navy">...</section>              */
+/* Navy sections (hero, final CTA, auth panel): tokens flip for navy    */
 /* ------------------------------------------------------------------ */
 .section-navy {
   --background: var(--tb-navy);
@@ -170,7 +163,7 @@
   --accent: rgb(255 255 255 / 0.08);
   --accent-foreground: var(--tb-on-navy);
 
-  /* On navy the main CTA turns teal with navy text (contrast 6.7) */
+  /* Main button turns teal with navy text */
   --primary: var(--tb-teal);
   --primary-foreground: var(--tb-navy);
   --secondary: rgb(255 255 255 / 0.08);
@@ -211,8 +204,7 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
 
-  /* Fixed brand colors for logo, icons and illustrations.
-     These never flip inside .section-navy, unlike primary/foreground. */
+  /* Fixed brand colors: these don't flip inside .section-navy */
   --color-brand-navy: var(--tb-navy);
   --color-brand-teal: var(--tb-teal);
 
@@ -337,20 +329,19 @@
   body {
     @apply bg-background text-foreground;
   }
-  /* Arabic letters must stay joined: never add letter-spacing to Arabic
-     text, even where a component uses tracking-* utilities. */
+  /* Letter-spacing breaks Arabic letter joins, so turn it off in Arabic */
   :lang(ar),
   :lang(ar) * {
     letter-spacing: normal !important;
   }
-  /* Anchor targets clear the sticky navbar */
+  /* Keep section headings clear of the fixed navbar */
   section[id] {
     scroll-margin-top: 5rem;
   }
 }
 
 /* ------------------------------------------------------------------ */
-/* Landing navbar motion (from references/navbar-reference)             */
+/* Navbar motion                                                        */
 /* ------------------------------------------------------------------ */
 @theme {
   --animate-nav-reveal: nav-reveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -389,8 +380,7 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Auth step rail (components/auth/step-rail.tsx)                       */
-/* The component skips these entirely under prefers-reduced-motion.    */
+/* Auth step rail (skipped entirely with reduced motion)                */
 /* ------------------------------------------------------------------ */
 @keyframes tb-rail-fill {
   from {
@@ -400,7 +390,7 @@
     transform: scaleY(1);
   }
 }
-/* No visual change: only times the pause before the rail loops */
+/* Invisible: just times the pause before the rail loops */
 @keyframes tb-rail-hold {
   from {
     opacity: 1;
@@ -411,10 +401,8 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Animated hero visual: <Assessment animated />                        */
-/* Motion only; colors and shapes come from the element itself.         */
-/* Timeline: document -> rows -> scan -> findings -> links -> cards ->  */
-/* check badge, then a calm loop (scan sweep, flowing links, pulse).    */
+/* Animated hero illustration (<Assessment animated />)                 */
+/* Builds in once, then loops gently. Motion only, no color changes.    */
 /* ------------------------------------------------------------------ */
 .tb-assess [data-a] {
   transform-box: fill-box;
@@ -475,8 +463,7 @@
   animation-delay: 2.75s, 2.75s;
 }
 
-/* Regulation cards slide in from the right, then float gently.
-   (The check badge sits inside card-1, so it floats with it.) */
+/* Regulation cards slide in, then float (the badge floats with card 1) */
 .tb-assess [data-a="card-1"] {
   animation:
     tb-slide 0.7s 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both,
@@ -495,8 +482,7 @@
     tb-heartbeat 2.2s 3.9s ease-in-out infinite;
 }
 
-/* Background rings breathe, plus marks twinkle (transform only, so the
-   element's own faint opacity is kept) */
+/* Background rings breathe and plus marks twinkle */
 .tb-assess [data-a="ring"] {
   animation: tb-breathe 6s ease-in-out infinite;
 }
@@ -596,8 +582,7 @@
     transform: none;
   }
 }
-/* Line rests at its original spot (y=126), sweeps down over the rows,
-   up to the header lines, and back */
+/* Scan line sweeps down over the rows, up, and back */
 @keyframes tb-scan {
   0%,
   100% {
@@ -641,9 +626,7 @@
   }
 }
 
-/* Respect reduced-motion for React Bits / Launch UI animations.
- * Launch UI's "appear" animations start at opacity-0 and end visible,
- * so shortening them (not removing them) keeps content visible. */
+/* Reduced motion: animations finish instantly, so content still appears */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -656,12 +639,9 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Arabic typography (English stays on Thmanyah Sans)                   */
-/* - .tb-headline: Serif Text Bold for hero, section titles, auth       */
-/*   panel headline                                                      */
-/* - .tb-reading: Serif Text Regular for longer landing text (16px+)    */
-/* App UI (forms, tables, buttons, badges, navbar, < 16px) stays Sans.  */
-/* Unlayered on purpose so it beats font-semibold/font-medium utilities. */
+/* Arabic serif: headlines (Bold) and longer landing text (Regular).    */
+/* Everything else, and all English, stays on Sans.                     */
+/* Kept outside layers so it wins over font-weight utilities.           */
 /* ------------------------------------------------------------------ */
 :lang(ar) .tb-headline {
   font-family: var(--font-display);
@@ -672,36 +652,11 @@
   font-weight: 400;
 }
 
-/* Radix keeps a hidden native <input> beside each radio and shifts it with
-   translateX(-100%). In RTL that pushes it past the page's left edge and
-   adds a horizontal scrollbar. It is invisible and ignores pointer events,
-   so keep it in place inside the group. */
+/* Radix shifts a hidden radio <input> off to the side, which causes a
+   horizontal scrollbar in Arabic. Keep it in place instead. */
 [role="radiogroup"] {
   position: relative;
 }
 [role="radiogroup"] input[aria-hidden="true"] {
   transform: none !important;
-}
-
-/* ------------------------------------------------------------------ */
-/* Headline marks (DisplayHeading `marks`)                              */
-/* ------------------------------------------------------------------ */
-/* Turmeric highlighter behind a phrase. Text turns navy on it for
-   contrast (navy on turmeric ~7:1; white on turmeric would be ~2:1). */
-.tb-mark-highlight {
-  background-color: var(--tb-turmeric);
-  color: var(--tb-navy);
-  border-radius: 0.15em;
-  padding-inline: 0.12em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-/* Red line under a phrase. Arabic descenders (ح ي ة) cross the line
-   instead of breaking it into pieces. */
-.tb-mark-underline {
-  text-decoration-line: underline;
-  text-decoration-color: var(--tb-noncompliant);
-  text-decoration-thickness: 0.08em;
-  text-underline-offset: 0.3em;
-  text-decoration-skip-ink: none;
 }

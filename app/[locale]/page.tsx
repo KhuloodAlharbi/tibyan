@@ -1,14 +1,14 @@
 import { setRequestLocale } from "next-intl/server";
 
+import { Cta } from "@/components/landing/cta";
+import { Faq } from "@/components/landing/faq";
+import { Features } from "@/components/landing/features";
+import { Footer } from "@/components/landing/footer";
+import { Hero } from "@/components/landing/hero";
 import { Navbar } from "@/components/landing/navbar";
-import CTA from "@/components/sections/cta/default";
-import FAQ from "@/components/sections/faq/default";
-import Footer from "@/components/sections/footer/default";
-import Hero from "@/components/sections/hero/default";
-import Items from "@/components/sections/items/default";
-import Logos from "@/components/sections/logos/default";
-import Roles from "@/components/sections/roles/default";
-import Stats from "@/components/sections/stats/default";
+import { Regulations } from "@/components/landing/regulations";
+import { Roles } from "@/components/landing/roles";
+import { Stats } from "@/components/landing/stats";
 
 export default async function Home({
   params,
@@ -22,12 +22,12 @@ export default async function Home({
     <main className="bg-background text-foreground min-h-screen w-full">
       <Navbar />
       <Hero />
-      <Logos />
+      <Regulations />
       <Roles />
-      <Items />
+      <Features />
       <Stats />
-      <FAQ />
-      <CTA />
+      <Faq />
+      <Cta />
       <Footer />
     </main>
   );

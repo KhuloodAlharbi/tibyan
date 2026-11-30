@@ -26,6 +26,7 @@ import { signIn, signInWithMicrosoft } from "@/lib/auth";
 import {
   AUTH_LINK,
   AuthHeading,
+  EMAIL_INPUT_PROPS,
   Notice,
   OrDivider,
   PasswordInput,
@@ -39,17 +40,8 @@ type Status =
   | { kind: "sso-unavailable" }
   | { kind: "welcome"; firstName: string };
 
-/** Welcome hand-off stays under 1s before the role redirect. */
+/** How long "Welcome, {name}" shows before the redirect. */
 const WELCOME_MS = 800;
-
-/** Emails are always left-to-right, right-aligned on Arabic pages. */
-export const EMAIL_INPUT_PROPS = {
-  type: "email",
-  autoComplete: "email",
-  inputMode: "email",
-  dir: "ltr",
-  className: "rtl:text-end",
-} as const;
 
 export function SignInForm() {
   const t = useTranslations("auth.signin");
@@ -80,7 +72,7 @@ export function SignInForm() {
   });
   const submitting = form.formState.isSubmitting;
 
-  // Move focus to a new notice so keyboard and screen reader users get it.
+  // Focus new notices so screen reader and keyboard users notice them.
   useEffect(() => {
     if (status.kind !== "idle" && status.kind !== "welcome") {
       noticeRef.current?.focus();
@@ -110,7 +102,7 @@ export function SignInForm() {
 
   async function onMicrosoft() {
     setSsoLoading(true);
-    // TODO(auth): Microsoft Entra ID SSO. Mock always reports "not configured".
+    // TODO(auth): Microsoft Entra ID sign-in (see docs/backend.md).
     await signInWithMicrosoft();
     setSsoLoading(false);
     setStatus({ kind: "sso-unavailable" });

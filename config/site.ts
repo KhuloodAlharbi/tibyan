@@ -1,29 +1,15 @@
+// Site-wide settings. Page text lives in messages/{en,ar}.json.
 export const siteConfig = {
-  name: "TIBYAN",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   signInUrl: "/signin",
   registerUrl: "/register",
-  description:
-    "AI regulatory assessment for bank requests. TIBYAN checks outsourcing and new-product requests against the regulations, cites every finding, and leaves the decision to your compliance officer.",
-
-  /** Landing page anchors used by the navbar and footer */
-  nav: [
-    { text: "How it works", href: "#how-it-works" },
-    { text: "Features", href: "#features" },
-    { text: "About", href: "#about" },
-    { text: "Contact", href: "#contact" },
-  ],
 
   links: {
-    // TODO: real contact address
+    // TODO: public contact email. The "Contact us" button appears once set.
     email: "",
   },
 
-  /**
-   * Regulations shown in the "regulations covered" row (text only, no official logos).
-   * TODO: replace with the exact list the AI review is grounded on.
-   */
+  // TODO: regulations the AI review is based on (names only, no logos).
+  // The "Assessed against" row stays hidden while this is empty.
   regulations: [] as string[],
 };
-
-export type SiteConfig = typeof siteConfig;
