@@ -90,5 +90,3 @@ export function RoleCard({
     </div>
   );
 }
-
-export { roleCardVariants };
