@@ -27,7 +27,7 @@ const RED_UNDERLINE: CSSProperties = {
 };
 
 /** Ignores punctuation and extra spaces when comparing sentences. */
-export const normalizeSentence = (text: string) =>
+const normalizeSentence = (text: string) =>
   text
     .replace(/[،.؛:!؟,]/g, "")
     .replace(/\s+/g, " ")
@@ -35,7 +35,7 @@ export const normalizeSentence = (text: string) =>
 
 // Marks apply only when a heading is this exact sentence, never to the same
 // words elsewhere. Today: the landing hero and the auth panel headline.
-export const sentenceMarks: { sentence: string; marks: HeadingMark[] }[] = [
+const sentenceMarks: { sentence: string; marks: HeadingMark[] }[] = [
   {
     sentence: "الذكاء الاصطناعي يفحص الطلب، والقرار لصاحب الصلاحية.",
     marks: [

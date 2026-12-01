@@ -11,7 +11,7 @@ import type {
 } from "./types";
 
 /** Test accounts. See docs/backend.md. */
-export const MOCK_ACCOUNTS: readonly {
+const MOCK_ACCOUNTS: readonly {
   email: string;
   password: string;
   firstName: string;
