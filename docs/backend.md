@@ -1,116 +1,81 @@
 # Backend handoff
 
-The frontend is complete for these parts:
+What's real, what's mock, and what to replace. The pages don't need to change: replace a mock by keeping its function signature.
 
-- The landing page.
-- The auth flow.
-- The employee portal: a new outsourcing request and My requests.
+## Real and mock
 
-Everything runs on mocks today, so the backend work is to replace each mock with real API calls. The pages don't need to change.
-
-## Where to plug in
-
-| File                        | What it is                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/auth/actions.ts`       | `signIn` and `signOut` server actions. Calls the mock accounts today.                                                           |
-| `lib/auth/session.ts`       | Server-side sessions: `createSession`, `getSessionUser`, `requireRole`. The session store is an in-memory map today.            |
-| `lib/auth/mock-accounts.ts` | Test accounts. Delete once sign-in calls the real API.                                                                          |
-| `lib/auth/mock.ts`          | Fake `requestAccess`, `resendVerificationEmail`, `requestPasswordReset`, `signInWithMicrosoft`.                                 |
-| `lib/auth/index.ts`         | The auth API the UI imports.                                                                                                    |
-| `lib/auth/handoff.ts`       | Passes email and role from `/register` to `/register/submitted` (sessionStorage, this tab only).                                |
-| `lib/requests/store.ts`     | Mock request store (in server memory, resets on restart). Replace with the requests API.                                        |
-| `lib/requests/actions.ts`   | `submitRequestAction` and `saveDraftAction` server actions. They check the session and validate again before calling the store. |
-| `lib/requests/schema.ts`    | Form values and validation rules, shared by the form and the server.                                                            |
-| `lib/requests/types.ts`     | `StoredRequest`, `RequestSummary` (what the pages show), `SaveResult`.                                                          |
-| `config/auth.ts`            | Allowed email domains, role home pages, session cookie name and length, departments.                                            |
-| `config/requests.ts`        | Service types, criticality levels, required documents, file rules (PDF/PNG/JPG, 10 MB).                                         |
-| `proxy.ts`                  | Sends visitors without a session cookie from `/employee` and `/officer` to `/signin?next=...`.                                  |
-
-## Functions to implement
-
-### Auth
-
-| Function                                                | Suggested endpoint                  | Returns                                                          |
-| ------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------- |
-| `signIn({ role, email, password, keepSignedIn, next })` | `POST /api/auth/sign-in`            | `{ ok: true, firstName, redirectTo }` or `{ ok: false, reason }` |
-| `signOut()`                                             | `POST /api/auth/sign-out`           | Ends the session, then redirects to `/signin`.                   |
-| `getSessionUser()`                                      | Session lookup / token check        | `{ id, firstName, fullName, role }` or `null`                    |
-| `signInWithMicrosoft()`                                 | Microsoft Entra ID (OIDC) redirect  | Starts the redirect. The mock returns `not-configured`.          |
-| `requestAccess(request)`                                | `POST /api/auth/access-requests`    | `{ next: "verify-email" \| "pending-approval" }`                 |
-| `resendVerificationEmail(email)`                        | `POST /api/auth/verification-email` | `{ ok: true }`                                                   |
-| `requestPasswordReset(email)`                           | `POST /api/auth/password-reset`     | `{ ok: true }`                                                   |
-
-### Requests
-
-| Function                                   | Suggested endpoint             | Notes                                                                           |
-| ------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------- |
-| `submitRequest(ownerId, values, draftId?)` | `POST /api/requests`           | Assigns the ID (e.g. `REQ-2042`), status `submitted`. Queue the AI review here. |
-| `saveDraft(ownerId, values, draftId?)`     | `PUT /api/requests/drafts/:id` | Status `draft`. Only a provider name is required.                               |
-| `listRequests(ownerId)`                    | `GET /api/requests?mine`       | Newest first, as `RequestSummary[]`.                                            |
-| `getDraft(id, ownerId)`                    | `GET /api/requests/drafts/:id` | Only the owner's own drafts. Used by "Continue".                                |
-
-The endpoint paths are suggestions; only the function signatures matter to the UI.
-
-Return **codes**, not text. The UI turns `reason`, statuses and options into English or Arabic.
-
-## Rules the server must enforce
-
-The UI follows these, but only the server can guarantee them:
-
-- **Role comes from the account.** The sign-in page asks which role the user is signing in as. The server checks it against the account:
-  - It doesn't match: return `role-mismatch`.
-  - It matches: redirect by role. Employees go to `/employee/requests/new`; compliance officers go to `/officer`.
-- **Choosing a role at registration is a request, not a grant.**
-  - Employee: active after email verification.
-  - Compliance officer: stays pending until an admin approves it.
-  - Never let someone give themselves officer access.
-- **Don't reveal which part was wrong.** A wrong email and a wrong password both return `invalid-credentials`. Return `pending-approval` or `role-mismatch` only after the password is correct.
-- **`next` after sign in:** only plain paths inside the user's own area (`/employee/...` or `/officer`). Anything else goes to the role's home. See `safeNext` in `lib/auth/actions.ts`.
-- **Protect every page and action, not just the proxy.** `proxy.ts` only checks that a cookie exists. The layouts and server actions call `requireRole()` / `getSessionUser()`; keep doing that with the real session.
-- **Requests belong to their owner.** List, read and continue only the signed-in employee's own requests.
-- **Validate again on the server:**
-  - Auth:
-    - The email domain must be allowed (`config/auth.ts` is only a client-side check).
-    - Employee ID: 3 to 20 letters, digits or dashes.
-    - Password: at least 8 characters, with a number, a capital letter and a symbol.
-  - Requests:
-    - Use `submitSchema()` / `draftSchema` from `lib/requests/schema.ts`.
-    - Check each file's real type and size (PDF, PNG, JPG; 10 MB). Don't trust the file name or the browser's MIME type.
-- **Sessions:**
-  - Use `httpOnly`, `Secure`, `SameSite` cookies set by the server.
-  - Never put tokens or passwords in `localStorage`.
-  - `keepSignedIn` decides the session length.
-- **Rate-limit** sign-in, password reset and resend email.
+| Part                                              | Today                                                                                                             |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Submitting: documents and `request.json`          | **Real.** Azure Storage, under `raw/requests/submitted_documents/`. Contract: [request-json.md](request-json.md). |
+| Request IDs (`REQ-011`, `REQ-012`, ...)           | **Partly real.** The app continues after the highest `REQ-` number in storage. Move to the backend.               |
+| Sign-in, sessions, accounts                       | Mock. Accounts in code, sessions in server memory.                                                                |
+| Drafts and the "My requests" list                 | Mock. In server memory, lost on restart. Submitted requests stay in storage.                                      |
+| Request access, password reset, Microsoft sign-in | Mock.                                                                                                             |
 
 ## Files
 
-Files are **not uploaded yet**. The form keeps only each file's name, size and type, and the store saves only that.
+| File                        | What it does                                                                                          | State         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- | ------------- |
+| `lib/azure/storage.ts`      | All Azure Storage access. Refuses any path outside `raw/requests/submitted_documents/`. Upload links. | Real          |
+| `lib/requests/actions.ts`   | `startSubmission`, `completeSubmission`, `saveDraftAction` (server actions).                          | Real          |
+| `lib/requests/record.ts`    | `toRequestJson()`, the only place `request.json` is built, and the schema check (ajv).                | Real          |
+| `lib/requests/blobs.ts`     | Stored file names and the real-type check (first bytes).                                              | Real          |
+| `lib/requests/upload.ts`    | Browser upload of one file, with progress.                                                            | Real          |
+| `lib/requests/schema.ts`    | Form rules, shared by the form and the server.                                                        | Real          |
+| `lib/requests/store.ts`     | `saveDraft`, `listRequests`, `getResumable`, request ID sequence.                                     | Mock          |
+| `lib/auth/actions.ts`       | `signIn`, `signOut`.                                                                                  | Mock accounts |
+| `lib/auth/session.ts`       | `createSession`, `getSessionUser`, `requireRole`. Keep these names.                                   | Mock store    |
+| `lib/auth/mock-accounts.ts` | Test accounts. Delete when sign-in is real.                                                           | Mock          |
+| `lib/auth/mock.ts`          | `requestAccess`, `resendVerificationEmail`, `requestPasswordReset`, `signInWithMicrosoft`.            | Mock          |
+| `config/requests.ts`        | Options, file rules, first request number, storage paths.                                             |               |
+| `config/auth.ts`            | Email domains, role home pages, session length, departments.                                          |               |
 
-To add uploads:
+Server functions return **codes**, never text. The UI turns them into English or Arabic.
 
-1. Keep the `File` objects in `components/requests/file-drop.tsx` (see the TODO).
-2. Upload them on submit, to object storage or `POST /api/requests/:id/files`.
-3. Store the file IDs with the request.
-4. Scan uploads before the AI review reads them.
+## Submitting a request
 
-Server actions accept 1 MB by default. Upload files through a separate endpoint, not the action.
+Files go from the browser straight to storage, never through the Next.js server.
+
+1. **`startSubmission(values, draftId?)`**
+   - Checks the employee's session and validates with `submitSchema()`.
+   - Assigns the request ID and the folder `raw/requests/submitted_documents/{employee_id}/{request_id}/`.
+   - Names each file by its slot: `risk_assessment`, `sla`, `compliance_statement`, `additional_01`..`10`, plus `.pdf`, `.png` or `.jpg`.
+   - Returns one upload link per file (user delegation SAS: that file only, create + write, HTTPS, 10 minutes). State: `uploading`.
+2. **The browser** uploads each file (`PUT`), with progress, Retry and Cancel.
+3. **`completeSubmission(requestId)`**
+   - Only the same employee, only while `uploading`.
+   - Each file must exist, match its declared size (max 10 MB), and really be its type (`%PDF`, PNG signature, JPEG `FF D8 FF`). A bad file is deleted and the form says why.
+   - Builds the record, validates it against `docs/schemas/request.v1.schema.json`, and writes `request.json` **last**. An invalid record is never written; an existing one is never overwritten.
+   - State: `submitted`. Queue the AI review here.
+
+If uploading fails or the employee leaves, `request.json` is never written, so the pipeline never sees the request. It shows as "Upload not finished" in My requests, and **Continue** finishes it under the same ID (the files are attached again).
+
+Azure setup: [azure-setup.md](azure-setup.md).
+
+## Rules the server must enforce
+
+- **Role comes from the account.** If the role picked at sign-in doesn't match, return `role-mismatch`.
+- **Registration is a request, not a grant.** Officers stay pending until an admin approves them.
+- **Don't reveal which part was wrong.** Wrong email and wrong password both return `invalid-credentials`.
+- **`next` after sign in:** only paths inside the user's own area (see `safeNext` in `lib/auth/actions.ts`).
+- **Check the session in every page and action**, not only in `proxy.ts`.
+- **Requests belong to their owner.** Employees list, continue and submit only their own.
+- **Validate again on the server:** email domain, employee ID (3 to 20 letters, digits or dashes), password strength, `submitSchema()`, and each file's real type and size.
+- **Sessions:** `httpOnly`, `Secure`, `SameSite` cookies. Never tokens or passwords in `localStorage`.
+- **Rate-limit** sign-in, password reset and resend email.
+- **Azure:** Managed Identity, no keys. Never log upload links.
+
+## Known limits
+
+- An upload link stays valid for its 10 minutes after submitting, so the employee could replace their own file in that window. A content scan before the AI review should cover it.
+- Two app servers could assign the same request ID. The backend must own the sequence.
+- Session user IDs are `employee_id` values. The officer test account keeps a mock ID until officers have an `employee_type` (see "Needs a team decision" in [request-json.md](request-json.md)).
+- `example.com` (test accounts) and `examplebank.sa` are placeholders. Set the bank's domain in `config/auth.ts`.
 
 ## Still to build
 
-- The AI review. After submit, the status stays "Submitted, waiting for AI review".
-- Request detail and status pages, and later statuses (AI review running, needs revision, with officer, approved).
-- The compliance officer workspace. `/officer` is a placeholder.
-- The admin screen for approving officer requests.
+- The AI review, and statuses after "Submitted, waiting for AI review".
+- Request detail page.
+- Compliance officer workspace (`/officer` is a placeholder).
+- Admin screen to approve officer access.
 - Microsoft Entra ID sign-in.
-
-## Test accounts (mock only)
-
-| Email                          | Password      | Role to pick       | Result                                     |
-| ------------------------------ | ------------- | ------------------ | ------------------------------------------ |
-| employee@examplebank.sa        | Employee#2026 | Bank employee      | Signs in, goes to `/employee/requests/new` |
-| officer@examplebank.sa         | Officer#2026  | Compliance officer | Signs in, goes to `/officer`               |
-| pending.officer@examplebank.sa | Pending#2026  | Compliance officer | "Pending approval" notice                  |
-
-Picking the other role shows "This account doesn't have … access".
-
-`examplebank.sa` is a placeholder. Set the bank's real domain in `config/auth.ts`.

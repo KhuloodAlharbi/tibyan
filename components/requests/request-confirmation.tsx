@@ -29,6 +29,7 @@ export function RequestConfirmation({
   useEffect(() => headingRef.current?.focus(), []);
 
   const rows: [string, React.ReactNode][] = [
+    [f("requestTitle"), <bdi key="t">{request.requestTitle}</bdi>],
     [f("providerName"), <bdi key="p">{request.providerName}</bdi>],
     [
       f("serviceType"),

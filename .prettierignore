@@ -2,3 +2,7 @@
 node_modules
 package-lock.json
 app/fonts
+
+# Data contract with the pipeline: kept exactly as the team wrote it.
+docs/request-json.md
+docs/schemas/

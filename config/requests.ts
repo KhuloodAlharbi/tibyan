@@ -22,11 +22,28 @@ export const requestConfig = {
 
   maxSubcontractors: 20,
 
-  /** First mock request number. The real backend assigns IDs. */
-  firstRequestNumber: 2042,
-} as const;
+  /**
+   * First request number the app assigns (REQ-011): REQ-001 to REQ-010 already
+   * exist in raw/requests/requests.json. The app continues from the highest
+   * REQ number it finds in storage if that is higher.
+   * TODO(backend): the real backend must own this sequence.
+   */
+  firstRequestNumber: 11,
 
-export type ServiceType = (typeof requestConfig.serviceTypes)[number];
-export type Criticality = (typeof requestConfig.criticalityLevels)[number];
-export type HostingLocation = (typeof requestConfig.hostingLocations)[number];
-export type RequiredDocument = (typeof requestConfig.requiredDocuments)[number];
+  /** Where the app writes in the storage container. It writes nowhere else. */
+  storage: {
+    /** {root}{employee_id}/{request_id}/ holds the documents and request.json */
+    root: "raw/requests/submitted_documents/",
+    recordName: "request.json",
+    /** How long a browser upload link stays valid. */
+    uploadLinkMinutes: 10,
+    /** Stored file names for the required documents (plus the extension). */
+    blobNames: {
+      riskAssessment: "risk_assessment",
+      sla: "sla",
+      complianceStatement: "compliance_statement",
+    },
+    /** Additional files: additional_01, additional_02, ... */
+    additionalPrefix: "additional_",
+  },
+} as const;

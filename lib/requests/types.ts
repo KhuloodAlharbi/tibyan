@@ -1,17 +1,39 @@
 import type { RequestFormValues } from "./schema";
 
 /**
- * "submitted" = waiting for the AI review. Later statuses (AI review
- * running, needs revision, with officer...) come with the backend.
+ * - draft: saved, not sent.
+ * - uploading: request ID and folder assigned, documents being uploaded.
+ *   request.json isn't written yet, so the pipeline doesn't see it.
+ *   The employee can continue it.
+ * - submitted: documents checked and request.json written. Waiting for the
+ *   AI review. Later statuses come with the backend.
  */
-export type RequestState = "draft" | "submitted";
+export type RequestState = "draft" | "uploading" | "submitted";
+
+export type AppLocale = "en" | "ar";
+
+/** One document the browser must upload. */
+export interface ExpectedBlob {
+  /** Links to the browser's File (FileMeta.key) */
+  key: string;
+  /** Full path, e.g. raw/requests/submitted_documents/EMP-TEST-001/REQ-011/sla.pdf */
+  path: string;
+  size: number;
+  kind: "pdf" | "png" | "jpg";
+}
 
 export interface StoredRequest {
-  /** e.g. "REQ-2042" */
+  /** request_id, e.g. "REQ-011" */
   id: string;
+  /** employee_id of the owner, e.g. "EMP-TEST-001" */
   ownerId: string;
   status: RequestState;
   values: RequestFormValues;
+  /** Request folder (ends with /), once a submission has started */
+  folder: string | null;
+  /** Language used when submitting */
+  locale: AppLocale | null;
+  expected: ExpectedBlob[];
   createdAt: string;
   updatedAt: string;
   submittedAt: string | null;
@@ -21,6 +43,7 @@ export interface StoredRequest {
 export interface RequestSummary {
   id: string;
   status: RequestState;
+  requestTitle: string;
   providerName: string;
   serviceType: RequestFormValues["serviceType"];
   criticality: RequestFormValues["criticality"];
@@ -29,10 +52,36 @@ export interface RequestSummary {
   processesPersonalData: RequestFormValues["processesPersonalData"];
   subcontractors: string[];
   documentNames: string[];
-  /** ISO date, or null for drafts */
+  /** ISO date, or null until submitted */
   submittedAt: string | null;
 }
 
+export type FailReason = "invalid" | "signed-out" | "storage" | "not-found";
+
 export type SaveResult =
+  { ok: true; request: RequestSummary } | { ok: false; reason: FailReason };
+
+/** Where the browser uploads one file. The URL is a short-lived SAS link. */
+export interface UploadTarget {
+  key: string;
+  blobPath: string;
+  url: string;
+  contentType: string;
+  expiresAt: string;
+}
+
+export type StartResult =
+  | { ok: true; requestId: string; uploads: UploadTarget[] }
+  | { ok: false; reason: FailReason };
+
+/** Why the server refused an uploaded document. It deletes the blob. */
+export type FileRejection = "missing" | "size" | "type";
+
+export type CompleteResult =
   | { ok: true; request: RequestSummary }
-  | { ok: false; reason: "invalid" | "signed-out" };
+  | { ok: false; reason: FailReason }
+  | {
+      ok: false;
+      reason: "files";
+      rejected: { key: string; problem: FileRejection }[];
+    };

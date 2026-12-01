@@ -17,11 +17,12 @@ interface MockAccount {
 
 const MOCK_ACCOUNTS: readonly MockAccount[] = [
   {
-    id: "u-employee",
-    email: "employee@examplebank.sa",
+    // Same employee_id as the test employee in employees.json.
+    id: "EMP-TEST-001",
+    email: "sara.alnouri@example.com",
     password: "Employee#2026",
     firstName: "Sara",
-    fullName: "Sara Al-Otaibi",
+    fullName: "Sara Al-Nouri",
     role: "employee",
     status: "active",
   },

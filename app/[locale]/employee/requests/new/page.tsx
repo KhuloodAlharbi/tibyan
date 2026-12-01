@@ -3,7 +3,8 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { RequestForm } from "@/components/requests/request-form";
 import { requireRole } from "@/lib/auth/session";
-import { getDraft } from "@/lib/requests/store";
+import { EMPTY_REQUEST } from "@/lib/requests/schema";
+import { getResumable } from "@/lib/requests/store";
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -21,15 +22,19 @@ export default async function Page({ params, searchParams }: Props) {
   setRequestLocale(locale);
   const user = await requireRole("employee");
   const { draft } = await searchParams;
-  // ?draft=REQ-2042 continues a saved draft (only the owner's own).
-  const saved = typeof draft === "string" ? getDraft(draft, user.id) : null;
+  // ?draft=REQ-011 continues a saved draft or an unfinished submission
+  // (only the owner's own). Files stay in the browser, so they're attached again.
+  const saved = typeof draft === "string" ? getResumable(draft, user.id) : null;
   return (
     <RequestForm
       // A fresh key on every server render, so opening "New request" again
       // starts an empty form. Saving a draft doesn't re-render the page.
       key={saved?.id ?? crypto.randomUUID()}
       draftId={saved?.id}
-      initialValues={saved?.values}
+      initialStatus={saved?.status}
+      initialValues={
+        saved && { ...saved.values, documents: EMPTY_REQUEST.documents }
+      }
     />
   );
 }

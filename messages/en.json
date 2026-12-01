@@ -34,7 +34,8 @@
     "withOfficer": "With compliance officer",
     "draft": "Draft",
     "pendingApproval": "Pending approval",
-    "submitted": "Submitted, waiting for AI review"
+    "submitted": "Submitted, waiting for AI review",
+    "uploading": "Upload not finished"
   },
   "hero": {
     "title": "Regulatory assessment for every bank request",
@@ -261,11 +262,14 @@
       "department": "Department",
       "departmentPlaceholder": "Select",
       "departments": {
-        "retail": "Retail Banking",
-        "operations": "Operations",
-        "corporate": "Corporate Banking",
-        "digital": "Digital Banking",
-        "other": "Other"
+        "IT": "Information Technology",
+        "RISK": "Risk Management",
+        "PROCUREMENT": "Procurement",
+        "OPERATIONS": "Operations",
+        "FINANCE": "Finance",
+        "LEGAL": "Legal",
+        "COMPLIANCE": "Compliance",
+        "HR": "Human Resources"
       },
       "employeeId": "Employee ID",
       "password": "Password",
@@ -385,6 +389,7 @@
         "documents": "Documents"
       },
       "fields": {
+        "requestTitle": "Request title",
         "providerName": "Provider name",
         "serviceType": "Service type",
         "serviceDescription": "Service description",
@@ -413,6 +418,7 @@
         "additional": "Additional evidence"
       },
       "errors": {
+        "requestTitle": "Enter a request title.",
         "providerName": "Enter the provider name",
         "draftNeedsName": "Enter the provider name to save a draft",
         "serviceType": "Choose the service type",
@@ -431,13 +437,21 @@
         "saveDraft": "Save draft",
         "saving": "Saving…",
         "submit": "Submit request",
-        "submitting": "Submitting…"
+        "submitting": "Submitting…",
+        "uploading": "Uploading documents…",
+        "checking": "Checking documents…",
+        "cancelUpload": "Cancel upload"
       },
       "notices": {
         "draftSaved": "Draft saved as {id}. You can continue it from My requests.",
-        "continuing": "You're continuing draft {id}.",
+        "continuing": "You're continuing draft {id}. Drafts don't keep files, so attach the documents again.",
         "error": "The request couldn't be saved. Try again.",
-        "signedOut": "Your session has ended. Sign in again to save this request."
+        "signedOut": "Your session has ended. Sign in again to save this request.",
+        "continuingUpload": "You're continuing request {id}, which wasn't submitted. Attach the documents again, then submit.",
+        "uploadFailed": "Some documents didn't upload. Select Retry next to them.",
+        "filesRejected": "Some documents were refused. Replace them, then submit again.",
+        "cancelled": "Upload cancelled. Request {id} isn't submitted. Submit again to finish it.",
+        "storage": "The document storage can't be reached right now. Try again in a few minutes."
       },
       "aside": {
         "requiredDocuments": "Required documents",
@@ -463,6 +477,21 @@
         "type": "{name} isn't a PDF, PNG or JPG file.",
         "size": "{name} is larger than 10 MB.",
         "tooMany": "You can attach up to {max} additional files."
+      },
+      "upload": {
+        "waiting": "Waiting to upload",
+        "uploading": "Uploading {percent}",
+        "done": "Uploaded",
+        "failed": "Didn't upload",
+        "failedHelp": "This file didn't upload. Select Retry.",
+        "retry": "Retry",
+        "retryNamed": "Retry uploading {name}",
+        "progressLabel": "Upload progress for {name}",
+        "rejectedShort": "Refused",
+        "rejected": {
+          "type": "This file isn't really a PDF, PNG or JPG. Remove it and attach the right file.",
+          "size": "This file's size didn't match or is over 10 MB. Remove it and attach it again."
+        }
       }
     },
     "confirmation": {
@@ -482,6 +511,7 @@
       "caption": "Your requests, newest first",
       "columns": {
         "id": "Request ID",
+        "title": "Title",
         "provider": "Provider",
         "serviceType": "Service type",
         "submitted": "Submitted",
@@ -491,6 +521,7 @@
       "notSubmitted": "Not submitted",
       "continue": "Continue",
       "continueNamed": "Continue draft {id}",
+      "continueUploadNamed": "Continue request {id}",
       "empty": {
         "title": "No requests yet",
         "body": "Requests you submit or save as drafts appear here.",

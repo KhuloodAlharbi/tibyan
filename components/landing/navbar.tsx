@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { LanguageSwitcher } from "./language-switcher";
 
 /** Landing section ids and their label keys in messages (nav.*). */
-export const NAV_LINKS = [
+const NAV_LINKS = [
   { id: "how-it-works", key: "howItWorks" },
   { id: "features", key: "features" },
   { id: "about", key: "about" },

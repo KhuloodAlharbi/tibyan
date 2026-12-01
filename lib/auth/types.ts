@@ -4,6 +4,7 @@ export type { Role };
 
 /** What the UI needs to know about the signed-in user. */
 export interface SessionUser {
+  /** The employee_id for employees, e.g. "EMP-TEST-001" */
   id: string;
   firstName: string;
   fullName: string;
@@ -33,7 +34,7 @@ export interface AccessRequest {
   role: Role;
   fullName: string;
   email: string;
-  /** Department id from config/auth.ts, e.g. "retail" */
+  /** Department id from config/auth.ts, e.g. "RISK" */
   department: string;
   employeeId: string;
   password: string;

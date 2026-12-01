@@ -5,6 +5,7 @@ import {
   Loader2,
   PenLine,
   Send,
+  UploadCloud,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -16,6 +17,7 @@ export type RequestStatus =
   | "needs-review"
   | "non-compliant"
   | "submitted"
+  | "uploading"
   | "ai-running"
   | "with-officer"
   | "draft";
@@ -40,6 +42,11 @@ const STATUS = {
     key: "submitted",
     icon: Hourglass,
     className: "bg-info-tint text-info-foreground",
+  },
+  uploading: {
+    key: "uploading",
+    icon: UploadCloud,
+    className: "bg-review-tint text-review-foreground",
   },
   "ai-running": {
     key: "aiRunning",
