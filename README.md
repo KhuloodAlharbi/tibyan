@@ -7,7 +7,15 @@ AI regulatory assessment for bank requests (outsourcing, new products).
 
 The AI is advisory only, and every finding cites its regulation.
 
-**Status:** the landing page and the auth flow are done, in English and Arabic. Auth runs on a mock; see [docs/backend.md](docs/backend.md) to connect the real API.
+**Status:** in English and Arabic:
+
+- Done: the landing page, the auth flow and the employee portal (new outsourcing request, My requests).
+- Placeholder: the compliance officer workspace.
+- Not built yet: the AI review.
+
+Auth and requests run on mocks; see [docs/backend.md](docs/backend.md) to connect the real API.
+
+Test accounts (mock): `employee@examplebank.sa` / `Employee#2026`, `officer@examplebank.sa` / `Officer#2026`. Pick the matching role on the sign-in page.
 
 ## Stack
 
@@ -59,19 +67,24 @@ app/
   [locale]/              Every page lives under /en or /ar
     page.tsx             Landing page
     (auth)/              Sign in, request access, status, forgot password
+    employee/            Employee portal (signed-in employees only)
+    officer/             Compliance officer placeholder (signed-in officers only)
     brand/               Internal page showing all brand elements
   globals.css            Design tokens and global styles
 components/
   landing/               Landing page sections and navbar
   auth/                  Auth forms and the shared auth layout
+  portal/                Employee portal frame (sidebar, top bar, sign out)
+  requests/              Request form, file drop zones, confirmation, My requests table
   brand/                 Logos, icons, illustrations, StatusBadge
   typography/            Arabic display headings (kashida, swash, marks)
   ui/                    Base components (shadcn/ui, Launch UI)
-config/                  Site, auth and typography settings
+config/                  Site, auth, request and typography settings
 hooks/                   Scroll spy, reduced motion
-i18n/  proxy.ts          Language routing
+i18n/  proxy.ts          Language routing; proxy.ts also sends signed-out users to /signin
 lib/
-  auth/                  Auth API used by the UI (mock today)
+  auth/                  Auth API used by the UI: server-side sessions, mock accounts
+  requests/              Request form rules (shared), server actions, mock store
   fonts.ts  format.ts    Fonts, number and date formatting
 messages/                en.json, ar.json, Arabic review list
 docs/backend.md          Backend handoff
@@ -84,6 +97,7 @@ scripts/check-fonts.mjs  Font check before dev and build
 - **Right to left:** use logical classes (`ms-`/`me-`, `ps-`/`pe-`, `start-`/`end-`, `text-start`), never `left`/`right`, so Arabic mirrors correctly.
 - **Colors:** use the tokens in `app/globals.css`. Teal is an accent only; never use it for text on white.
 - **Statuses:** always use `<StatusBadge>`.
+- **Access:** check the session on the server with `requireRole()` (`lib/auth/session.ts`) in every protected layout, page and server action. `proxy.ts` is only a quick first check.
 - **Numbers and dates:** use `lib/format.ts` (Western digits in both languages).
 
 ## Credits

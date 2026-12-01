@@ -4,14 +4,29 @@ export type { Role };
 
 /** What the UI needs to know about the signed-in user. */
 export interface SessionUser {
+  id: string;
   firstName: string;
+  fullName: string;
   role: Role;
 }
 
+export interface SignInInput {
+  /** The role picked on the sign-in page. Must match the account's role. */
+  role: Role;
+  email: string;
+  password: string;
+  keepSignedIn: boolean;
+  /** Page to return to, from /signin?next=... Ignored unless it's safe. */
+  next?: string;
+}
+
 export type SignInResult =
-  | { ok: true; user: SessionUser; redirectTo: string }
-  // Wrong email and wrong password share one reason on purpose.
-  | { ok: false; reason: "invalid-credentials" | "pending-approval" };
+  | { ok: true; firstName: string; redirectTo: string }
+  | {
+      ok: false;
+      // Wrong email and wrong password share one reason on purpose.
+      reason: "invalid-credentials" | "pending-approval" | "role-mismatch";
+    };
 
 /** Body of an access request (registration). The role is a request, not a grant. */
 export interface AccessRequest {

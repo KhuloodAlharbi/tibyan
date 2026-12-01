@@ -1,0 +1,102 @@
+import { useLocale, useTranslations } from "next-intl";
+
+import { AUTH_PRIMARY } from "@/components/auth/auth-ui";
+import { NoRequests } from "@/components/brand/elements";
+import { StatusBadge } from "@/components/brand/status-badge";
+import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
+import { formatDate } from "@/lib/format";
+import type { RequestSummary } from "@/lib/requests/types";
+
+/** The employee's requests, newest first. */
+export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
+  const t = useTranslations("requests.list");
+  const o = useTranslations("requests.options");
+  const locale = useLocale();
+
+  if (requests.length === 0) {
+    return (
+      <section className="bg-card border-border flex flex-col items-center gap-4 rounded-2xl border px-6 py-14 text-center">
+        <NoRequests className="h-auto w-48" label={null} />
+        <h2 className="text-lg font-semibold">{t("empty.title")}</h2>
+        <p className="text-muted-foreground max-w-sm text-sm">
+          {t("empty.body")}
+        </p>
+        <Button asChild size="lg" className={AUTH_PRIMARY}>
+          <Link href="/employee/requests/new">{t("empty.action")}</Link>
+        </Button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="bg-card border-border overflow-hidden rounded-2xl border">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[44rem] text-sm">
+          <caption className="sr-only">{t("caption")}</caption>
+          <thead className="bg-muted text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+            <tr>
+              <th scope="col" className="px-6 py-3 text-start">
+                {t("columns.id")}
+              </th>
+              <th scope="col" className="px-6 py-3 text-start">
+                {t("columns.provider")}
+              </th>
+              <th scope="col" className="px-6 py-3 text-start">
+                {t("columns.serviceType")}
+              </th>
+              <th scope="col" className="px-6 py-3 text-start">
+                {t("columns.submitted")}
+              </th>
+              <th scope="col" className="px-6 py-3 text-start">
+                {t("columns.status")}
+              </th>
+              <th scope="col" className="px-6 py-3">
+                <span className="sr-only">{t("columns.actions")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-border divide-y">
+            {requests.map((r) => (
+              <tr key={r.id}>
+                <td className="px-6 py-4 font-semibold whitespace-nowrap">
+                  <bdi dir="ltr">{r.id}</bdi>
+                </td>
+                <td className="px-6 py-4 font-semibold">
+                  <bdi>{r.providerName}</bdi>
+                </td>
+                <td className="px-6 py-4">
+                  {r.serviceType ? o(`serviceType.${r.serviceType}`) : "—"}
+                </td>
+                <td className="text-muted-foreground px-6 py-4 whitespace-nowrap">
+                  {r.submittedAt
+                    ? formatDate(locale, new Date(r.submittedAt), {
+                        dateStyle: "medium",
+                      })
+                    : t("notSubmitted")}
+                </td>
+                <td className="px-6 py-4">
+                  <StatusBadge status={r.status} />
+                </td>
+                <td className="px-6 py-4 text-end">
+                  {r.status === "draft" && (
+                    <Link
+                      href={{
+                        pathname: "/employee/requests/new",
+                        query: { draft: r.id },
+                      }}
+                      aria-label={t("continueNamed", { id: r.id })}
+                      className="text-compliant-foreground focus-visible:ring-ring/40 rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
+                    >
+                      {t("continue")}
+                    </Link>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

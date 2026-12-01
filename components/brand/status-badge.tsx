@@ -1,4 +1,12 @@
-import { Check, Clock, Loader2, PenLine, Send, X } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Hourglass,
+  Loader2,
+  PenLine,
+  Send,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
@@ -7,6 +15,7 @@ export type RequestStatus =
   | "compliant"
   | "needs-review"
   | "non-compliant"
+  | "submitted"
   | "ai-running"
   | "with-officer"
   | "draft";
@@ -26,6 +35,11 @@ const STATUS = {
     key: "nonCompliant",
     icon: X,
     className: "bg-noncompliant-tint text-noncompliant-foreground",
+  },
+  submitted: {
+    key: "submitted",
+    icon: Hourglass,
+    className: "bg-info-tint text-info-foreground",
   },
   "ai-running": {
     key: "aiRunning",

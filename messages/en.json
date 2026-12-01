@@ -33,7 +33,8 @@
     "aiRunning": "AI review running",
     "withOfficer": "With compliance officer",
     "draft": "Draft",
-    "pendingApproval": "Pending approval"
+    "pendingApproval": "Pending approval",
+    "submitted": "Submitted, waiting for AI review"
   },
   "hero": {
     "title": "Regulatory assessment for every bank request",
@@ -220,7 +221,22 @@
       "pendingBody": "Your compliance officer access is waiting for an admin to approve it. You can sign in once it's approved.",
       "ssoUnavailable": "Microsoft sign-in isn't connected yet. Use your work email and password for now.",
       "welcome": "Welcome, {name}",
-      "redirecting": "Taking you to your workspace…"
+      "redirecting": "Taking you to your workspace…",
+      "roleLabel": "Sign in as",
+      "roles": {
+        "employee": {
+          "title": "Bank employee",
+          "description": "Submit and track requests"
+        },
+        "officer": {
+          "title": "Compliance officer",
+          "description": "Review findings and decide"
+        }
+      },
+      "roleMismatch": {
+        "employee": "This account doesn't have bank employee access.",
+        "officer": "This account doesn't have compliance officer access."
+      }
     },
     "register": {
       "metaTitle": "Request access",
@@ -308,6 +324,178 @@
       "submitting": "Sending…",
       "successTitle": "Check your email",
       "successBody": "If an account exists for <email>{address}</email>, a reset link is on its way. It may take a few minutes."
+    }
+  },
+  "portal": {
+    "brand": "TIBYAN",
+    "homeLink": "TIBYAN home",
+    "employeePortal": "Employee portal",
+    "navLabel": "Portal",
+    "nav": {
+      "newRequest": "New request",
+      "myRequests": "My requests"
+    },
+    "roles": {
+      "employee": "Bank employee",
+      "officer": "Compliance officer"
+    },
+    "signOut": "Sign out",
+    "skipToContent": "Skip to content"
+  },
+  "officer": {
+    "metaTitle": "Compliance officer workspace",
+    "title": "Compliance officer workspace",
+    "body": "The compliance officer workspace is under development.",
+    "signedInAs": "Signed in as {name}"
+  },
+  "requests": {
+    "options": {
+      "serviceType": {
+        "cloud-hosting": "Cloud hosting",
+        "it-services": "IT services",
+        "payment-processing": "Payment processing",
+        "customer-support": "Customer support",
+        "other": "Other"
+      },
+      "criticality": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      },
+      "hosting": {
+        "inside-ksa": "Inside Saudi Arabia",
+        "outside-ksa": "Outside Saudi Arabia"
+      },
+      "yesNo": {
+        "yes": "Yes",
+        "no": "No"
+      }
+    },
+    "form": {
+      "metaTitle": "New outsourcing request",
+      "title": "New outsourcing request",
+      "description": "Submit the provider details and supporting documents. The AI review runs after you submit.",
+      "allRequired": "All fields are required unless marked optional.",
+      "choose": "Choose…",
+      "optional": "(optional)",
+      "sections": {
+        "provider": "Provider",
+        "risk": "Risk",
+        "data": "Data",
+        "documents": "Documents"
+      },
+      "fields": {
+        "providerName": "Provider name",
+        "serviceType": "Service type",
+        "serviceDescription": "Service description",
+        "criticality": "Criticality level",
+        "criticalityJustification": "Criticality justification",
+        "hostingLocation": "Data hosting location",
+        "hostingCountry": "Country",
+        "processesPersonalData": "Will the provider process customer personal data?",
+        "subcontractors": "Sub-contractors",
+        "noSubcontractors": "No sub-contractors"
+      },
+      "help": {
+        "criticalityJustification": "Describe the impact on customers and operations if this provider is unavailable."
+      },
+      "placeholders": {
+        "serviceDescription": "What will the provider do for the bank, and in what scope?",
+        "subcontractor": "Sub-contractor name"
+      },
+      "addSubcontractor": "Add",
+      "removeSubcontractor": "Remove {name}",
+      "documentsHint": "PDF, PNG or JPG, up to 10 MB each.",
+      "documents": {
+        "riskAssessment": "Provider risk assessment",
+        "sla": "Signed SLA",
+        "complianceStatement": "Compliance statement signed by the business owner",
+        "additional": "Additional evidence"
+      },
+      "errors": {
+        "providerName": "Enter the provider name",
+        "draftNeedsName": "Enter the provider name to save a draft",
+        "serviceType": "Choose the service type",
+        "serviceDescription": "Describe the service",
+        "criticality": "Choose the criticality level",
+        "criticalityJustification": "Explain why the criticality is high",
+        "hostingLocation": "Choose where the data will be hosted",
+        "hostingCountry": "Enter the country",
+        "processesPersonalData": "Choose yes or no",
+        "subcontractors": "Add at least one sub-contractor, or tick \"No sub-contractors\"",
+        "riskAssessment": "Attach the provider risk assessment",
+        "sla": "Attach the signed SLA",
+        "complianceStatement": "Attach the signed compliance statement"
+      },
+      "actions": {
+        "saveDraft": "Save draft",
+        "saving": "Saving…",
+        "submit": "Submit request",
+        "submitting": "Submitting…"
+      },
+      "notices": {
+        "draftSaved": "Draft saved as {id}. You can continue it from My requests.",
+        "continuing": "You're continuing draft {id}.",
+        "error": "The request couldn't be saved. Try again.",
+        "signedOut": "Your session has ended. Sign in again to save this request."
+      },
+      "aside": {
+        "requiredDocuments": "Required documents",
+        "progress": "{done} of {total} attached",
+        "attached": "attached",
+        "missing": "not attached yet",
+        "nextTitle": "What happens next",
+        "next1": "The AI review checks your fields and documents.",
+        "next2": "Anything missing shows on My requests for you to complete.",
+        "next3": "A compliance officer reviews the findings and decides."
+      }
+    },
+    "files": {
+      "dropOne": "Drag a file here, or choose one",
+      "dropMany": "Drag files here, or choose files",
+      "hint": "PDF, PNG or JPG, up to {size} MB",
+      "attached": "Attached",
+      "remove": "Remove",
+      "removeNamed": "Remove {name}",
+      "sizeMb": "{size} MB",
+      "sizeKb": "{size} KB",
+      "errors": {
+        "type": "{name} isn't a PDF, PNG or JPG file.",
+        "size": "{name} is larger than 10 MB.",
+        "tooMany": "You can attach up to {max} additional files."
+      }
+    },
+    "confirmation": {
+      "title": "Request submitted",
+      "body": "Request {id} is waiting for the AI review. You can follow it on My requests.",
+      "summary": "Summary",
+      "submittedOn": "Submitted on",
+      "documents": "Documents",
+      "none": "None",
+      "viewRequests": "View my requests",
+      "another": "Submit another request"
+    },
+    "list": {
+      "metaTitle": "My requests",
+      "title": "My requests",
+      "description": "Requests you've submitted or saved as drafts.",
+      "caption": "Your requests, newest first",
+      "columns": {
+        "id": "Request ID",
+        "provider": "Provider",
+        "serviceType": "Service type",
+        "submitted": "Submitted",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "notSubmitted": "Not submitted",
+      "continue": "Continue",
+      "continueNamed": "Continue draft {id}",
+      "empty": {
+        "title": "No requests yet",
+        "body": "Requests you submit or save as drafts appear here.",
+        "action": "New request"
+      }
     }
   }
 }
