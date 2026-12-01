@@ -1,8 +1,15 @@
 "use client";
 
-import { FileText, ImageIcon, UploadCloud, X } from "lucide-react";
+import {
+  CheckCircle2,
+  FileText,
+  ImageIcon,
+  RotateCcw,
+  UploadCloud,
+  X,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { createContext, use, useId, useRef, useState } from "react";
 
 import { useFormField } from "@/components/ui/form";
 import { requestConfig } from "@/config/requests";
@@ -15,13 +22,41 @@ const ACCEPT = [
   ...requestConfig.files.mimeTypes,
 ].join(",");
 
-// TODO(backend): keep the File objects too and upload them on submit.
-// For now only the name, size and type are kept.
-const toMeta = (file: File): FileMeta => ({
-  name: file.name,
-  size: file.size,
-  type: file.type,
-});
+// The form keeps only file details (FileMeta). The File objects stay here,
+// in this tab, until they're uploaded straight to storage on submit.
+const attached = new Map<string, File>();
+
+/** The File for an attached document, if this tab still has it. */
+export function attachedFile(key: string) {
+  return attached.get(key);
+}
+
+function toMeta(file: File): FileMeta {
+  const key = crypto.randomUUID();
+  attached.set(key, file);
+  return { key, name: file.name, size: file.size, type: file.type };
+}
+
+function release(file: FileMeta) {
+  attached.delete(file.key);
+}
+
+/** Upload progress of one file, shown in its row. */
+export type FileUpload =
+  | { phase: "waiting" }
+  | { phase: "uploading"; progress: number }
+  | { phase: "done" }
+  /** Didn't upload (network, link expired, cancelled): retry it. */
+  | { phase: "failed" }
+  /** The server checked it and refused it: replace it. */
+  | { phase: "rejected"; problem: "type" | "size" };
+
+export const UploadContext = createContext<{
+  uploads: Record<string, FileUpload>;
+  /** True while uploading or checking: files can't be removed. */
+  locked: boolean;
+  onRetry: () => void;
+}>({ uploads: {}, locked: false, onRetry: () => {} });
 
 /** One required document: a drop zone, then the attached file. */
 export function DocumentSlot({
@@ -40,6 +75,7 @@ export function DocumentSlot({
       <FileRow
         file={value}
         onRemove={() => {
+          release(value);
           onChange(null);
           // The drop zone comes back; keep focus where the user was.
           requestAnimationFrame(() => zoneRef.current?.focus());
@@ -86,6 +122,7 @@ export function AdditionalFiles({
               <FileRow
                 file={file}
                 onRemove={() => {
+                  release(file);
                   onChange(value.filter((_, j) => j !== i));
                   requestAnimationFrame(() => zoneRef.current?.focus());
                 }}
@@ -112,6 +149,7 @@ export function AdditionalFiles({
             const room = maxAdditional - value.length;
             if (accepted.length > room) {
               issues.push(t("errors.tooMany", { max: maxAdditional }));
+              accepted.slice(room).forEach(release);
             }
             setProblem(issues.length ? issues.join(" ") : null);
             if (accepted.length)
@@ -216,6 +254,9 @@ function DropZone({
 function FileRow({ file, onRemove }: { file: FileMeta; onRemove: () => void }) {
   const t = useTranslations("requests.files");
   const locale = useLocale();
+  const { uploads, locked, onRetry } = use(UploadContext);
+  const upload = uploads[file.key];
+  const problemId = useId();
   const isPdf = file.name.toLowerCase().endsWith(".pdf");
   const Icon = isPdf ? FileText : ImageIcon;
   const mb = file.size / 1024 / 1024;
@@ -227,27 +268,99 @@ function FileRow({ file, onRemove }: { file: FileMeta; onRemove: () => void }) {
       : t("sizeKb", {
           size: formatNumber(locale, Math.max(1, Math.round(file.size / 1024))),
         });
+  const percent = (fraction: number) =>
+    formatNumber(locale, fraction, { style: "percent" });
+
+  const status = !upload
+    ? t("attached")
+    : upload.phase === "waiting"
+      ? t("upload.waiting")
+      : upload.phase === "uploading"
+        ? t("upload.uploading", { percent: percent(upload.progress) })
+        : upload.phase === "done"
+          ? t("upload.done")
+          : upload.phase === "failed"
+            ? t("upload.failed")
+            : t("upload.rejectedShort");
+  const bad = upload?.phase === "failed" || upload?.phase === "rejected";
 
   return (
-    <div className="border-border bg-background flex items-center gap-3 rounded-xl border px-4 py-3">
-      <span className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-lg">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <bdi className="truncate text-sm font-semibold">{file.name}</bdi>
-        <span className="text-muted-foreground text-xs">
-          {size} · {t("attached")}
+    <div
+      // Lets the form find the first problem file after a submit.
+      data-invalid={bad || undefined}
+      aria-describedby={bad ? problemId : undefined}
+      className={cn(
+        "border-border bg-background flex flex-col gap-2 rounded-xl border px-4 py-3",
+        bad && "border-destructive",
+      )}
+    >
+      <div className="flex items-center gap-3">
+        <span className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-lg">
+          <Icon className="size-5" aria-hidden />
         </span>
-      </span>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={t("removeNamed", { name: file.name })}
-        className="text-noncompliant-foreground hover:bg-noncompliant-tint focus-visible:ring-ring/40 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm font-semibold outline-none focus-visible:ring-[3px]"
-      >
-        <X className="size-4" aria-hidden />
-        <span className="max-sm:sr-only">{t("remove")}</span>
-      </button>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <bdi className="truncate text-sm font-semibold">{file.name}</bdi>
+          <span
+            className={cn(
+              "text-muted-foreground flex items-center gap-1 text-xs",
+              upload?.phase === "done" && "text-compliant-foreground",
+            )}
+          >
+            {upload?.phase === "done" && (
+              <CheckCircle2 className="size-3.5" aria-hidden />
+            )}
+            {size} · {status}
+          </span>
+        </span>
+        {upload?.phase === "failed" && !locked && (
+          <button
+            type="button"
+            onClick={onRetry}
+            aria-label={t("upload.retryNamed", { name: file.name })}
+            className="text-primary hover:bg-secondary focus-visible:ring-ring/40 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm font-semibold outline-none focus-visible:ring-[3px]"
+          >
+            <RotateCcw className="size-4" aria-hidden />
+            <span className="max-sm:sr-only">{t("upload.retry")}</span>
+          </button>
+        )}
+        {!locked && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={t("removeNamed", { name: file.name })}
+            className="text-noncompliant-foreground hover:bg-noncompliant-tint focus-visible:ring-ring/40 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm font-semibold outline-none focus-visible:ring-[3px]"
+          >
+            <X className="size-4" aria-hidden />
+            <span className="max-sm:sr-only">{t("remove")}</span>
+          </button>
+        )}
+      </div>
+      {(upload?.phase === "uploading" || upload?.phase === "waiting") && (
+        <div
+          role="progressbar"
+          aria-label={t("upload.progressLabel", { name: file.name })}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={
+            upload.phase === "uploading" ? Math.round(upload.progress * 100) : 0
+          }
+          className="bg-muted h-1.5 overflow-hidden rounded-full"
+        >
+          <div
+            className="bg-brand-teal h-full rounded-full transition-[width]"
+            style={{
+              width: `${upload.phase === "uploading" ? upload.progress * 100 : 0}%`,
+            }}
+          />
+        </div>
+      )}
+      {bad && (
+        <p id={problemId} role="alert" className="text-destructive text-sm">
+          {upload.phase === "rejected"
+            ? t(`upload.rejected.${upload.problem}`)
+            : t("upload.failedHelp")}
+        </p>
+      )}
     </div>
   );
 }

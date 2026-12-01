@@ -1,8 +1,9 @@
 // Auth settings.
 export const authConfig = {
-  // TODO: the bank's real work-email domain(s).
-  /** Allowed work-email domains. */
-  allowedEmailDomains: ["examplebank.sa"],
+  // TODO: the bank's real work-email domain(s). example.com is for the test
+  // accounts only (it matches employees.json); remove it before release.
+  /** Allowed work-email domains. The first one is shown as the example. */
+  allowedEmailDomains: ["examplebank.sa", "example.com"],
 
   /** Where each role lands after signing in. */
   homeByRole: {
@@ -16,8 +17,20 @@ export const authConfig = {
   /** Session length in seconds: a working day, or 30 days with "Keep me signed in". */
   sessionSeconds: { short: 60 * 60 * 8, long: 60 * 60 * 24 * 30 },
 
-  /** Department ids. Names are in messages (auth.register.departments). */
-  departments: ["retail", "operations", "corporate", "digital", "other"],
+  /**
+   * Department codes, the same as employees.json.
+   * Names are in messages (auth.register.departments).
+   */
+  departments: [
+    "IT",
+    "RISK",
+    "PROCUREMENT",
+    "OPERATIONS",
+    "FINANCE",
+    "LEGAL",
+    "COMPLIANCE",
+    "HR",
+  ],
 
   /** Seconds before "Resend email" can be used again. */
   resendCooldownSeconds: 30,

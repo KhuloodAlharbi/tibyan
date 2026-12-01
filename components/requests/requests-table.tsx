@@ -32,12 +32,15 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
   return (
     <section className="bg-card border-border overflow-hidden rounded-2xl border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[44rem] text-sm">
+        <table className="w-full min-w-[52rem] text-sm">
           <caption className="sr-only">{t("caption")}</caption>
           <thead className="bg-muted text-muted-foreground text-xs font-semibold tracking-wide uppercase">
             <tr>
               <th scope="col" className="px-6 py-3 text-start">
                 {t("columns.id")}
+              </th>
+              <th scope="col" className="px-6 py-3 text-start">
+                {t("columns.title")}
               </th>
               <th scope="col" className="px-6 py-3 text-start">
                 {t("columns.provider")}
@@ -63,6 +66,9 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
                   <bdi dir="ltr">{r.id}</bdi>
                 </td>
                 <td className="px-6 py-4 font-semibold">
+                  {r.requestTitle ? <bdi>{r.requestTitle}</bdi> : "—"}
+                </td>
+                <td className="px-6 py-4">
                   <bdi>{r.providerName}</bdi>
                 </td>
                 <td className="px-6 py-4">
@@ -79,13 +85,18 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
                   <StatusBadge status={r.status} />
                 </td>
                 <td className="px-6 py-4 text-end">
-                  {r.status === "draft" && (
+                  {r.status !== "submitted" && (
                     <Link
                       href={{
                         pathname: "/employee/requests/new",
                         query: { draft: r.id },
                       }}
-                      aria-label={t("continueNamed", { id: r.id })}
+                      aria-label={t(
+                        r.status === "draft"
+                          ? "continueNamed"
+                          : "continueUploadNamed",
+                        { id: r.id },
+                      )}
                       className="text-compliant-foreground focus-visible:ring-ring/40 rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
                     >
                       {t("continue")}

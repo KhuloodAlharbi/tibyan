@@ -51,7 +51,7 @@ export async function signOut() {
 }
 
 /**
- * Only plain paths inside the role's own area, e.g. /employee/requests?draft=REQ-2042.
+ * Only plain paths inside the role's own area, e.g. /employee/requests?draft=REQ-011.
  * Anything else (other sites, "..", odd characters) falls back to the role's home.
  */
 function safeNext(next: string | undefined, role: Role) {

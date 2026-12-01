@@ -7,8 +7,12 @@ import { requestConfig } from "@/config/requests";
 
 const { files } = requestConfig;
 
-/** File details only. Files are not uploaded yet (see docs/backend.md). */
+/**
+ * File details. The file itself goes straight from the browser to storage;
+ * `key` links these details to the File kept in the browser (file-drop.tsx).
+ */
 export const fileMetaSchema = z.object({
+  key: z.string().min(1).max(64),
   name: z.string().min(1).max(255),
   size: z.number().int().nonnegative(),
   type: z.string().max(100),
@@ -36,6 +40,7 @@ const orEmpty = <T extends readonly [string, ...string[]]>(values: T) =>
 
 /** Field types only. Drafts are saved with just this (plus a provider name). */
 const fields = {
+  requestTitle: z.string().trim().max(200),
   providerName: z.string().trim().max(200),
   serviceType: orEmpty(requestConfig.serviceTypes),
   serviceDescription: z.string().trim().max(4000),
@@ -64,6 +69,7 @@ export const draftSchema = z.object({
 export type RequestFormValues = z.infer<typeof draftSchema>;
 
 export const EMPTY_REQUEST: RequestFormValues = {
+  requestTitle: "",
   providerName: "",
   serviceType: "",
   serviceDescription: "",
@@ -84,6 +90,7 @@ export const EMPTY_REQUEST: RequestFormValues = {
 
 /** Error codes. The form turns them into text (requests.form.errors.*). */
 export type RequestErrorKey =
+  | "requestTitle"
   | "providerName"
   | "serviceType"
   | "serviceDescription"
@@ -115,6 +122,7 @@ export function submitSchema(msg: Msg = (key) => key) {
   return z
     .object({
       ...fields,
+      requestTitle: required(fields.requestTitle, "requestTitle"),
       providerName: required(fields.providerName, "providerName"),
       serviceType: required(fields.serviceType, "serviceType"),
       serviceDescription: required(
