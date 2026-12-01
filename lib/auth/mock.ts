@@ -1,71 +1,10 @@
-// Fake backend so the auth pages work without a server.
+// Fake backend for the registration and password pages.
 // Nothing is stored: no passwords or tokens in localStorage or cookies.
+// Sign-in is in ./actions (server side), not here.
 
-import { authConfig } from "@/config/auth";
-
-import type {
-  AccessRequest,
-  AccessRequestResult,
-  Role,
-  SignInResult,
-} from "./types";
-
-/** Test accounts. See docs/backend.md. */
-const MOCK_ACCOUNTS: readonly {
-  email: string;
-  password: string;
-  firstName: string;
-  role: Role;
-  status: "active" | "pending-approval";
-}[] = [
-  {
-    email: "employee@examplebank.sa",
-    password: "Employee#2026",
-    firstName: "Sara",
-    role: "employee",
-    status: "active",
-  },
-  {
-    email: "officer@examplebank.sa",
-    password: "Officer#2026",
-    firstName: "Omar",
-    role: "officer",
-    status: "active",
-  },
-  {
-    email: "pending.officer@examplebank.sa",
-    password: "Pending#2026",
-    firstName: "Lina",
-    role: "officer",
-    status: "pending-approval",
-  },
-];
+import type { AccessRequest, AccessRequestResult } from "./types";
 
 const wait = (ms = 700) => new Promise((r) => setTimeout(r, ms));
-
-export async function signIn(
-  email: string,
-  password: string,
-  // Not used by the mock; the real API decides the session length.
-  _keepSignedIn: boolean,
-): Promise<SignInResult> {
-  await wait();
-  const account = MOCK_ACCOUNTS.find(
-    (a) => a.email === email.trim().toLowerCase(),
-  );
-  if (!account || account.password !== password) {
-    return { ok: false, reason: "invalid-credentials" };
-  }
-  // Only reveal "pending" after the password checks out.
-  if (account.status === "pending-approval") {
-    return { ok: false, reason: "pending-approval" };
-  }
-  return {
-    ok: true,
-    user: { firstName: account.firstName, role: account.role },
-    redirectTo: authConfig.homeByRole[account.role],
-  };
-}
 
 export async function signInWithMicrosoft(): Promise<{
   ok: false;

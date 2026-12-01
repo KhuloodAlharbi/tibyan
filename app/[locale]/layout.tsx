@@ -1,5 +1,6 @@
 import "@/app/globals.css";
 
+import { DirectionProvider } from "@radix-ui/react-direction";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
@@ -56,7 +57,10 @@ export default async function LocaleLayout({ children, params }: Props) {
       className={`${thmanyah.variable} ${thmanyahSerif.variable}`}
     >
       <body className="bg-background font-sans antialiased">
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        {/* Radix menus and selects render in a portal; tell them the direction. */}
+        <DirectionProvider dir={dirOf(locale)}>
+          <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        </DirectionProvider>
       </body>
     </html>
   );

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { Approved } from "@/components/brand/elements";
+import { Approved, Decision, Request } from "@/components/brand/elements";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -18,10 +18,16 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { authConfig } from "@/config/auth";
+import {
+  RadioGroup,
+  RadioGroupIndicator,
+  RadioGroupItem,
+} from "@/components/ui/radio-group";
+import { authConfig, roles } from "@/config/auth";
 import { siteConfig } from "@/config/site";
 import { Link, useRouter } from "@/i18n/navigation";
-import { signIn, signInWithMicrosoft } from "@/lib/auth";
+import { type Role, signIn, signInWithMicrosoft } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 
 import {
   AUTH_LINK,
@@ -37,13 +43,17 @@ type Status =
   | { kind: "idle" }
   | { kind: "error" }
   | { kind: "pending" }
+  | { kind: "role-mismatch"; role: Role }
   | { kind: "sso-unavailable" }
   | { kind: "welcome"; firstName: string };
 
 /** How long "Welcome, {name}" shows before the redirect. */
 const WELCOME_MS = 800;
 
-export function SignInForm() {
+const ROLE_ICONS = { employee: Request, officer: Decision } as const;
+
+/** @param next Page to return to after signing in (from ?next=). */
+export function SignInForm({ next }: { next?: string }) {
   const t = useTranslations("auth.signin");
   const v = useTranslations("auth.validation");
   const router = useRouter();
@@ -54,6 +64,7 @@ export function SignInForm() {
   const schema = useMemo(
     () =>
       z.object({
+        role: z.enum(roles),
         email: z
           .string()
           .trim()
@@ -68,7 +79,12 @@ export function SignInForm() {
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "", password: "", keepSignedIn: false },
+    defaultValues: {
+      role: "employee",
+      email: "",
+      password: "",
+      keepSignedIn: false,
+    },
   });
   const submitting = form.formState.isSubmitting;
 
@@ -81,19 +97,18 @@ export function SignInForm() {
 
   async function onSubmit(values: Values) {
     setStatus({ kind: "idle" });
-    const result = await signIn(
-      values.email,
-      values.password,
-      values.keepSignedIn,
-    );
+    const result = await signIn({ ...values, next });
     if (result.ok) {
       router.prefetch(result.redirectTo);
-      setStatus({ kind: "welcome", firstName: result.user.firstName });
+      setStatus({ kind: "welcome", firstName: result.firstName });
       setTimeout(() => router.replace(result.redirectTo), WELCOME_MS);
       return;
     }
     if (result.reason === "pending-approval") {
       setStatus({ kind: "pending" });
+    } else if (result.reason === "role-mismatch") {
+      // Keep what they typed: picking the other role is enough.
+      setStatus({ kind: "role-mismatch", role: values.role });
     } else {
       setStatus({ kind: "error" });
       form.setValue("password", "");
@@ -138,6 +153,11 @@ export function SignInForm() {
               {t("invalid")}
             </Notice>
           )}
+          {status.kind === "role-mismatch" && (
+            <Notice ref={noticeRef} tone="error">
+              {t(`roleMismatch.${status.role}`)}
+            </Notice>
+          )}
           {status.kind === "pending" && (
             <Notice ref={noticeRef} tone="pending" title={t("pendingTitle")}>
               {t("pendingBody")}
@@ -148,6 +168,63 @@ export function SignInForm() {
               {t("ssoUnavailable")}
             </Notice>
           )}
+
+          <FormField
+            control={form.control}
+            name="role"
+            render={({ field }) => (
+              <FormItem>
+                <p
+                  id="signin-role"
+                  className="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
+                >
+                  {t("roleLabel")}
+                </p>
+                <FormControl>
+                  <RadioGroup
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                      if (status.kind === "role-mismatch") {
+                        setStatus({ kind: "idle" });
+                      }
+                    }}
+                    aria-labelledby="signin-role"
+                    className="grid-cols-1 gap-3 min-[420px]:grid-cols-2"
+                  >
+                    {roles.map((role, i) => {
+                      const Icon = ROLE_ICONS[role];
+                      return (
+                        <RadioGroupItem
+                          key={role}
+                          value={role}
+                          ref={i === 0 ? field.ref : undefined}
+                          className={cn(
+                            "border-input hover:bg-muted relative flex h-full flex-col items-start gap-2 rounded-xl border p-4 text-start transition-colors",
+                            "data-[state=checked]:border-primary data-[state=checked]:bg-secondary data-[state=checked]:ring-primary data-[state=checked]:ring-1",
+                          )}
+                        >
+                          <Icon className="size-8" label={null} />
+                          <span className="font-semibold">
+                            {t(`roles.${role}.title`)}
+                          </span>
+                          <span className="text-muted-foreground text-sm">
+                            {t(`roles.${role}.description`)}
+                          </span>
+                          <span
+                            aria-hidden
+                            className="border-input absolute end-3 top-3 flex size-5 items-center justify-center rounded-full border"
+                          >
+                            <RadioGroupIndicator className="bg-primary size-2.5 rounded-full" />
+                          </span>
+                        </RadioGroupItem>
+                      );
+                    })}
+                  </RadioGroup>
+                </FormControl>
+              </FormItem>
+            )}
+          />
 
           <FormField
             control={form.control}
