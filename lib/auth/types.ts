@@ -28,22 +28,3 @@ export type SignInResult =
       // Wrong email and wrong password share one reason on purpose.
       reason: "invalid-credentials" | "pending-approval" | "role-mismatch";
     };
-
-/** Body of an access request (registration). The role is a request, not a grant. */
-export interface AccessRequest {
-  role: Role;
-  fullName: string;
-  email: string;
-  /** Department id from config/auth.ts, e.g. "RISK" */
-  department: string;
-  employeeId: string;
-  password: string;
-}
-
-export interface AccessRequestResult {
-  /** Employees verify their email; officers wait for an admin. */
-  next: "verify-email" | "pending-approval";
-}
-
-/** Shown on /register/submitted. Never includes the password. */
-export type SubmittedRequest = Pick<AccessRequest, "email" | "role">;

@@ -2,7 +2,6 @@
 export const siteConfig = {
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   signInUrl: "/signin",
-  registerUrl: "/register",
 
   links: {
     // TODO: public contact email. The "Contact us" button appears once set.
