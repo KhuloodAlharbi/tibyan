@@ -7,7 +7,6 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Approved, Decision, Request } from "@/components/brand/elements";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
@@ -24,9 +23,8 @@ import {
   RadioGroupItem,
 } from "@/components/ui/radio-group";
 import { authConfig, roles } from "@/config/auth";
-import { siteConfig } from "@/config/site";
 import { Link, useRouter } from "@/i18n/navigation";
-import { type Role, signIn, signInWithMicrosoft } from "@/lib/auth";
+import { type Role, signIn } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 import {
@@ -34,7 +32,6 @@ import {
   AuthHeading,
   EMAIL_INPUT_PROPS,
   Notice,
-  OrDivider,
   PasswordInput,
   SubmitButton,
 } from "./auth-ui";
@@ -44,7 +41,6 @@ type Status =
   | { kind: "error" }
   | { kind: "pending" }
   | { kind: "role-mismatch"; role: Role }
-  | { kind: "sso-unavailable" }
   | { kind: "welcome"; firstName: string };
 
 /** How long "Welcome, {name}" shows before the redirect. */
@@ -58,7 +54,6 @@ export function SignInForm({ next }: { next?: string }) {
   const v = useTranslations("auth.validation");
   const router = useRouter();
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [ssoLoading, setSsoLoading] = useState(false);
   const noticeRef = useRef<HTMLDivElement>(null);
 
   const schema = useMemo(
@@ -115,14 +110,6 @@ export function SignInForm({ next }: { next?: string }) {
     }
   }
 
-  async function onMicrosoft() {
-    setSsoLoading(true);
-    // TODO(auth): Microsoft Entra ID sign-in (see docs/backend.md).
-    await signInWithMicrosoft();
-    setSsoLoading(false);
-    setStatus({ kind: "sso-unavailable" });
-  }
-
   if (status.kind === "welcome") {
     return (
       <div
@@ -161,11 +148,6 @@ export function SignInForm({ next }: { next?: string }) {
           {status.kind === "pending" && (
             <Notice ref={noticeRef} tone="pending" title={t("pendingTitle")}>
               {t("pendingBody")}
-            </Notice>
-          )}
-          {status.kind === "sso-unavailable" && (
-            <Notice ref={noticeRef} tone="info">
-              {t("ssoUnavailable")}
             </Notice>
           )}
 
@@ -290,29 +272,8 @@ export function SignInForm({ next }: { next?: string }) {
           <SubmitButton loading={submitting} loadingText={t("submitting")}>
             {t("submit")}
           </SubmitButton>
-
-          <OrDivider />
-
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="w-full"
-            onClick={onMicrosoft}
-            disabled={ssoLoading || submitting}
-            aria-busy={ssoLoading}
-          >
-            {t("microsoft")}
-          </Button>
         </form>
       </Form>
-
-      <p className="text-muted-foreground mt-8 text-center text-sm">
-        {t("newTo")}{" "}
-        <Link href={siteConfig.registerUrl} className={AUTH_LINK}>
-          {t("requestAccess")}
-        </Link>
-      </p>
     </>
   );
 }

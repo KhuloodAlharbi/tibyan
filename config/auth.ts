@@ -16,31 +16,8 @@ export const authConfig = {
 
   /** Session length in seconds: a working day, or 30 days with "Keep me signed in". */
   sessionSeconds: { short: 60 * 60 * 8, long: 60 * 60 * 24 * 30 },
-
-  /**
-   * Department codes, the same as employees.json.
-   * Names are in messages (auth.register.departments).
-   */
-  departments: [
-    "IT",
-    "RISK",
-    "PROCUREMENT",
-    "OPERATIONS",
-    "FINANCE",
-    "LEGAL",
-    "COMPLIANCE",
-    "HR",
-  ],
-
-  /** Seconds before "Resend email" can be used again. */
-  resendCooldownSeconds: 30,
 } as const;
 
 export type Role = keyof typeof authConfig.homeByRole;
 
 export const roles = Object.keys(authConfig.homeByRole) as Role[];
-
-export function isAllowedWorkEmail(email: string) {
-  const domain = email.trim().toLowerCase().split("@")[1] ?? "";
-  return authConfig.allowedEmailDomains.some((d) => domain === d);
-}

@@ -154,17 +154,6 @@ export function SubmitButton({
   );
 }
 
-export function OrDivider() {
-  const t = useTranslations("common");
-  return (
-    <div className="text-muted-foreground flex items-center gap-3 text-xs font-medium tracking-wide uppercase">
-      <span className="bg-border h-px flex-1" />
-      {t("or")}
-      <span className="bg-border h-px flex-1" />
-    </div>
-  );
-}
-
 /** Shared link style for auth footers. */
 export const AUTH_LINK =
   "text-foreground focus-visible:ring-ring/40 rounded-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:outline-none";

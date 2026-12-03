@@ -9,14 +9,14 @@ The AI only advises, and every finding cites its regulation.
 
 ## Status
 
-| Part                                                   | State                                                    |
-| ------------------------------------------------------ | -------------------------------------------------------- |
-| Landing page, sign in, request access, forgot password | Done                                                     |
-| Employee portal: new request, My requests              | Done                                                     |
-| Submitting a request (documents + `request.json`)      | **Real**: written to Azure Storage for the data pipeline |
-| Accounts, sessions, My requests list                   | Mock (in server memory)                                  |
-| Compliance officer workspace                           | Placeholder                                              |
-| AI review                                              | Not built                                                |
+| Part                                              | State                                                    |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| Landing page, sign in, forgot password            | Done                                                     |
+| Employee portal: new request, My requests         | Done                                                     |
+| Submitting a request (documents + `request.json`) | **Real**: written to Azure Storage for the data pipeline |
+| Accounts, sessions, My requests list              | Mock (in server memory)                                  |
+| Compliance officer workspace                      | Placeholder                                              |
+| AI review                                         | Not built                                                |
 
 Details: [docs/backend.md](docs/backend.md).
 
@@ -43,7 +43,7 @@ Details: [docs/backend.md](docs/backend.md).
 | Compliance officer | `officer@examplebank.sa`         | `Officer#2026`                            |
 | Compliance officer | `pending.officer@examplebank.sa` | `Pending#2026` (shows "pending approval") |
 
-These accounts live in `lib/auth/mock-accounts.ts`, not in Azure. Request access doesn't create real accounts yet.
+These accounts live in `lib/auth/mock-accounts.ts`, not in Azure. Accounts are added there until sign-in uses the bank's real accounts.
 
 ### Font license
 
@@ -66,7 +66,7 @@ Run `lint`, `typecheck` and `build` before you push.
 ```
 app/[locale]/            Every page, under /en or /ar
   page.tsx               Landing page
-  (auth)/                Sign in, request access, forgot password
+  (auth)/                Sign in, forgot password
   employee/              Employee portal (employees only)
   officer/               Officer placeholder (officers only)
   brand/                 All brand elements on one page

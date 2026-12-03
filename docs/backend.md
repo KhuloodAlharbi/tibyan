@@ -4,13 +4,13 @@ What's real, what's mock, and what to replace. The pages don't need to change: r
 
 ## Real and mock
 
-| Part                                              | Today                                                                                                             |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Submitting: documents and `request.json`          | **Real.** Azure Storage, under `raw/requests/submitted_documents/`. Contract: [request-json.md](request-json.md). |
-| Request IDs (`REQ-011`, `REQ-012`, ...)           | **Partly real.** The app continues after the highest `REQ-` number in storage. Move to the backend.               |
-| Sign-in, sessions, accounts                       | Mock. Accounts in code, sessions in server memory.                                                                |
-| Drafts and the "My requests" list                 | Mock. In server memory, lost on restart. Submitted requests stay in storage.                                      |
-| Request access, password reset, Microsoft sign-in | Mock.                                                                                                             |
+| Part                                     | Today                                                                                                             |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Submitting: documents and `request.json` | **Real.** Azure Storage, under `raw/requests/submitted_documents/`. Contract: [request-json.md](request-json.md). |
+| Request IDs (`REQ-011`, `REQ-012`, ...)  | **Partly real.** The app continues after the highest `REQ-` number in storage. Move to the backend.               |
+| Sign-in, sessions, accounts              | Mock. Accounts in code, sessions in server memory.                                                                |
+| Drafts and the "My requests" list        | Mock. In server memory, lost on restart. Submitted requests stay in storage.                                      |
+| Password reset                           | Mock.                                                                                                             |
 
 ## Files
 
@@ -26,9 +26,9 @@ What's real, what's mock, and what to replace. The pages don't need to change: r
 | `lib/auth/actions.ts`       | `signIn`, `signOut`.                                                                                  | Mock accounts |
 | `lib/auth/session.ts`       | `createSession`, `getSessionUser`, `requireRole`. Keep these names.                                   | Mock store    |
 | `lib/auth/mock-accounts.ts` | Test accounts. Delete when sign-in is real.                                                           | Mock          |
-| `lib/auth/mock.ts`          | `requestAccess`, `resendVerificationEmail`, `requestPasswordReset`, `signInWithMicrosoft`.            | Mock          |
+| `lib/auth/mock.ts`          | `requestPasswordReset`.                                                                               | Mock          |
 | `config/requests.ts`        | Options, file rules, first request number, storage paths.                                             |               |
-| `config/auth.ts`            | Email domains, role home pages, session length, departments.                                          |               |
+| `config/auth.ts`            | Email domains, role home pages, session length.                                                       |               |
 
 Server functions return **codes**, never text. The UI turns them into English or Arabic.
 
@@ -55,14 +55,14 @@ Azure setup: [azure-setup.md](azure-setup.md).
 ## Rules the server must enforce
 
 - **Role comes from the account.** If the role picked at sign-in doesn't match, return `role-mismatch`.
-- **Registration is a request, not a grant.** Officers stay pending until an admin approves them.
+- **Accounts come from the bank.** There is no self-registration. An account can be pending (shows "pending approval").
 - **Don't reveal which part was wrong.** Wrong email and wrong password both return `invalid-credentials`.
 - **`next` after sign in:** only paths inside the user's own area (see `safeNext` in `lib/auth/actions.ts`).
 - **Check the session in every page and action**, not only in `proxy.ts`.
 - **Requests belong to their owner.** Employees list, continue and submit only their own.
 - **Validate again on the server:** email domain, employee ID (3 to 20 letters, digits or dashes), password strength, `submitSchema()`, and each file's real type and size.
 - **Sessions:** `httpOnly`, `Secure`, `SameSite` cookies. Never tokens or passwords in `localStorage`.
-- **Rate-limit** sign-in, password reset and resend email.
+- **Rate-limit** sign-in and password reset.
 - **Azure:** Managed Identity, no keys. Never log upload links.
 
 ## Known limits
@@ -77,5 +77,4 @@ Azure setup: [azure-setup.md](azure-setup.md).
 - The AI review, and statuses after "Submitted, waiting for AI review".
 - Request detail page.
 - Compliance officer workspace (`/officer` is a placeholder).
-- Admin screen to approve officer access.
-- Microsoft Entra ID sign-in.
+- Real sign-in with the bank's accounts (for example Microsoft Entra ID).

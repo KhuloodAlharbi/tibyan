@@ -6,11 +6,5 @@
 // See docs/backend.md.
 
 export { signIn, signOut } from "./actions";
-export { readSubmittedRequest, rememberSubmittedRequest } from "./handoff";
-export {
-  requestAccess,
-  requestPasswordReset,
-  resendVerificationEmail,
-  signInWithMicrosoft,
-} from "./mock";
+export { requestPasswordReset } from "./mock";
 export type * from "./types";
