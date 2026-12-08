@@ -23,7 +23,7 @@
     "request_status": { "const": "Pending" },
     "submitted_document_path": {
       "type": "string",
-      "pattern": "^raw/requests/submitted_documents/EMP-[A-Z0-9-]+/REQ-[0-9]{3,}/$"
+      "pattern": "^raw/requests/submitted_documents/REQ-[0-9]{3,}/$"
     },
 
     "schema_version": { "const": "1.0" },

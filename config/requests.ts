@@ -33,7 +33,7 @@ export const requestConfig = {
   /** Where the app writes in the storage container. It writes nowhere else. */
   storage: {
     /** {root}{employee_id}/{request_id}/ holds the documents and request.json */
-    root: "raw/requests/submitted_documents/",
+    root: "raw/requests/",
     recordName: "request.json",
     /** How long a browser upload link stays valid. */
     uploadLinkMinutes: 10,
