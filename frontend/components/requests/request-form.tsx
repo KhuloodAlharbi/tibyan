@@ -18,42 +18,27 @@ import type {
   UploadTarget,
 } from "@backend/requests/types";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Circle, Loader2, Plus, X } from "lucide-react";
+import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { Notice } from "@/components/auth/auth-ui";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  RadioGroup,
-  RadioGroupIndicator,
-  RadioGroupItem,
-} from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { uploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
 import {
-  AdditionalFiles,
   attachedFile,
   DocumentSlot,
   type FileUpload,
@@ -67,15 +52,10 @@ type FormNotice =
   | { kind: "files-rejected" }
   | { kind: "cancelled"; id: string }
   | { kind: "storage" }
-  | { kind: "error" }
-  | { kind: "signed-out" };
+  | { kind: "error" };
 
 const noticeFor = (reason?: FailReason): FormNotice =>
-  reason === "signed-out"
-    ? { kind: "signed-out" }
-    : reason === "storage"
-      ? { kind: "storage" }
-      : { kind: "error" };
+  reason === "storage" ? { kind: "storage" } : { kind: "error" };
 
 /** Files uploaded at the same time. */
 const PARALLEL_UPLOADS = 3;
@@ -94,7 +74,6 @@ export function RequestForm({
   initialValues?: RequestFormValues;
 }) {
   const t = useTranslations("requests.form");
-  const o = useTranslations("requests.options");
   const e = useTranslations("requests.form.errors");
   const formRef = useRef<HTMLFormElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -102,7 +81,6 @@ export function RequestForm({
   const [notice, setNotice] = useState<FormNotice | null>(null);
   const [busy, setBusy] = useState<"draft" | "submit" | null>(null);
   const [submitted, setSubmitted] = useState<RequestSummary | null>(null);
-  const [newSubcontractor, setNewSubcontractor] = useState("");
   // Continuing a saved request: say so until the next action.
   const [continuing, setContinuing] = useState(Boolean(initialDraftId));
 
@@ -120,12 +98,9 @@ export function RequestForm({
     // We scroll to the first error in page order ourselves.
     shouldFocusError: false,
   });
-  const [criticality, hostingLocation, noSubcontractors, documents] = useWatch({
-    control: form.control,
-    name: ["criticality", "hostingLocation", "noSubcontractors", "documents"],
-  });
+  const documents = useWatch({ control: form.control, name: "documents" });
 
-  const { isSubmitted, submitCount } = form.formState;
+  const { submitCount } = form.formState;
   const pendingFocus = useRef(false);
   const [focusTick, setFocusTick] = useState(0);
 
@@ -143,14 +118,6 @@ export function RequestForm({
     pendingFocus.current = false;
     reveal(el);
   }, [focusTick, submitCount]);
-
-  // After the first submit, re-check rules that depend on another field,
-  // once the dependent field is on screen.
-  useEffect(() => {
-    if (isSubmitted) {
-      void form.trigger(["criticalityJustification", "hostingCountry"]);
-    }
-  }, [criticality, hostingLocation, isSubmitted, form]);
 
   // Warn before leaving mid-upload. Leaving is safe (nothing is submitted
   // until request.json is written), but the upload would stop.
@@ -315,7 +282,6 @@ export function RequestForm({
     setNotice(null);
     uploaded.current.clear();
     setUploads({});
-    setNewSubcontractor("");
     window.history.replaceState(null, "", window.location.pathname);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -364,7 +330,6 @@ export function RequestForm({
                         "upload-failed": "notices.uploadFailed",
                         "files-rejected": "notices.filesRejected",
                         storage: "notices.storage",
-                        "signed-out": "notices.signedOut",
                         error: "notices.error",
                       }[notice.kind],
                     )}
@@ -393,8 +358,8 @@ export function RequestForm({
             >
               {/* No edits while uploading: the server already has these answers. */}
               <fieldset disabled={locked} className="contents">
-                {/* a. Provider */}
-                <Card title={t("sections.provider")}>
+                {/* a. Request details */}
+                <Card title={t("sections.details")}>
                   <FormField
                     control={form.control}
                     name="requestTitle"
@@ -427,44 +392,14 @@ export function RequestForm({
                   />
                   <FormField
                     control={form.control}
-                    name="serviceType"
+                    name="requestDescription"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t("fields.serviceType")}</FormLabel>
-                        <Select
-                          value={field.value}
-                          onValueChange={field.onChange}
-                        >
-                          <FormControl>
-                            <SelectTrigger
-                              ref={field.ref}
-                              onBlur={field.onBlur}
-                            >
-                              <SelectValue placeholder={t("choose")} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {requestConfig.serviceTypes.map((v) => (
-                              <SelectItem key={v} value={v}>
-                                {o(`serviceType.${v}`)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="serviceDescription"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t("fields.serviceDescription")}</FormLabel>
+                        <FormLabel>{t("fields.requestDescription")}</FormLabel>
                         <FormControl>
                           <Textarea
                             rows={4}
-                            placeholder={t("placeholders.serviceDescription")}
+                            placeholder={t("placeholders.requestDescription")}
                             {...field}
                           />
                         </FormControl>
@@ -474,267 +409,7 @@ export function RequestForm({
                   />
                 </Card>
 
-                {/* b. Risk */}
-                <Card title={t("sections.risk")}>
-                  <FormField
-                    control={form.control}
-                    name="criticality"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t("fields.criticality")}</FormLabel>
-                        <Select
-                          value={field.value}
-                          onValueChange={field.onChange}
-                        >
-                          <FormControl>
-                            <SelectTrigger
-                              ref={field.ref}
-                              onBlur={field.onBlur}
-                            >
-                              <SelectValue placeholder={t("choose")} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {requestConfig.criticalityLevels.map((v) => (
-                              <SelectItem key={v} value={v}>
-                                {o(`criticality.${v}`)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  {criticality === "high" && (
-                    <FormField
-                      control={form.control}
-                      name="criticalityJustification"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>
-                            {t("fields.criticalityJustification")}
-                          </FormLabel>
-                          <FormDescription>
-                            {t("help.criticalityJustification")}
-                          </FormDescription>
-                          <FormControl>
-                            <Textarea rows={4} {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-                </Card>
-
-                {/* c. Data */}
-                <Card title={t("sections.data")}>
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <FormField
-                      control={form.control}
-                      name="hostingLocation"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t("fields.hostingLocation")}</FormLabel>
-                          <Select
-                            value={field.value}
-                            onValueChange={field.onChange}
-                          >
-                            <FormControl>
-                              <SelectTrigger
-                                ref={field.ref}
-                                onBlur={field.onBlur}
-                              >
-                                <SelectValue placeholder={t("choose")} />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {requestConfig.hostingLocations.map((v) => (
-                                <SelectItem key={v} value={v}>
-                                  {o(`hosting.${v}`)}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    {hostingLocation === "outside-ksa" && (
-                      <FormField
-                        control={form.control}
-                        name="hostingCountry"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t("fields.hostingCountry")}</FormLabel>
-                            <FormControl>
-                              <Input autoComplete="off" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    )}
-                  </div>
-
-                  <FormField
-                    control={form.control}
-                    name="processesPersonalData"
-                    render={({ field }) => (
-                      <FormItem>
-                        <p
-                          id="personal-data-label"
-                          className="text-sm leading-none font-medium"
-                        >
-                          {t("fields.processesPersonalData")}
-                        </p>
-                        <FormControl>
-                          <RadioGroup
-                            value={field.value}
-                            onValueChange={field.onChange}
-                            aria-labelledby="personal-data-label"
-                            className="flex flex-wrap gap-3"
-                          >
-                            {(["yes", "no"] as const).map((v, i) => (
-                              <RadioGroupItem
-                                key={v}
-                                value={v}
-                                ref={i === 0 ? field.ref : undefined}
-                                className="border-input hover:bg-muted data-[state=checked]:border-primary data-[state=checked]:bg-secondary flex min-w-28 items-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-medium"
-                              >
-                                <span
-                                  aria-hidden
-                                  className="border-input bg-background flex size-4 items-center justify-center rounded-full border"
-                                >
-                                  <RadioGroupIndicator className="bg-primary size-2 rounded-full" />
-                                </span>
-                                {o(`yesNo.${v}`)}
-                              </RadioGroupItem>
-                            ))}
-                          </RadioGroup>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="subcontractors"
-                    render={({ field }) => {
-                      const add = () => {
-                        const name = newSubcontractor.trim();
-                        if (
-                          !name ||
-                          field.value.length >= requestConfig.maxSubcontractors
-                        )
-                          return;
-                        if (!field.value.includes(name)) {
-                          field.onChange([...field.value, name]);
-                        }
-                        setNewSubcontractor("");
-                        if (isSubmitted) void form.trigger("subcontractors");
-                      };
-                      return (
-                        <FormItem>
-                          <FormLabel>{t("fields.subcontractors")}</FormLabel>
-                          {!noSubcontractors && (
-                            <>
-                              <div className="flex gap-2">
-                                <FormControl>
-                                  <Input
-                                    ref={field.ref}
-                                    value={newSubcontractor}
-                                    onChange={(ev) =>
-                                      setNewSubcontractor(ev.target.value)
-                                    }
-                                    onKeyDown={(ev) => {
-                                      // Enter adds the name instead of submitting the form.
-                                      if (ev.key === "Enter") {
-                                        ev.preventDefault();
-                                        add();
-                                      }
-                                    }}
-                                    placeholder={t(
-                                      "placeholders.subcontractor",
-                                    )}
-                                    autoComplete="off"
-                                  />
-                                </FormControl>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  className="h-10 shrink-0"
-                                  onClick={add}
-                                >
-                                  <Plus aria-hidden />
-                                  {t("addSubcontractor")}
-                                </Button>
-                              </div>
-                              {field.value.length > 0 && (
-                                <ul
-                                  aria-label={t("fields.subcontractors")}
-                                  className="flex flex-wrap gap-2"
-                                >
-                                  {field.value.map((name) => (
-                                    <li
-                                      key={name}
-                                      className="bg-secondary flex items-center gap-1 rounded-full py-1 ps-3 pe-1 text-sm"
-                                    >
-                                      <bdi>{name}</bdi>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          field.onChange(
-                                            field.value.filter(
-                                              (n) => n !== name,
-                                            ),
-                                          )
-                                        }
-                                        aria-label={t("removeSubcontractor", {
-                                          name,
-                                        })}
-                                        className="text-muted-foreground hover:text-foreground hover:bg-background focus-visible:ring-ring/40 rounded-full p-1 outline-none focus-visible:ring-[3px]"
-                                      >
-                                        <X className="size-3.5" aria-hidden />
-                                      </button>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </>
-                          )}
-                          <FormMessage />
-                        </FormItem>
-                      );
-                    }}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="noSubcontractors"
-                    render={({ field }) => (
-                      <FormItem className="-mt-2 flex items-center gap-2">
-                        <FormControl>
-                          <Checkbox
-                            ref={field.ref}
-                            checked={field.value}
-                            onCheckedChange={(c) => {
-                              field.onChange(c === true);
-                              if (isSubmitted)
-                                void form.trigger("subcontractors");
-                            }}
-                          />
-                        </FormControl>
-                        <FormLabel className="font-normal">
-                          {t("fields.noSubcontractors")}
-                        </FormLabel>
-                      </FormItem>
-                    )}
-                  />
-                </Card>
-
-                {/* d. Documents */}
+                {/* b. Documents */}
                 <Card
                   title={t("sections.documents")}
                   description={t("documentsHint")}
@@ -756,24 +431,6 @@ export function RequestForm({
                       )}
                     />
                   ))}
-                  <FormField
-                    control={form.control}
-                    name="documents.additional"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          {t("documents.additional")}{" "}
-                          <span className="text-muted-foreground font-normal">
-                            {t("optional")}
-                          </span>
-                        </FormLabel>
-                        <AdditionalFiles
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormItem>
-                    )}
-                  />
                 </Card>
               </fieldset>
             </UploadContext>

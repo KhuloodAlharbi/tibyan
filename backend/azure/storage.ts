@@ -87,9 +87,9 @@ async function listUnder(prefix: string) {
 
 // ---------------------------------------------------------------------------
 
-/** Folder for one request: raw/requests/submitted_documents/{employee}/{request}/ */
-export function requestFolder(employeeId: string, requestId: string) {
-  return `${ROOT}${employeeId}/${requestId}/`;
+/** Folder for one request: raw/requests/submitted_documents/{request}/ */
+export function requestFolder(requestId: string) {
+  return `${ROOT}${requestId}/`;
 }
 
 /** Highest REQ number already used under the app's area, or 0. */
@@ -99,7 +99,11 @@ export async function highestRequestNumber() {
   for await (const item of client().container.listBlobsFlat({
     prefix: ROOT,
   })) {
-    const match = item.name.slice(ROOT.length).match(/^[^/]+\/REQ-(\d+)(\/|$)/);
+    // {request}/... today, {employee}/{request}/... in older folders: both
+    // count, so a request number is never reused.
+    const match = item.name
+      .slice(ROOT.length)
+      .match(/^(?:[^/]+\/)?REQ-(\d+)(\/|$)/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return highest;

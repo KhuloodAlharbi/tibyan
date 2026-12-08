@@ -1,16 +1,14 @@
 "use client";
 
-import type { SessionUser } from "@backend/auth";
-import { FilePlus2, ListChecks, Menu, X } from "lucide-react";
+import { ArrowLeftRight, FilePlus2, ListChecks, Menu, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { LogoNavy } from "@/components/brand/elements";
 import { LanguageSwitcher } from "@/components/landing/language-switcher";
+import { siteConfig } from "@/config/site";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
-
-import { SignOutButton } from "./sign-out-button";
 
 const NAV = [
   { href: "/employee/requests/new", key: "newRequest", Icon: FilePlus2 },
@@ -18,13 +16,7 @@ const NAV = [
 ] as const;
 
 /** Employee portal frame: white sidebar, white top bar, gray page. */
-export function PortalShell({
-  user,
-  children,
-}: {
-  user: Pick<SessionUser, "fullName" | "role">;
-  children: React.ReactNode;
-}) {
+export function PortalShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("portal");
   const nav = useTranslations("nav");
   const pathname = usePathname();
@@ -93,22 +85,15 @@ export function PortalShell({
         </ul>
       </nav>
 
-      <div className="border-border flex items-center gap-3 border-t px-2 pt-4">
-        <span
-          aria-hidden
-          className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+      <div className="border-border flex flex-col items-start gap-1 border-t px-2 pt-4">
+        <span className="text-sm font-semibold">{t("roles.employee")}</span>
+        <Link
+          href={siteConfig.getStartedUrl}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/40 inline-flex items-center gap-1.5 rounded-sm text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
         >
-          {initials(user.fullName)}
-        </span>
-        <div className="flex min-w-0 flex-col items-start">
-          <span className="truncate text-sm font-semibold">
-            {user.fullName}
-          </span>
-          <span className="text-muted-foreground text-xs">
-            {t(`roles.${user.role}`)}
-          </span>
-          <SignOutButton className="text-muted-foreground hover:text-foreground mt-1 text-xs underline-offset-4 hover:underline [&_svg]:size-3.5" />
-        </div>
+          <ArrowLeftRight className="size-3.5" aria-hidden />
+          {t("changeRole")}
+        </Link>
       </div>
     </div>
   );
@@ -190,13 +175,4 @@ export function PortalShell({
       </div>
     </div>
   );
-}
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
 }

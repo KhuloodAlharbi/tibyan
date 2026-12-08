@@ -1,4 +1,3 @@
-import { requireRole } from "@backend/auth/session";
 import { EMPTY_REQUEST } from "@backend/requests/schema";
 import { getResumable } from "@backend/requests/store";
 import type { Metadata } from "next";
@@ -20,11 +19,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params, searchParams }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await requireRole("employee");
   const { draft } = await searchParams;
-  // ?draft=REQ-011 continues a saved draft or an unfinished submission
-  // (only the owner's own). Files stay in the browser, so they're attached again.
-  const saved = typeof draft === "string" ? getResumable(draft, user.id) : null;
+  // ?draft=REQ-011 continues a saved draft or an unfinished submission.
+  // Files stay in the browser, so they're attached again.
+  const saved = typeof draft === "string" ? getResumable(draft) : null;
   return (
     <RequestForm
       // A fresh key on every server render, so opening "New request" again

@@ -25,28 +25,24 @@ function kindOf(fileName: string): ExpectedBlob["kind"] {
 
 /**
  * One entry per attached document, with its fixed stored name:
- * risk_assessment, sla, compliance_statement, additional_01..10.
+ * contract, risk_assessment, commercial_registration, practice_license.
  */
 export function expectedBlobs(
   folder: string,
   documents: RequestFormValues["documents"],
 ): ExpectedBlob[] {
-  const named = requestConfig.requiredDocuments.flatMap((slot) => {
+  return requestConfig.requiredDocuments.flatMap((slot) => {
     const file = documents[slot];
-    return file ? [{ file, base: storage.blobNames[slot] }] : [];
-  });
-  const additional = documents.additional.map((file, i) => ({
-    file,
-    base: `${storage.additionalPrefix}${String(i + 1).padStart(2, "0")}`,
-  }));
-  return [...named, ...additional].map(({ file, base }) => {
+    if (!file) return [];
     const kind = kindOf(file.name);
-    return {
-      key: file.key,
-      path: `${folder}${base}.${kind}`,
-      size: file.size,
-      kind,
-    };
+    return [
+      {
+        key: file.key,
+        path: `${folder}${storage.blobNames[slot]}.${kind}`,
+        size: file.size,
+        kind,
+      },
+    ];
   });
 }
 

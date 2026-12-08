@@ -1,4 +1,3 @@
-import { requireRole } from "@backend/auth/session";
 import { listRequests } from "@backend/requests/store";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -16,7 +15,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await requireRole("employee");
   const t = await getTranslations("requests.list");
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-8">
@@ -26,7 +24,7 @@ export default async function Page({ params }: Props) {
         </h1>
         <p className="text-muted-foreground">{t("description")}</p>
       </header>
-      <RequestsTable requests={listRequests(user.id)} />
+      <RequestsTable requests={listRequests()} />
     </div>
   );
 }

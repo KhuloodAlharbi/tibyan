@@ -61,14 +61,14 @@ AZURE_STORAGE_CONTAINER=tibyan-data
 
 ## Check it works
 
-Run `npm run dev`, sign in as `sara.alnouri@example.com` / `Employee#2026`, and submit a request. Then:
+Run `npm run dev`, open **Get started** → **Bank employee**, and submit a request. Then:
 
 ```bash
 az storage blob list --account-name $SA --container-name tibyan-data --auth-mode login \
-  --prefix raw/requests/submitted_documents/EMP-TEST-001/ --output table
+  --prefix raw/requests/submitted_documents/ --output table
 ```
 
-You should see the documents, then `request.json` (written last) in a folder like `REQ-011/`.
+You should see the documents, then `request.json` (written last), in a folder like `REQ-011/`.
 
 ## If it fails
 

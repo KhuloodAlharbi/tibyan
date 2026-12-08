@@ -70,10 +70,10 @@ export function Footer({ className }: { className?: string }) {
                 ))}
                 {column === columns[0] && (
                   <Link
-                    href={siteConfig.signInUrl}
+                    href={siteConfig.getStartedUrl}
                     className="text-muted-foreground hover:text-foreground text-sm"
                   >
-                    {common("signIn")}
+                    {common("getStarted")}
                   </Link>
                 )}
               </FooterColumn>

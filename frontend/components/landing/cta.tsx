@@ -32,8 +32,12 @@ export function Cta({ className }: { className?: string }) {
           </p>
         )}
         <div className="flex justify-center gap-4">
-          <LinkButton variant="default" size="lg" href={siteConfig.signInUrl}>
-            {common("signIn")}
+          <LinkButton
+            variant="default"
+            size="lg"
+            href={siteConfig.getStartedUrl}
+          >
+            {common("getStarted")}
           </LinkButton>
           {email && (
             <LinkButton variant="glow" size="lg" href={`mailto:${email}`}>

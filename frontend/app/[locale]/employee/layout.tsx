@@ -1,10 +1,9 @@
-import { requireRole } from "@backend/auth/session";
 import { setRequestLocale } from "next-intl/server";
 
 import { PortalShell } from "@/components/portal/portal-shell";
 
-// Everything under /employee is for signed-in employees only.
-// Signed out → /signin, compliance officers → /officer.
+// The bank employee portal. Open to anyone who picks "Bank employee"
+// on the Get started page: there are no accounts.
 export default async function EmployeeLayout({
   children,
   params,
@@ -14,10 +13,5 @@ export default async function EmployeeLayout({
 }>) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await requireRole("employee");
-  return (
-    <PortalShell user={{ fullName: user.fullName, role: user.role }}>
-      {children}
-    </PortalShell>
-  );
+  return <PortalShell>{children}</PortalShell>;
 }
