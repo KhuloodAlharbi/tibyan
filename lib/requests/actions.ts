@@ -1,4 +1,3 @@
-
 "use server";
 
 // Server actions for the request form. Each one checks the session and
@@ -37,15 +36,8 @@ import {
   matchesSignature,
   SIGNATURE_BYTES,
 } from "./blobs";
-
-import {
-  assertValidRecord,
-  serializeRecord,
-  toRequestJson,
-} from "./record";
-
+import { assertValidRecord, serializeRecord, toRequestJson } from "./record";
 import { draftSchema, submitSchema } from "./schema";
-
 import {
   beginUpload,
   getUploading,
@@ -53,7 +45,6 @@ import {
   reserveId,
   saveDraft,
 } from "./store";
-
 import type {
   AppLocale,
   CompleteResult,
@@ -101,8 +92,7 @@ export async function startSubmission(
     return { ok: false, reason: "invalid" };
   }
 
-  const locale =
-    (await getLocale()) === "ar" ? "ar" : ("en" as AppLocale);
+  const locale = (await getLocale()) === "ar" ? "ar" : ("en" as AppLocale);
 
   try {
     const { id } = await reserveId(ownerId, draftId);
@@ -121,10 +111,7 @@ export async function startSubmission(
       return { ok: false, reason: "invalid" };
     }
 
-    const expected = expectedBlobs(
-      folder,
-      parsed.data.documents,
-    );
+    const expected = expectedBlobs(folder, parsed.data.documents);
 
     // Continuing an unfinished submission: remove files that are no longer
     // part of it (for example an additional file the employee removed).
@@ -145,7 +132,7 @@ export async function startSubmission(
       })),
     );
 
-    beginUpload({
+    await beginUpload({
       id,
       ownerId,
       values: parsed.data,
@@ -160,9 +147,7 @@ export async function startSubmission(
       uploads,
     };
   } catch (error) {
-    console.error(
-      `[requests] start failed: ${storageError(error)}`,
-    );
+    console.error(`[requests] start failed: ${storageError(error)}`);
 
     return { ok: false, reason: "storage" };
   }
@@ -177,15 +162,12 @@ export async function completeSubmission(
     return { ok: false, reason: "signed-out" };
   }
 
-  if (
-    typeof requestId !== "string" ||
-    !REQUEST_ID.test(requestId)
-  ) {
+  if (typeof requestId !== "string" || !REQUEST_ID.test(requestId)) {
     return { ok: false, reason: "invalid" };
   }
 
   // Only the employee who started it, and only while it's uploading.
-  const request = getUploading(requestId, ownerId);
+  const request = await getUploading(requestId, ownerId);
 
   if (!request) {
     return { ok: false, reason: "not-found" };
@@ -233,23 +215,19 @@ export async function completeSubmission(
     // An invalid record is never written.
     assertValidRecord(record);
 
-    // Write the request JSON LAST, outside the documents folder.
-    // Example: raw/requests/REQ-013.json
-    // writeNewJson prevents overwriting an existing request record.
-    await writeNewJson(
-      requestJsonPath(requestId),
-      serializeRecord(record),
-    );
+    // Saved in the database and written to storage together, JSON last.
+    const jsonPath = requestJsonPath(requestId);
 
     return {
       ok: true,
-      request: markSubmitted(requestId, submittedAt),
+      request: await markSubmitted(request, record, jsonPath, () =>
+        writeNewJson(jsonPath, serializeRecord(record)),
+      ),
     };
   } catch (error) {
     console.error(
       `[requests] complete ${requestId} failed: ${
-        error instanceof Error &&
-        error.message.startsWith("request.json")
+        error instanceof Error && error.message.startsWith("request.json")
           ? error.message
           : storageError(error)
       }`,
@@ -273,10 +251,7 @@ async function checkBlob(blob: {
     return "missing";
   }
 
-  if (
-    size > requestConfig.files.maxBytes ||
-    size !== blob.size
-  ) {
+  if (size > requestConfig.files.maxBytes || size !== blob.size) {
     return "size";
   }
 
@@ -285,14 +260,9 @@ async function checkBlob(blob: {
     return "type";
   }
 
-  const head = await blobHead(
-    blob.path,
-    SIGNATURE_BYTES,
-  );
+  const head = await blobHead(blob.path, SIGNATURE_BYTES);
 
-  return matchesSignature(blob.kind, head)
-    ? null
-    : "type";
+  return matchesSignature(blob.kind, head) ? null : "type";
 }
 
 export async function saveDraftAction(
@@ -314,16 +284,10 @@ export async function saveDraftAction(
   try {
     return {
       ok: true,
-      request: await saveDraft(
-        ownerId,
-        parsed.data,
-        draftId,
-      ),
+      request: await saveDraft(ownerId, parsed.data, draftId),
     };
   } catch (error) {
-    console.error(
-      `[requests] save draft failed: ${storageError(error)}`,
-    );
+    console.error(`[requests] save draft failed: ${storageError(error)}`);
 
     return { ok: false, reason: "storage" };
   }

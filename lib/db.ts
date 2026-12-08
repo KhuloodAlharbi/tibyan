@@ -1,0 +1,75 @@
+// PostgreSQL access. Signs in with PGPASSWORD if set, otherwise with an
+// Entra token. Never log the password or the token.
+
+import "server-only";
+
+import { DefaultAzureCredential } from "@azure/identity";
+import { Pool, type QueryResultRow } from "pg";
+
+const SCOPE = "https://ossrdbms-aad.database.windows.net/.default";
+
+function settings() {
+  const host = process.env.PGHOST;
+  const database = process.env.PGDATABASE;
+  const user = process.env.PGUSER;
+
+  if (!host || !database || !user) {
+    throw new Error("Set PGHOST, PGDATABASE and PGUSER (see .env.example).");
+  }
+
+  return { host, database, user, port: Number(process.env.PGPORT ?? 5432) };
+}
+
+// One pool per process, kept across dev reloads.
+const g = globalThis as typeof globalThis & { tibyanDb?: Pool };
+
+function password(): string | (() => Promise<string>) {
+  const fixed = process.env.PGPASSWORD;
+  if (fixed) return fixed;
+
+  const credential = new DefaultAzureCredential();
+  return async () => (await credential.getToken(SCOPE)).token;
+}
+
+function pool() {
+  if (!g.tibyanDb) {
+    g.tibyanDb = new Pool({
+      ...settings(),
+      password: password(),
+      ssl: { rejectUnauthorized: true },
+      max: 5,
+    });
+  }
+
+  return g.tibyanDb;
+}
+
+/** Always pass values as params, never inside the text. */
+export async function query<T extends QueryResultRow>(
+  text: string,
+  params: unknown[] = [],
+) {
+  const result = await pool().query<T>(text, params);
+  return result.rows;
+}
+
+/** All queries are saved, or none if `fn` throws. */
+export async function transaction<T>(
+  fn: (run: typeof query) => Promise<T>,
+): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(async (text, params = []) => {
+      const r = await client.query(text, params);
+      return r.rows;
+    });
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

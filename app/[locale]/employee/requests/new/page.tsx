@@ -24,7 +24,8 @@ export default async function Page({ params, searchParams }: Props) {
   const { draft } = await searchParams;
   // ?draft=REQ-011 continues a saved draft or an unfinished submission
   // (only the owner's own). Files stay in the browser, so they're attached again.
-  const saved = typeof draft === "string" ? getResumable(draft, user.id) : null;
+  const saved =
+    typeof draft === "string" ? await getResumable(draft, user.id) : null;
   return (
     <RequestForm
       // A fresh key on every server render, so opening "New request" again
@@ -33,7 +34,9 @@ export default async function Page({ params, searchParams }: Props) {
       draftId={saved?.id}
       initialStatus={saved?.status}
       initialValues={
-        saved && { ...saved.values, documents: EMPTY_REQUEST.documents }
+        saved
+          ? { ...saved.values, documents: EMPTY_REQUEST.documents }
+          : undefined
       }
     />
   );
