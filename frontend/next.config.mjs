@@ -11,6 +11,8 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Hide the floating "N" dev menu. Build/runtime errors still show.
+  devIndicators: false,
   turbopack: {
     root: repoRoot,
   },

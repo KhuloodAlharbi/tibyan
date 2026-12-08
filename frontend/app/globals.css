@@ -325,6 +325,12 @@
   }
   html {
     scroll-behavior: smooth;
+    /* No page scrollbar: the light browser bar clashed with the navy sections.
+       Wheel, touch and keyboard scrolling still work. */
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar {
+    display: none;
   }
   body {
     @apply bg-background text-foreground;

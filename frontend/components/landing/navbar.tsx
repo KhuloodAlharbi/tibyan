@@ -225,7 +225,7 @@ export function Navbar({
               href={getStartedUrl}
               data-ocid="nav.get_started_button"
               className={cn(
-                "animate-nav-reveal group bg-primary text-primary-foreground transition-smooth focus-visible:ring-brand-teal relative inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-white/15 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:outline-none active:translate-y-px",
+                "animate-nav-reveal group bg-brand-teal text-brand-navy transition-smooth focus-visible:ring-brand-teal relative inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-white/15 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:outline-none active:translate-y-px",
                 SIGN_IN_GLOW,
               )}
               style={{ animationDelay: "420ms" }}
@@ -297,7 +297,7 @@ export function Navbar({
               href={getStartedUrl}
               data-ocid="nav.mobile_get_started_button"
               onClick={() => setMobileOpen(false)}
-              className="animate-nav-reveal bg-primary text-primary-foreground transition-smooth hover:ring-brand-teal/70 focus-visible:ring-brand-teal mt-5 flex w-full items-center justify-center rounded-full px-5 py-3 text-sm font-medium ring-1 ring-white/20 focus-visible:ring-2 focus-visible:outline-none active:translate-y-px"
+              className="animate-nav-reveal bg-brand-teal text-brand-navy transition-smooth hover:ring-brand-teal/70 focus-visible:ring-brand-teal mt-5 flex w-full items-center justify-center rounded-full px-5 py-3 text-sm font-medium ring-1 ring-white/20 focus-visible:ring-2 focus-visible:outline-none active:translate-y-px"
               style={{ animationDelay: `${links.length * 60}ms` }}
             >
               {common("getStarted")}
