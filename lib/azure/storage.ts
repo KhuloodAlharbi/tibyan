@@ -1,4 +1,3 @@
-
 // Azure Storage access for submitted requests. Server only.
 //
 // - Signs in with DefaultAzureCredential (`az login` locally, Managed Identity
@@ -89,9 +88,7 @@ function assertInsideDocumentsRoot(path: string) {
     !path.startsWith(DOCUMENTS_ROOT) ||
     path.length === DOCUMENTS_ROOT.length
   ) {
-    throw new Error(
-      `Refusing storage path outside ${DOCUMENTS_ROOT}`,
-    );
+    throw new Error(`Refusing storage path outside ${DOCUMENTS_ROOT}`);
   }
 }
 
@@ -157,12 +154,8 @@ export async function highestRequestNumber() {
 
     const match =
       relativePath.match(/^REQ-(\d+)\.json$/) ||
-      relativePath.match(
-        /^submitted_documents\/REQ-(\d+)(\/|$)/,
-      ) ||
-      relativePath.match(
-        /^submitted_documents\/[^/]+\/REQ-(\d+)(\/|$)/,
-      );
+      relativePath.match(/^submitted_documents\/REQ-(\d+)(\/|$)/) ||
+      relativePath.match(/^submitted_documents\/[^/]+\/REQ-(\d+)(\/|$)/);
 
     if (match) {
       highest = Math.max(highest, Number(match[1]));
@@ -212,20 +205,14 @@ async function delegationKey(mustOutlive: Date) {
   const state = client();
   const cached = state.delegationKey;
 
-  if (
-    cached &&
-    cached.expiresAt > mustOutlive.getTime() + 60_000
-  ) {
+  if (cached && cached.expiresAt > mustOutlive.getTime() + 60_000) {
     return cached.key;
   }
 
   const startsOn = new Date(Date.now() - 2 * 60_000);
   const expiresOn = new Date(Date.now() + 60 * 60_000);
 
-  const key = await state.service.getUserDelegationKey(
-    startsOn,
-    expiresOn,
-  );
+  const key = await state.service.getUserDelegationKey(startsOn, expiresOn);
 
   state.delegationKey = {
     key,
