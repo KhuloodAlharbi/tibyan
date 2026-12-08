@@ -41,8 +41,12 @@ export function Hero({ className }: { className?: string }) {
             {t("description")}
           </p>
           <div className="animate-appear relative z-10 flex justify-center gap-4 opacity-0 delay-300">
-            <LinkButton variant="default" size="lg" href={siteConfig.signInUrl}>
-              {common("signIn")}
+            <LinkButton
+              variant="default"
+              size="lg"
+              href={siteConfig.getStartedUrl}
+            >
+              {common("getStarted")}
             </LinkButton>
             <LinkButton
               variant="glow"

@@ -1,26 +1,24 @@
 // Outsourcing request settings. Labels are in messages (requests.*).
 export const requestConfig = {
-  serviceTypes: [
-    "cloud-hosting",
-    "it-services",
-    "payment-processing",
-    "customer-support",
-    "other",
+  /** Required documents, in the order shown. All four are required. */
+  requiredDocuments: [
+    "contract",
+    "riskAssessment",
+    "commercialRegistration",
+    "practiceLicense",
   ],
-  criticalityLevels: ["low", "medium", "high"],
-  hostingLocations: ["inside-ksa", "outside-ksa"],
-
-  /** Required document slots, in the order shown. */
-  requiredDocuments: ["riskAssessment", "sla", "complianceStatement"],
 
   files: {
     extensions: ["pdf", "png", "jpg", "jpeg"],
     mimeTypes: ["application/pdf", "image/png", "image/jpeg"],
     maxBytes: 10 * 1024 * 1024,
-    maxAdditional: 10,
   },
 
-  maxSubcontractors: 20,
+  /**
+   * request_status values. The app writes the first one when a request is
+   * submitted; the review sets the others later.
+   */
+  statuses: ["Pending Review", "Needs Adjustment", "Approved", "Rejected"],
 
   /**
    * First request number the app assigns (REQ-011): REQ-001 to REQ-010 already
@@ -32,18 +30,17 @@ export const requestConfig = {
 
   /** Where the app writes in the storage container. It writes nowhere else. */
   storage: {
-    /** {root}{employee_id}/{request_id}/ holds the documents and request.json */
+    /** {root}{request_id}/ holds the documents and request.json */
     root: "raw/requests/submitted_documents/",
     recordName: "request.json",
     /** How long a browser upload link stays valid. */
     uploadLinkMinutes: 10,
-    /** Stored file names for the required documents (plus the extension). */
+    /** Stored file names for the documents (plus the extension). */
     blobNames: {
+      contract: "contract",
       riskAssessment: "risk_assessment",
-      sla: "sla",
-      complianceStatement: "compliance_statement",
+      commercialRegistration: "commercial_registration",
+      practiceLicense: "practice_license",
     },
-    /** Additional files: additional_01, additional_02, ... */
-    additionalPrefix: "additional_",
   },
 } as const;

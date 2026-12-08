@@ -100,77 +100,14 @@ export function DocumentSlot({
   );
 }
 
-/** Optional extra files: a drop zone that takes several, and the list. */
-export function AdditionalFiles({
-  value,
-  onChange,
-}: {
-  value: FileMeta[];
-  onChange: (value: FileMeta[]) => void;
-}) {
-  const t = useTranslations("requests.files");
-  const zoneRef = useRef<HTMLButtonElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const { maxAdditional } = requestConfig.files;
-
-  return (
-    <div className="flex flex-col gap-3">
-      {value.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {value.map((file, i) => (
-            <li key={`${file.name}-${i}`}>
-              <FileRow
-                file={file}
-                onRemove={() => {
-                  release(file);
-                  onChange(value.filter((_, j) => j !== i));
-                  requestAnimationFrame(() => zoneRef.current?.focus());
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {value.length < maxAdditional && (
-        <DropZone
-          ref={zoneRef}
-          multiple
-          title={t("dropMany")}
-          problem={problem}
-          onFiles={(files) => {
-            const accepted: FileMeta[] = [];
-            const issues: string[] = [];
-            for (const file of files) {
-              const meta = toMeta(file);
-              const issue = fileProblem(meta);
-              if (issue) issues.push(t(`errors.${issue}`, { name: file.name }));
-              else accepted.push(meta);
-            }
-            const room = maxAdditional - value.length;
-            if (accepted.length > room) {
-              issues.push(t("errors.tooMany", { max: maxAdditional }));
-              accepted.slice(room).forEach(release);
-            }
-            setProblem(issues.length ? issues.join(" ") : null);
-            if (accepted.length)
-              onChange([...value, ...accepted.slice(0, room)]);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 function DropZone({
   ref,
   title,
-  multiple = false,
   problem,
   onFiles,
 }: {
   ref: React.Ref<HTMLButtonElement>;
   title: string;
-  multiple?: boolean;
   /** Wrong type or size, shown under the zone */
   problem: string | null;
   onFiles: (files: File[]) => void;
@@ -233,7 +170,6 @@ function DropZone({
         ref={inputRef}
         type="file"
         accept={ACCEPT}
-        multiple={multiple}
         hidden
         tabIndex={-1}
         onChange={(e) => {

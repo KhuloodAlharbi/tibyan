@@ -1,4 +1,4 @@
-// Request list for "My requests": kept in server memory, so it resets when
+// Request list for "My requests" (every request: there are no accounts): kept in server memory, so it resets when
 // the server restarts. The real data is in Azure Storage (documents and
 // request.json); this only tracks drafts and progress for the UI.
 // TODO(backend): replace these functions with calls to the real requests API
@@ -54,39 +54,36 @@ async function nextRequestId() {
   return `REQ-${String(n).padStart(3, "0")}`;
 }
 
-/** The owner's requests, newest first. */
-export function listRequests(ownerId: string): RequestSummary[] {
+/** All requests, newest first. */
+export function listRequests(): RequestSummary[] {
   return [...db.items.values()]
-    .filter((r) => r.ownerId === ownerId)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map(toSummary);
 }
 
-/** A draft or unfinished submission the owner can continue, or null. */
-export function getResumable(id: string, ownerId: string) {
+/** A draft or unfinished submission that can be continued, or null. */
+export function getResumable(id: string) {
   const r = db.items.get(id);
-  return r && r.ownerId === ownerId && r.status !== "submitted" ? r : null;
+  return r && r.status !== "submitted" ? r : null;
 }
 
-/** A submission the owner started and hasn't finished, or null. */
-export function getUploading(id: string, ownerId: string) {
+/** A submission that was started and hasn't finished, or null. */
+export function getUploading(id: string) {
   const r = db.items.get(id);
-  return r && r.ownerId === ownerId && r.status === "uploading" ? r : null;
+  return r && r.status === "uploading" ? r : null;
 }
 
 /** Drafts don't keep files: the files only exist in the browser. */
 export async function saveDraft(
-  ownerId: string,
   values: RequestFormValues,
   draftId?: string,
 ): Promise<RequestSummary> {
-  const existing = draftId ? getResumable(draftId, ownerId) : null;
+  const existing = draftId ? getResumable(draftId) : null;
   const now = new Date().toISOString();
   const request: StoredRequest = {
     id: existing?.id ?? (await nextRequestId()),
-    ownerId,
     status: "draft",
-    values: tidy({ ...values, documents: EMPTY_REQUEST.documents }),
+    values: { ...values, documents: EMPTY_REQUEST.documents },
     folder: existing?.folder ?? null,
     locale: existing?.locale ?? null,
     expected: [],
@@ -99,8 +96,8 @@ export async function saveDraft(
 }
 
 /** Reserves the request ID for a new submission (or the draft's own ID). */
-export async function reserveId(ownerId: string, draftId?: string) {
-  const existing = draftId ? getResumable(draftId, ownerId) : null;
+export async function reserveId(draftId?: string) {
+  const existing = draftId ? getResumable(draftId) : null;
   return existing
     ? { id: existing.id, existing }
     : { id: await nextRequestId() };
@@ -109,7 +106,6 @@ export async function reserveId(ownerId: string, draftId?: string) {
 /** Records that the browser is uploading this request's documents. */
 export function beginUpload(input: {
   id: string;
-  ownerId: string;
   values: RequestFormValues;
   folder: string;
   locale: AppLocale;
@@ -119,7 +115,7 @@ export function beginUpload(input: {
   const existing = db.items.get(input.id);
   const request: StoredRequest = {
     ...input,
-    values: tidy(input.values),
+    values: input.values,
     status: "uploading",
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
@@ -139,36 +135,14 @@ export function markSubmitted(id: string, submittedAt: Date) {
   return toSummary(r);
 }
 
-/** Drop answers to questions that no longer apply. */
-function tidy(v: RequestFormValues): RequestFormValues {
-  return {
-    ...v,
-    criticalityJustification:
-      v.criticality === "high" ? v.criticalityJustification : "",
-    hostingCountry: v.hostingLocation === "outside-ksa" ? v.hostingCountry : "",
-    subcontractors: v.noSubcontractors ? [] : v.subcontractors,
-  };
-}
-
 function toSummary(r: StoredRequest): RequestSummary {
-  const d = r.values.documents;
   return {
     id: r.id,
     status: r.status,
     requestTitle: r.values.requestTitle,
     providerName: r.values.providerName,
-    serviceType: r.values.serviceType,
-    criticality: r.values.criticality,
-    hostingLocation: r.values.hostingLocation,
-    hostingCountry: r.values.hostingCountry,
-    processesPersonalData: r.values.processesPersonalData,
-    subcontractors: r.values.subcontractors,
-    documentNames: [
-      d.riskAssessment,
-      d.sla,
-      d.complianceStatement,
-      ...d.additional,
-    ]
+    requestDescription: r.values.requestDescription,
+    documentNames: Object.values(r.values.documents)
       .filter((f) => f !== null)
       .map((f) => f.name),
     submittedAt: r.submittedAt,

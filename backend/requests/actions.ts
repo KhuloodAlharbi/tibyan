@@ -1,7 +1,8 @@
 "use server";
 
-// Server actions for the request form. Each one checks the session and
-// validates again: never trust what the browser sends.
+// Server actions for the request form. Each one validates again: never
+// trust what the browser sends. There are no accounts, so requests have no
+// owner: anyone using the app can save, submit and continue any request.
 //
 // Submitting is two steps, so files never pass through this server:
 // 1. startSubmission: assigns the request ID and folder, returns one
@@ -10,7 +11,6 @@
 //    it claims to be, then writes request.json LAST. The data pipeline
 //    starts on request.json, so it never sees a half-finished request.
 
-import { getSessionUser } from "@backend/auth/session";
 import {
   blobExists,
   blobHead,
@@ -48,16 +48,7 @@ import type {
   StartResult,
 } from "./types";
 
-const EMPLOYEE_ID = /^EMP-[A-Z0-9-]+$/;
 const REQUEST_ID = /^REQ-[0-9]{3,}$/;
-
-/** The signed-in employee's employee_id, or null. */
-async function employeeId() {
-  const user = await getSessionUser();
-  return user?.role === "employee" && EMPLOYEE_ID.test(user.id)
-    ? user.id
-    : null;
-}
 
 // Requests being completed right now, so a double click can't run it twice.
 const g = globalThis as typeof globalThis & { tibyanCompleting?: Set<string> };
@@ -67,8 +58,6 @@ export async function startSubmission(
   values: unknown,
   draftId?: string,
 ): Promise<StartResult> {
-  const ownerId = await employeeId();
-  if (!ownerId) return { ok: false, reason: "signed-out" };
   const parsed = submitSchema().safeParse(values);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   if (draftId !== undefined && !REQUEST_ID.test(draftId)) {
@@ -77,8 +66,8 @@ export async function startSubmission(
   const locale = (await getLocale()) === "ar" ? "ar" : ("en" as AppLocale);
 
   try {
-    const { id } = await reserveId(ownerId, draftId);
-    const folder = requestFolder(ownerId, id);
+    const { id } = await reserveId(draftId);
+    const folder = requestFolder(id);
     if (await blobExists(`${folder}${requestConfig.storage.recordName}`)) {
       // Already submitted: never touch that folder again.
       console.error(`[requests] ${id} already has a request.json`);
@@ -87,7 +76,7 @@ export async function startSubmission(
     const expected = expectedBlobs(folder, parsed.data.documents);
 
     // Continuing an unfinished submission: remove files that are no longer
-    // part of it (for example an additional file the employee removed).
+    // part of it (for example a PDF replaced with a PNG).
     const keep = new Set(expected.map((b) => b.path));
     for (const path of await listFolder(folder)) {
       if (!keep.has(path)) await deleteBlob(path);
@@ -101,7 +90,7 @@ export async function startSubmission(
         ...(await uploadUrl(b.path)),
       })),
     );
-    beginUpload({ id, ownerId, values: parsed.data, folder, locale, expected });
+    beginUpload({ id, values: parsed.data, folder, locale, expected });
     return { ok: true, requestId: id, uploads };
   } catch (error) {
     console.error(`[requests] start failed: ${storageError(error)}`);
@@ -112,13 +101,11 @@ export async function startSubmission(
 export async function completeSubmission(
   requestId: unknown,
 ): Promise<CompleteResult> {
-  const ownerId = await employeeId();
-  if (!ownerId) return { ok: false, reason: "signed-out" };
   if (typeof requestId !== "string" || !REQUEST_ID.test(requestId)) {
     return { ok: false, reason: "invalid" };
   }
-  // Only the employee who started it, and only while it's uploading.
-  const request = getUploading(requestId, ownerId);
+  // Only while it's uploading.
+  const request = getUploading(requestId);
   if (!request) return { ok: false, reason: "not-found" };
   if (completing.has(requestId)) return { ok: false, reason: "invalid" };
   completing.add(requestId);
@@ -175,14 +162,12 @@ export async function saveDraftAction(
   values: unknown,
   draftId?: string,
 ): Promise<SaveResult> {
-  const ownerId = await employeeId();
-  if (!ownerId) return { ok: false, reason: "signed-out" };
   const parsed = draftSchema.safeParse(values);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   try {
     return {
       ok: true,
-      request: await saveDraft(ownerId, parsed.data, draftId),
+      request: await saveDraft(parsed.data, draftId),
     };
   } catch (error) {
     console.error(`[requests] save draft failed: ${storageError(error)}`);

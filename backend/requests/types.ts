@@ -4,9 +4,10 @@ import type { RequestFormValues } from "./schema";
  * - draft: saved, not sent.
  * - uploading: request ID and folder assigned, documents being uploaded.
  *   request.json isn't written yet, so the pipeline doesn't see it.
- *   The employee can continue it.
- * - submitted: documents checked and request.json written. Waiting for the
- *   AI review. Later statuses come with the backend.
+ *   It can be continued from My requests.
+ * - submitted: documents checked and request.json written with
+ *   request_status "Pending Review". The review sets the later statuses
+ *   (Needs Adjustment, Approved, Rejected) in storage.
  */
 export type RequestState = "draft" | "uploading" | "submitted";
 
@@ -16,7 +17,7 @@ export type AppLocale = "en" | "ar";
 export interface ExpectedBlob {
   /** Links to the browser's File (FileMeta.key) */
   key: string;
-  /** Full path, e.g. raw/requests/submitted_documents/EMP-TEST-001/REQ-011/sla.pdf */
+  /** Full path, e.g. raw/requests/submitted_documents/REQ-011/sla.pdf */
   path: string;
   size: number;
   kind: "pdf" | "png" | "jpg";
@@ -25,8 +26,6 @@ export interface ExpectedBlob {
 export interface StoredRequest {
   /** request_id, e.g. "REQ-011" */
   id: string;
-  /** employee_id of the owner, e.g. "EMP-TEST-001" */
-  ownerId: string;
   status: RequestState;
   values: RequestFormValues;
   /** Request folder (ends with /), once a submission has started */
@@ -45,18 +44,13 @@ export interface RequestSummary {
   status: RequestState;
   requestTitle: string;
   providerName: string;
-  serviceType: RequestFormValues["serviceType"];
-  criticality: RequestFormValues["criticality"];
-  hostingLocation: RequestFormValues["hostingLocation"];
-  hostingCountry: string;
-  processesPersonalData: RequestFormValues["processesPersonalData"];
-  subcontractors: string[];
+  requestDescription: string;
   documentNames: string[];
   /** ISO date, or null until submitted */
   submittedAt: string | null;
 }
 
-export type FailReason = "invalid" | "signed-out" | "storage" | "not-found";
+export type FailReason = "invalid" | "storage" | "not-found";
 
 export type SaveResult =
   { ok: true; request: RequestSummary } | { ok: false; reason: FailReason };

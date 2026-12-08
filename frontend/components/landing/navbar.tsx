@@ -52,9 +52,9 @@ const SIGN_IN_GLOW =
   "hover:shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-brand-teal)_70%,transparent),0_8px_24px_-8px_color-mix(in_oklab,var(--color-brand-teal)_55%,transparent)]";
 
 export function Navbar({
-  signInUrl = siteConfig.signInUrl,
+  getStartedUrl = siteConfig.getStartedUrl,
 }: {
-  signInUrl?: string;
+  getStartedUrl?: string;
 }) {
   const t = useTranslations("nav");
   const common = useTranslations("common");
@@ -222,15 +222,15 @@ export function Navbar({
           )}
           {isDesktop ? (
             <Link
-              href={signInUrl}
-              data-ocid="nav.signin_button"
+              href={getStartedUrl}
+              data-ocid="nav.get_started_button"
               className={cn(
                 "animate-nav-reveal group bg-primary text-primary-foreground transition-smooth focus-visible:ring-brand-teal relative inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-white/15 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:outline-none active:translate-y-px",
                 SIGN_IN_GLOW,
               )}
               style={{ animationDelay: "420ms" }}
             >
-              {common("signIn")}
+              {common("getStarted")}
             </Link>
           ) : (
             <button
@@ -294,13 +294,13 @@ export function Navbar({
               ))}
             </ul>
             <Link
-              href={signInUrl}
-              data-ocid="nav.mobile_signin_button"
+              href={getStartedUrl}
+              data-ocid="nav.mobile_get_started_button"
               onClick={() => setMobileOpen(false)}
               className="animate-nav-reveal bg-primary text-primary-foreground transition-smooth hover:ring-brand-teal/70 focus-visible:ring-brand-teal mt-5 flex w-full items-center justify-center rounded-full px-5 py-3 text-sm font-medium ring-1 ring-white/20 focus-visible:ring-2 focus-visible:outline-none active:translate-y-px"
               style={{ animationDelay: `${links.length * 60}ms` }}
             >
-              {common("signIn")}
+              {common("getStarted")}
             </Link>
             <LanguageSwitcher
               onSwitch={() => setMobileOpen(false)}

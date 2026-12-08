@@ -4,50 +4,32 @@
 
 import "server-only";
 
+import { requestConfig } from "@backend/config/requests";
 import schema from "@docs/schemas/request.v1.schema.json";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import type { StoredRequest } from "./types";
 
-/** Field names and types exactly as in the schema. */
+/** request_status values, in the order a request can move through them. */
+export type RecordStatus = (typeof requestConfig.statuses)[number];
+
+/** Field names and types exactly as in the schema. Nothing else goes in. */
 export interface RequestRecord {
   request_id: string;
-  employee_id: string;
   request_title: string;
   request_description: string;
   third_party_name: string;
   request_date: string;
-  request_status: "Pending";
+  request_status: RecordStatus;
   submitted_document_path: string;
-  schema_version: "1.0";
-  source: "TIBYAN_APP";
-  submitted_at: string;
-  language: "en" | "ar";
-  service_type: string;
-  criticality: string;
-  criticality_justification: string | null;
-  hosting_location: string;
-  hosting_country: string | null;
-  processes_personal_data: boolean;
-  subcontractors: string[];
-  no_subcontractors_declared: boolean;
 }
-
-/** "cloud-hosting" → "CLOUD_HOSTING" */
-const code = (value: string) => value.replaceAll("-", "_").toUpperCase();
-
-/** "" → null */
-const orNull = (value: string) => (value.trim() === "" ? null : value.trim());
 
 /** Riyadh is UTC+3 all year (no daylight saving). */
 const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000;
 
-/** "2026-12-01T14:06:40+03:00" and "2026-12-01", both in Riyadh time. */
-function riyadhTime(at: Date) {
-  const local = new Date(at.getTime() + RIYADH_OFFSET_MS)
-    .toISOString()
-    .slice(0, 19);
-  return { date: local.slice(0, 10), timestamp: `${local}+03:00` };
+/** "2026-12-01", the date in Riyadh. */
+function riyadhDate(at: Date) {
+  return new Date(at.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /**
@@ -59,48 +41,19 @@ export function toRequestJson(
   submittedAt: Date,
 ): RequestRecord {
   const v = request.values;
-  if (!request.folder || !request.locale) {
-    throw new Error("Request has no folder or language");
-  }
-  if (!v.serviceType || !v.criticality || !v.hostingLocation) {
-    throw new Error("Request is missing required answers");
-  }
-  const { date, timestamp } = riyadhTime(submittedAt);
+  if (!request.folder) throw new Error("Request has no folder");
   return {
     request_id: request.id,
-    employee_id: request.ownerId,
     request_title: v.requestTitle.trim(),
-    request_description: v.serviceDescription.trim(),
+    request_description: v.requestDescription.trim(),
     third_party_name: v.providerName.trim(),
-    request_date: date,
-    request_status: "Pending",
+    request_date: riyadhDate(submittedAt),
+    request_status: "Pending Review",
     submitted_document_path: request.folder,
-    schema_version: "1.0",
-    source: "TIBYAN_APP",
-    submitted_at: timestamp,
-    language: request.locale,
-    service_type: code(v.serviceType),
-    criticality: code(v.criticality),
-    criticality_justification:
-      v.criticality === "high" ? orNull(v.criticalityJustification) : null,
-    hosting_location: code(v.hostingLocation),
-    hosting_country:
-      v.hostingLocation === "outside-ksa" ? orNull(v.hostingCountry) : null,
-    processes_personal_data: v.processesPersonalData === "yes",
-    subcontractors: v.noSubcontractors
-      ? []
-      : v.subcontractors.map((s) => s.trim()),
-    no_subcontractors_declared: v.noSubcontractors,
   };
 }
 
-const ajv = new Ajv2020({
-  allErrors: true,
-  allowUnionTypes: true,
-  // The schema's allOf branches use maxItems/minItems without "type": "array".
-  // Valid JSON Schema, but ajv's strictTypes would warn on every start.
-  strictTypes: false,
-});
+const ajv = new Ajv2020({ allErrors: true });
 const validate = ajv.compile<RequestRecord>(schema);
 
 /** Throws (loudly) if the record breaks the schema. Never write it then. */

@@ -1,9 +1,10 @@
-import { requireRole } from "@backend/auth/session";
+import { ArrowLeftRight } from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { LogoNavy, Officer } from "@/components/brand/elements";
-import { SignOutButton } from "@/components/portal/sign-out-button";
+import { siteConfig } from "@/config/site";
+import { Link } from "@/i18n/navigation";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -17,7 +18,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const user = await requireRole("officer");
   const t = await getTranslations("officer");
   const portal = await getTranslations("portal");
   return (
@@ -31,10 +31,13 @@ export default async function Page({ params }: Props) {
           </h1>
           <p className="text-muted-foreground">{t("body")}</p>
         </div>
-        <p className="text-muted-foreground text-sm">
-          {t("signedInAs", { name: user.fullName })}
-        </p>
-        <SignOutButton className="border-input hover:bg-muted h-10 border px-5" />
+        <Link
+          href={siteConfig.getStartedUrl}
+          className="border-input hover:bg-muted focus-visible:ring-ring/40 inline-flex h-10 items-center gap-2 rounded-md border px-5 text-sm font-medium outline-none focus-visible:ring-[3px]"
+        >
+          <ArrowLeftRight className="size-4" aria-hidden />
+          {portal("changeRole")}
+        </Link>
       </div>
     </main>
   );

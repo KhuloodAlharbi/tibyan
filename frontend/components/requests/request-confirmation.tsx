@@ -21,7 +21,6 @@ export function RequestConfirmation({
 }) {
   const t = useTranslations("requests.confirmation");
   const f = useTranslations("requests.form.fields");
-  const o = useTranslations("requests.options");
   const locale = useLocale();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -32,30 +31,10 @@ export function RequestConfirmation({
     [f("requestTitle"), <bdi key="t">{request.requestTitle}</bdi>],
     [f("providerName"), <bdi key="p">{request.providerName}</bdi>],
     [
-      f("serviceType"),
-      request.serviceType && o(`serviceType.${request.serviceType}`),
-    ],
-    [
-      f("criticality"),
-      request.criticality && o(`criticality.${request.criticality}`),
-    ],
-    [
-      f("hostingLocation"),
-      request.hostingLocation &&
-        (request.hostingLocation === "outside-ksa"
-          ? `${o("hosting.outside-ksa")} (${request.hostingCountry})`
-          : o(`hosting.${request.hostingLocation}`)),
-    ],
-    [
-      f("processesPersonalData"),
-      request.processesPersonalData &&
-        o(`yesNo.${request.processesPersonalData}`),
-    ],
-    [
-      f("subcontractors"),
-      request.subcontractors.length
-        ? request.subcontractors.join(locale === "ar" ? "، " : ", ")
-        : t("none"),
+      f("requestDescription"),
+      <bdi key="desc" className="whitespace-pre-line">
+        {request.requestDescription}
+      </bdi>,
     ],
     [
       t("documents"),

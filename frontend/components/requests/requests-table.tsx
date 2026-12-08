@@ -11,7 +11,6 @@ import { formatDate } from "@/lib/format";
 /** The employee's requests, newest first. */
 export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
   const t = useTranslations("requests.list");
-  const o = useTranslations("requests.options");
   const locale = useLocale();
 
   if (requests.length === 0) {
@@ -32,7 +31,7 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
   return (
     <section className="bg-card border-border overflow-hidden rounded-2xl border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[52rem] text-sm">
+        <table className="w-full min-w-[44rem] text-sm">
           <caption className="sr-only">{t("caption")}</caption>
           <thead className="bg-muted text-muted-foreground text-xs font-semibold tracking-wide uppercase">
             <tr>
@@ -44,9 +43,6 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
               </th>
               <th scope="col" className="px-6 py-3 text-start">
                 {t("columns.provider")}
-              </th>
-              <th scope="col" className="px-6 py-3 text-start">
-                {t("columns.serviceType")}
               </th>
               <th scope="col" className="px-6 py-3 text-start">
                 {t("columns.submitted")}
@@ -70,9 +66,6 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
                 </td>
                 <td className="px-6 py-4">
                   <bdi>{r.providerName}</bdi>
-                </td>
-                <td className="px-6 py-4">
-                  {r.serviceType ? o(`serviceType.${r.serviceType}`) : "—"}
                 </td>
                 <td className="text-muted-foreground px-6 py-4 whitespace-nowrap">
                   {r.submittedAt

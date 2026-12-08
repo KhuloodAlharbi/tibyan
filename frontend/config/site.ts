@@ -1,7 +1,7 @@
 // Site-wide settings. Page text lives in messages/{en,ar}.json.
 export const siteConfig = {
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  signInUrl: "/signin",
+  getStartedUrl: "/get-started",
 
   links: {
     // TODO: public contact email. The "Contact us" button appears once set.
