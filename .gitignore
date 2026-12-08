@@ -35,5 +35,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Claude Code: local settings and notes, per developer
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+
 # Thmanyah font files: licensed, never commit. Each developer downloads their own copy.
 /frontend/app/fonts/thmanyah/
