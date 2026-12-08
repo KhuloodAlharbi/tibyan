@@ -5,14 +5,23 @@ import type {
   KashidaSpec,
 } from "@/components/typography/arabic-display";
 
-// Turmeric highlight. Text turns navy on it: white on yellow is hard to read.
+// Marker stroke in brand teal (the sign-in button's turquoise): a slim band
+// across the lower part of the letters, with round ends.
+const TEAL = "var(--tb-teal, #2ec4b6)";
+const BAND = "0.45em"; // band thickness
+const LIFT = "0.2em"; // gap between the span's bottom edge and the band
+// A circle the height of the band, used as each rounded end.
+const CAP = `radial-gradient(closest-side, ${TEAL} 94%, transparent)`;
+
 const HIGHLIGHT: CSSProperties = {
-  backgroundColor: "var(--tb-turmeric, #e8a317)",
-  color: "var(--tb-navy, #0f2a47)",
-  borderRadius: "0.15em",
-  paddingInline: "0.12em",
-  // Reaches below the line so the dots under ي are covered.
-  paddingBlockEnd: "0.28em",
+  // Layers: start cap, end cap, flat strip between them.
+  backgroundImage: `${CAP}, ${CAP}, linear-gradient(${TEAL}, ${TEAL})`,
+  backgroundSize: `${BAND} ${BAND}, ${BAND} ${BAND}, calc(100% - ${BAND}) ${BAND}`,
+  backgroundPosition: `left bottom ${LIFT}, right bottom ${LIFT}, center bottom ${LIFT}`,
+  backgroundRepeat: "no-repeat",
+  // Room for the rounded ends past the first and last letter.
+  paddingInline: "0.2em",
+  // Each wrapped line gets its own stroke with rounded ends.
   boxDecorationBreak: "clone",
   WebkitBoxDecorationBreak: "clone",
 };
