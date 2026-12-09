@@ -8,7 +8,7 @@ What's real, what's mock, and what to replace. The pages don't need to change: r
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Submitting: documents and the record    | **Real.** Azure Storage: documents in `raw/requests/submitted_documents/{REQ}/`, record `raw/requests/{REQ}.json`. Contract: [request-json.md](request-json.md). |
 | Request IDs (`REQ-011`, `REQ-012`, ...) | **Real.** PostgreSQL sequence `request_number_seq`, moved past the highest `REQ-` number in storage.                                                             |
-| Drafts and the "My requests" list       | **Real.** PostgreSQL (`request_drafts`, `requests`, `request_documents`). Settings: `PG*` in `.env.local`.                                                       |
+| Drafts and the "My requests" list       | **Real.** PostgreSQL (`request_drafts`, `requests`). Settings: `PG*` in `.env.local`.                                                                            |
 
 ## Layout
 
