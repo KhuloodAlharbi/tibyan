@@ -1,150 +1,271 @@
-// Request list for "My requests" (every request: there are no accounts): kept in server memory, so it resets when
-// the server restarts. The real data is in Azure Storage (documents and
-// request.json); this only tracks drafts and progress for the UI.
-// TODO(backend): replace these functions with calls to the real requests API
-// (see docs/backend.md). Keep the signatures and the pages won't change.
+// Requests in PostgreSQL: unfinished ones in request_drafts, submitted ones
+// in requests. There are no accounts, so requests have no owner. The
+// documents stay in Azure Storage.
 
 import "server-only";
 
 import { highestRequestNumber } from "@backend/azure/storage";
 import { requestConfig } from "@backend/config/requests";
+import { query, transaction } from "@backend/db";
 
+import type { RequestRecord } from "./record";
 import { EMPTY_REQUEST, type RequestFormValues } from "./schema";
 import type {
   AppLocale,
   ExpectedBlob,
+  RequestState,
   RequestSummary,
   StoredRequest,
 } from "./types";
 
-// On globalThis so dev hot reloads keep the data.
-const g = globalThis as typeof globalThis & {
-  tibyanRequestStore?: {
-    /** Next REQ number, once read from storage */
-    next: number | null;
-    seeding: Promise<void> | null;
-    items: Map<string, StoredRequest>;
-  };
-};
-const db = (g.tibyanRequestStore ??= {
-  next: null,
-  seeding: null,
-  items: new Map(),
-});
+interface DraftRow {
+  request_id: string;
+  state: "draft" | "uploading";
+  form_values: RequestFormValues;
+  folder: string | null;
+  locale: AppLocale | null;
+  expected: ExpectedBlob[];
+  created_at: Date;
+  updated_at: Date;
+}
 
-/**
- * The next request ID: REQ-011, REQ-012, ...
- * Starts after the highest REQ number already in storage, so a server
- * restart never reuses a folder.
- * TODO(backend): the real backend must own this sequence.
- */
+function fromDraftRow(r: DraftRow): StoredRequest {
+  return {
+    id: r.request_id,
+    status: r.state,
+    values: r.form_values,
+    folder: r.folder,
+    locale: r.locale,
+    expected: r.expected,
+    createdAt: r.created_at.toISOString(),
+    updatedAt: r.updated_at.toISOString(),
+    submittedAt: null,
+  };
+}
+
+// Checked once per server: the sequence must pass any REQ in storage.
+const g = globalThis as typeof globalThis & { tibyanSeqChecked?: boolean };
+
 async function nextRequestId() {
-  if (db.next === null) {
-    db.seeding ??= highestRequestNumber()
-      .then((highest) => {
-        db.next ??= Math.max(requestConfig.firstRequestNumber, highest + 1);
-      })
-      .finally(() => {
-        db.seeding = null;
-      });
-    await db.seeding;
+  if (!g.tibyanSeqChecked) {
+    const highest = Math.max(
+      await highestRequestNumber(),
+      requestConfig.firstRequestNumber - 1,
+    );
+    await query(
+      `SELECT setval('request_number_seq', $1::bigint, true)
+       WHERE $1::bigint > (SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END
+                           FROM request_number_seq)`,
+      [highest],
+    );
+    g.tibyanSeqChecked = true;
   }
-  const n = db.next!;
-  db.next = n + 1;
-  return `REQ-${String(n).padStart(3, "0")}`;
+  const [row] = await query<{ id: string }>(
+    `SELECT 'REQ-' || lpad(nextval('request_number_seq')::text, 3, '0') AS id`,
+  );
+  return row.id;
 }
 
 /** All requests, newest first. */
-export function listRequests(): RequestSummary[] {
-  return [...db.items.values()]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .map(toSummary);
+export async function listRequests(): Promise<RequestSummary[]> {
+  const drafts = await query<DraftRow>(`SELECT * FROM request_drafts`);
+  const submitted = await query<{
+    request_id: string;
+    request_title: string;
+    third_party_name: string;
+    request_description: string;
+    form_values: RequestFormValues | null;
+    submitted_at: Date | null;
+    updated_at: Date;
+  }>(
+    `SELECT request_id, request_title, third_party_name, request_description,
+            form_values, submitted_at, updated_at
+     FROM requests`,
+  );
+
+  const items = [
+    ...drafts.map((r) => ({
+      summary: toSummary(r.request_id, r.state, r.form_values, null),
+      updatedAt: r.updated_at.getTime(),
+    })),
+    ...submitted.map((r) => ({
+      summary: toSummary(
+        r.request_id,
+        "submitted",
+        // Requests from before this form have other fields in form_values.
+        {
+          ...EMPTY_REQUEST,
+          requestTitle: r.request_title,
+          providerName: r.third_party_name,
+          requestDescription: r.request_description,
+          documents: r.form_values?.documents ?? EMPTY_REQUEST.documents,
+        },
+        r.submitted_at?.toISOString() ?? null,
+      ),
+      updatedAt: r.updated_at.getTime(),
+    })),
+  ];
+
+  return items.sort((a, b) => b.updatedAt - a.updatedAt).map((i) => i.summary);
 }
 
 /** A draft or unfinished submission that can be continued, or null. */
-export function getResumable(id: string) {
-  const r = db.items.get(id);
-  return r && r.status !== "submitted" ? r : null;
+export async function getResumable(id: string) {
+  const [row] = await query<DraftRow>(
+    `SELECT * FROM request_drafts WHERE request_id = $1`,
+    [id],
+  );
+  return row ? fromDraftRow(row) : null;
 }
 
-/** A submission that was started and hasn't finished, or null. */
-export function getUploading(id: string) {
-  const r = db.items.get(id);
-  return r && r.status === "uploading" ? r : null;
+export async function getUploading(id: string) {
+  const r = await getResumable(id);
+  return r?.status === "uploading" ? r : null;
 }
 
-/** Drafts don't keep files: the files only exist in the browser. */
+/** Drafts don't keep files. */
 export async function saveDraft(
   values: RequestFormValues,
   draftId?: string,
 ): Promise<RequestSummary> {
-  const existing = draftId ? getResumable(draftId) : null;
-  const now = new Date().toISOString();
-  const request: StoredRequest = {
-    id: existing?.id ?? (await nextRequestId()),
-    status: "draft",
-    values: { ...values, documents: EMPTY_REQUEST.documents },
-    folder: existing?.folder ?? null,
-    locale: existing?.locale ?? null,
-    expected: [],
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-    submittedAt: null,
-  };
-  db.items.set(request.id, request);
-  return toSummary(request);
+  const existing = draftId ? await getResumable(draftId) : null;
+  const id = existing?.id ?? (await nextRequestId());
+  const draft = { ...values, documents: EMPTY_REQUEST.documents };
+
+  await query(
+    `INSERT INTO request_drafts (request_id, state, form_values, folder, locale)
+     VALUES ($1, 'draft', $2, $3, $4)
+     ON CONFLICT (request_id) DO UPDATE
+       SET state = 'draft', form_values = EXCLUDED.form_values, expected = '[]'`,
+    [
+      id,
+      JSON.stringify(draft),
+      existing?.folder ?? null,
+      existing?.locale ?? null,
+    ],
+  );
+  return toSummary(id, "draft", draft, null);
 }
 
-/** Reserves the request ID for a new submission (or the draft's own ID). */
 export async function reserveId(draftId?: string) {
-  const existing = draftId ? getResumable(draftId) : null;
+  const existing = draftId ? await getResumable(draftId) : null;
   return existing
     ? { id: existing.id, existing }
     : { id: await nextRequestId() };
 }
 
-/** Records that the browser is uploading this request's documents. */
-export function beginUpload(input: {
+export async function beginUpload(input: {
   id: string;
   values: RequestFormValues;
   folder: string;
   locale: AppLocale;
   expected: ExpectedBlob[];
 }) {
-  const now = new Date().toISOString();
-  const existing = db.items.get(input.id);
-  const request: StoredRequest = {
-    ...input,
-    values: input.values,
-    status: "uploading",
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-    submittedAt: null,
-  };
-  db.items.set(request.id, request);
-  return request;
+  await query(
+    `INSERT INTO request_drafts
+       (request_id, state, form_values, folder, locale, expected)
+     VALUES ($1, 'uploading', $2, $3, $4, $5)
+     ON CONFLICT (request_id) DO UPDATE
+       SET state = 'uploading', form_values = EXCLUDED.form_values,
+           folder = EXCLUDED.folder, locale = EXCLUDED.locale,
+           expected = EXCLUDED.expected`,
+    [
+      input.id,
+      JSON.stringify(input.values),
+      input.folder,
+      input.locale,
+      JSON.stringify(input.expected),
+    ],
+  );
 }
 
-/** request.json is written: the request is submitted. */
-export function markSubmitted(id: string, submittedAt: Date) {
-  const r = db.items.get(id);
-  if (!r) throw new Error(`Unknown request ${id}`);
-  r.status = "submitted";
-  r.submittedAt = submittedAt.toISOString();
-  r.updatedAt = r.submittedAt;
-  return toSummary(r);
+/** `writeRecord` runs last in the transaction: if it fails, nothing is saved. */
+export async function markSubmitted(
+  request: StoredRequest,
+  record: RequestRecord,
+  jsonPath: string,
+  submittedAt: Date,
+  writeRecord: () => Promise<void>,
+): Promise<RequestSummary> {
+  await transaction(async (run) => {
+    await run(
+      `INSERT INTO requests (
+         request_id, request_title, request_description, third_party_name,
+         request_date, request_status, submitted_document_path,
+         request_json_path, submitted_at, form_values)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        record.request_id,
+        record.request_title,
+        record.request_description,
+        record.third_party_name,
+        record.request_date,
+        record.request_status,
+        record.submitted_document_path,
+        jsonPath,
+        submittedAt,
+        JSON.stringify(request.values),
+      ],
+    );
+
+    for (const blob of request.expected) {
+      await run(
+        `INSERT INTO request_documents (request_id, slot, blob_path, file_type, size_bytes)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [request.id, slotOf(blob.path), blob.path, blob.kind, blob.size],
+      );
+    }
+
+    await run(
+      `INSERT INTO request_status_history (request_id, from_status, to_status)
+       VALUES ($1, NULL, $2)`,
+      [request.id, record.request_status],
+    );
+
+    await run(`DELETE FROM request_drafts WHERE request_id = $1`, [request.id]);
+
+    await writeRecord();
+  });
+
+  return toSummary(
+    request.id,
+    "submitted",
+    request.values,
+    submittedAt.toISOString(),
+  );
 }
 
-function toSummary(r: StoredRequest): RequestSummary {
+function slotOf(path: string) {
+  const name = path.split("/").pop() ?? "";
+  return name.replace(/\.[^.]+$/, "");
+}
+
+function toSummary(
+  id: string,
+  status: RequestState,
+  v: RequestFormValues,
+  submittedAt: string | null,
+): RequestSummary {
   return {
-    id: r.id,
-    status: r.status,
-    requestTitle: r.values.requestTitle,
-    providerName: r.values.providerName,
-    requestDescription: r.values.requestDescription,
-    documentNames: Object.values(r.values.documents)
-      .filter((f) => f !== null)
-      .map((f) => f.name),
-    submittedAt: r.submittedAt,
+    id,
+    status,
+    requestTitle: v.requestTitle,
+    providerName: v.providerName,
+    requestDescription: v.requestDescription,
+    documentNames: documentNames(v.documents),
+    submittedAt,
   };
+}
+
+/** File names, also from requests saved with the earlier form's documents. */
+function documentNames(documents: RequestFormValues["documents"]) {
+  return Object.values(documents as Record<string, unknown>)
+    .flat()
+    .filter(
+      (f): f is { name: string } =>
+        typeof f === "object" &&
+        f !== null &&
+        typeof (f as { name?: unknown }).name === "string",
+    )
+    .map((f) => f.name);
 }

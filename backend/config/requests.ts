@@ -24,15 +24,14 @@ export const requestConfig = {
    * First request number the app assigns (REQ-011): REQ-001 to REQ-010 already
    * exist in raw/requests/requests.json. The app continues from the highest
    * REQ number it finds in storage if that is higher.
-   * TODO(backend): the real backend must own this sequence.
+   * The database sequence (request_number_seq) assigns the numbers.
    */
   firstRequestNumber: 11,
 
   /** Where the app writes in the storage container. It writes nowhere else. */
   storage: {
-    /** {root}{request_id}/ holds the documents and request.json */
-    root: "raw/requests/submitted_documents/",
-    recordName: "request.json",
+    /** Records at {root}{REQ}.json, documents at {root}submitted_documents/{REQ}/ */
+    root: "raw/requests/",
     /** How long a browser upload link stays valid. */
     uploadLinkMinutes: 10,
     /** Stored file names for the documents (plus the extension). */

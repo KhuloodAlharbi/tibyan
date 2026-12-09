@@ -1,15 +1,14 @@
 "use server";
 
 // Server actions for the request form. Each one validates again: never
-// trust what the browser sends. There are no accounts, so requests have no
-// owner: anyone using the app can save, submit and continue any request.
+// trust what the browser sends. There are no accounts, so anyone using the
+// app can save, submit and continue any request.
 //
 // Submitting is two steps, so files never pass through this server:
-// 1. startSubmission: assigns the request ID and folder, returns one
-//    short-lived upload link per document. The browser uploads to them.
-// 2. completeSubmission: checks every document really arrived and is what
-//    it claims to be, then writes request.json LAST. The data pipeline
-//    starts on request.json, so it never sees a half-finished request.
+// 1. startSubmission: assigns the request ID and documents folder, returns
+//    one short-lived upload link per document.
+// 2. completeSubmission: checks every document really arrived, then saves
+//    the request and writes raw/requests/{REQ}.json LAST.
 
 import {
   blobExists,
@@ -18,6 +17,7 @@ import {
   deleteBlob,
   listFolder,
   requestFolder,
+  requestJsonPath,
   storageError,
   uploadUrl,
   writeNewJson,
@@ -68,9 +68,9 @@ export async function startSubmission(
   try {
     const { id } = await reserveId(draftId);
     const folder = requestFolder(id);
-    if (await blobExists(`${folder}${requestConfig.storage.recordName}`)) {
-      // Already submitted: never touch that folder again.
-      console.error(`[requests] ${id} already has a request.json`);
+    if (await blobExists(requestJsonPath(id))) {
+      // Already submitted: never touch it again.
+      console.error(`[requests] ${id} already has a request record`);
       return { ok: false, reason: "invalid" };
     }
     const expected = expectedBlobs(folder, parsed.data.documents);
@@ -90,7 +90,7 @@ export async function startSubmission(
         ...(await uploadUrl(b.path)),
       })),
     );
-    beginUpload({ id, values: parsed.data, folder, locale, expected });
+    await beginUpload({ id, values: parsed.data, folder, locale, expected });
     return { ok: true, requestId: id, uploads };
   } catch (error) {
     console.error(`[requests] start failed: ${storageError(error)}`);
@@ -105,7 +105,7 @@ export async function completeSubmission(
     return { ok: false, reason: "invalid" };
   }
   // Only while it's uploading.
-  const request = getUploading(requestId);
+  const request = await getUploading(requestId);
   if (!request) return { ok: false, reason: "not-found" };
   if (completing.has(requestId)) return { ok: false, reason: "invalid" };
   completing.add(requestId);
@@ -125,11 +125,15 @@ export async function completeSubmission(
     const submittedAt = new Date();
     const record = toRequestJson(request, submittedAt);
     assertValidRecord(record); // throws: an invalid record is never written
-    await writeNewJson(
-      `${request.folder}${requestConfig.storage.recordName}`,
-      serializeRecord(record),
-    );
-    return { ok: true, request: markSubmitted(requestId, submittedAt) };
+
+    // Saved in the database and written to storage together, JSON last.
+    const jsonPath = requestJsonPath(requestId);
+    return {
+      ok: true,
+      request: await markSubmitted(request, record, jsonPath, submittedAt, () =>
+        writeNewJson(jsonPath, serializeRecord(record)),
+      ),
+    };
   } catch (error) {
     console.error(
       `[requests] complete ${requestId} failed: ${
@@ -165,10 +169,7 @@ export async function saveDraftAction(
   const parsed = draftSchema.safeParse(values);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   try {
-    return {
-      ok: true,
-      request: await saveDraft(parsed.data, draftId),
-    };
+    return { ok: true, request: await saveDraft(parsed.data, draftId) };
   } catch (error) {
     console.error(`[requests] save draft failed: ${storageError(error)}`);
     return { ok: false, reason: "storage" };

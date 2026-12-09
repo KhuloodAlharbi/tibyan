@@ -1,4 +1,4 @@
-# App request record (`request.json`)
+# App request record (`{request_id}.json`)
 
 How a request submitted in the TIBYAN app lands in Azure. The record has the same
 7 fields as the team's existing data (`raw/requests/requests.json`), and nothing else.
@@ -12,8 +12,10 @@ How a request submitted in the TIBYAN app lands in Azure. The record has the sam
 >   `no_subcontractors_declared`.
 > - `request_status` is now one of `Pending Review`, `Needs Adjustment`,
 >   `Approved`, `Rejected` (was `Pending`). The app writes `Pending Review`.
-> - The folder is `submitted_documents/{request_id}/` (was
+> - The documents folder is `submitted_documents/{request_id}/` (was
 >   `submitted_documents/{employee_id}/{request_id}/`). The app has no accounts.
+> - The record is `raw/requests/{request_id}.json`, outside the documents
+>   folder (was `request.json` inside it).
 > - The documents are now: contract, risk assessment, commercial registration,
 >   practice license. No optional extra files.
 >
@@ -32,30 +34,30 @@ files in the request's folder, and the record points to that folder with
 
 ```
 tibyan-data / raw / requests /
+    {request_id}.json                   <- the record, written LAST
     submitted_documents / {request_id} /
         contract.pdf                    (the agreement)
         risk_assessment.pdf
         commercial_registration.pdf
         practice_license.pdf
-        request.json                    <- the record, written LAST
 ```
 
-- **One folder per request**, so no two requests' documents mix.
+- **One documents folder per request**, so no two requests' documents mix.
 - **All 4 documents are required.** Each is `.pdf`, `.png` or `.jpg`, max 10 MB.
   The file name says which document it is; the extension is the real file type.
-- **One `request.json` per folder:** one JSON object on one line, the same format
-  as `requests.json`.
+- **One record per request** (for example `raw/requests/REQ-011.json`): one JSON
+  object on one line, the same format as `requests.json`.
 
 ## Write order
 
 1. The browser uploads the 4 documents to the request folder (temporary SAS URL,
    write only, that file only).
 2. The backend checks every document is there (real type, max 10 MB).
-3. The backend writes `request.json` in the same folder **last**.
+3. The backend writes the record `raw/requests/{request_id}.json` **last**.
 
-The ADF storage event trigger watches for `request.json` files under
-`raw/requests/submitted_documents/`. Because the record is written last, the
-pipeline never starts on a request with missing documents.
+The ADF storage event trigger watches for `raw/requests/REQ-*.json`. Because the
+record is written last, the pipeline never starts on a request with missing
+documents.
 
 ## Fields
 
@@ -84,16 +86,16 @@ Text is UTF-8 and may be Arabic. Every field is required and never empty.
 
 - Source dataset: JSON, **Document form: Document per line** (same as `requests.json`).
 - Trigger: storage event, Blob created, container `tibyan-data`,
-  path begins with `raw/requests/submitted_documents/`, ends with `/request.json`.
+  path begins with `raw/requests/REQ-`, ends with `.json`.
 - Reading all app records at once (batch): wildcard path
-  `raw/requests/submitted_documents/*/request.json` (records from the first app
-  version are at `*/*/request.json` and have the old fields).
+  `raw/requests/REQ-*.json` (records from the first app version are at
+  `raw/requests/submitted_documents/*/*/request.json` and have the old fields).
 - Validate each record against the schema; fail and report instead of dropping fields.
 
 ## Needs a team decision
 
 1. **Where status changes live.** When a request moves to `Needs Adjustment`,
-   `Approved` or `Rejected`: rewrite `request.json`, or keep it as submitted and
+   `Approved` or `Rejected`: rewrite the record, or keep it as submitted and
    record decisions elsewhere? Keeping it unchanged is better for audit.
 2. **Resubmission.** When a returned request is fixed: overwrite the folder, or keep
    the first submission (for example `REQ-011/v2/`)?

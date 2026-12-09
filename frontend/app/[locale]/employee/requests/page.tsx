@@ -24,7 +24,7 @@ export default async function Page({ params }: Props) {
         </h1>
         <p className="text-muted-foreground">{t("description")}</p>
       </header>
-      <RequestsTable requests={listRequests()} />
+      <RequestsTable requests={await listRequests()} />
     </div>
   );
 }
