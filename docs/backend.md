@@ -24,17 +24,17 @@ Imports: inside the app, `@/` is `frontend/`, `@backend/` is `backend/` and `@do
 
 ## Files
 
-| File                          | What it does                                                                                    | State |
-| ----------------------------- | ----------------------------------------------------------------------------------------------- | ----- |
-| `backend/azure/storage.ts`    | All Azure Storage access. Refuses any path outside `raw/requests/`. Upload links.               | Real  |
-| `backend/db.ts`               | PostgreSQL pool (Entra token, or `PGPASSWORD` if set) and `transaction()`.                      | Real  |
-| `backend/requests/actions.ts` | `startSubmission`, `completeSubmission`, `saveDraftAction` (server actions).                    | Real  |
-| `backend/requests/record.ts`  | `toRequestJson()`, the only place `request.json` is built, and the schema check (ajv).          | Real  |
-| `backend/requests/blobs.ts`   | Stored file names and the real-type check (first bytes).                                        | Real  |
-| `frontend/lib/upload.ts`      | Browser upload of one file, with progress.                                                      | Real  |
-| `backend/requests/schema.ts`  | Form rules, shared by the form and the server.                                                  | Real  |
-| `backend/requests/store.ts`   | `saveDraft`, `listRequests`, `getResumable`, `markSubmitted`, request ID sequence (PostgreSQL). | Real  |
-| `backend/config/requests.ts`  | Required documents, file rules, `request_status` values, first request number, storage paths.   |       |
+| File                          | What it does                                                                                                    | State |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- | ----- |
+| `backend/azure/storage.ts`    | All Azure Storage access. Refuses any path outside `raw/requests/`. Upload and view links.                      | Real  |
+| `backend/db.ts`               | PostgreSQL pool (Entra token, or `PGPASSWORD` if set) and `transaction()`.                                      | Real  |
+| `backend/requests/actions.ts` | `startSubmission`, `completeSubmission`, `saveDraftAction` (server actions).                                    | Real  |
+| `backend/requests/record.ts`  | `toRequestJson()`, the only place `request.json` is built, and the schema check (ajv).                          | Real  |
+| `backend/requests/blobs.ts`   | Stored file names and the real-type check (first bytes).                                                        | Real  |
+| `frontend/lib/upload.ts`      | Browser upload of one file, with progress.                                                                      | Real  |
+| `backend/requests/schema.ts`  | Form rules, shared by the form and the server.                                                                  | Real  |
+| `backend/requests/store.ts`   | `saveDraft`, `listRequests`, `getResumable`, `markSubmitted`, `getSubmitted`, request ID sequence (PostgreSQL). | Real  |
+| `backend/config/requests.ts`  | Required documents, file rules, `request_status` values, first request number, storage paths.                   |       |
 
 Server functions return **codes**, never text. The UI turns them into English or Arabic.
 
@@ -58,6 +58,14 @@ If uploading fails or the user leaves, the record is never written, so the pipel
 
 Azure setup: [azure-setup.md](azure-setup.md).
 
+## Viewing a submitted request
+
+`/employee/requests/{request_id}` (linked from the ID and title in My requests, submitted requests only).
+
+- Details come from PostgreSQL (`requests`). The document list comes from the request's folder in storage, `raw/requests/submitted_documents/{request_id}/` (the 4 known names only, in form order).
+- Each document shows in the page (PDF in the browser's viewer, image as a picture), one tab at a time, with "Open in new tab".
+- The file comes from `GET /api/requests/{request_id}/documents/{slot}`, which redirects to a new user delegation SAS link: that file only, **read only**, HTTPS, 5 minutes, shown inline. A new link on every request; the page never holds one. Originals are never changed.
+
 ## Rules the server must enforce
 
 - **No accounts.** The Get started page (`/get-started`) asks "Bank employee or Compliance officer?" and opens that portal. Nothing is stored, and any page is open to anyone.
@@ -73,5 +81,4 @@ Azure setup: [azure-setup.md](azure-setup.md).
 ## Still to build
 
 - The AI review, and moving a request to `Needs Adjustment`, `Approved` or `Rejected`.
-- Request detail page.
 - Compliance officer workspace (`/officer` is a placeholder).

@@ -199,6 +199,41 @@ export async function uploadUrl(path: string) {
   };
 }
 
+/**
+ * A user delegation SAS URL to view one supporting document:
+ * read only, HTTPS only, shown in the browser (not downloaded).
+ * Valid for viewLinkMinutes. Never log the result.
+ */
+export async function viewUrl(path: string, contentType: string) {
+  assertInsideDocumentsRoot(path);
+
+  const target = blob(path);
+  const { account } = client();
+  const now = Date.now();
+
+  const expiresOn = new Date(
+    now + requestConfig.storage.viewLinkMinutes * 60_000,
+  );
+
+  const sas = generateBlobSASQueryParameters(
+    {
+      containerName: target.containerName,
+      blobName: target.name,
+      permissions: BlobSASPermissions.parse("r"),
+      protocol: SASProtocol.Https,
+      startsOn: new Date(now - 2 * 60_000),
+      expiresOn,
+      // Azure sends these headers with the file, so the browser shows it.
+      contentType,
+      contentDisposition: "inline",
+    },
+    await delegationKey(expiresOn),
+    account,
+  ).toString();
+
+  return `${target.url}?${sas}`;
+}
+
 /** The user delegation key, reused while it outlives the link being signed. */
 async function delegationKey(mustOutlive: Date) {
   const state = client();
@@ -260,6 +295,25 @@ export function listFolder(folder: string) {
   }
 
   return listUnder(folder);
+}
+
+/** Supporting documents in a request folder: full path and size. */
+export async function listFolderWithSizes(folder: string) {
+  assertInsideDocumentsRoot(folder);
+
+  if (!folder.endsWith("/")) {
+    throw new Error("Folder must end with /");
+  }
+
+  const files: { path: string; size: number }[] = [];
+
+  for await (const item of client().container.listBlobsFlat({
+    prefix: folder,
+  })) {
+    files.push({ path: item.name, size: item.properties.contentLength ?? 0 });
+  }
+
+  return files;
 }
 
 /**

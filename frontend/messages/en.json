@@ -223,7 +223,9 @@
       "officer": "Compliance officer"
     },
     "skipToContent": "Skip to content",
-    "changeRole": "Change role"
+    "changeRole": "Change role",
+    "hideSidebar": "Hide sidebar",
+    "showSidebar": "Show sidebar"
   },
   "officer": {
     "metaTitle": "Compliance officer workspace",
@@ -353,7 +355,21 @@
         "title": "No requests yet",
         "body": "Requests you submit or save as drafts appear here.",
         "action": "New request"
-      }
+      },
+      "viewDetails": "View details",
+      "viewDetailsNamed": "View details of request {id}",
+      "loading": "Loading requests…"
+    },
+    "detail": {
+      "metaTitle": "Request {id}",
+      "back": "My requests",
+      "summary": "Summary",
+      "submittedOn": "Submitted on",
+      "documents": "Submitted documents",
+      "openNewTab": "Open in new tab",
+      "noDocuments": "No documents found for this request.",
+      "loading": "Loading request…",
+      "loadingDocument": "Loading document…"
     }
   }
 }

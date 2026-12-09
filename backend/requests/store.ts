@@ -4,7 +4,11 @@
 
 import "server-only";
 
-import { highestRequestNumber } from "@backend/azure/storage";
+import {
+  highestRequestNumber,
+  listFolderWithSizes,
+  requestFolder,
+} from "@backend/azure/storage";
 import { requestConfig } from "@backend/config/requests";
 import { query, transaction } from "@backend/db";
 
@@ -12,10 +16,12 @@ import type { RequestRecord } from "./record";
 import { EMPTY_REQUEST, type RequestFormValues } from "./schema";
 import type {
   AppLocale,
+  DocumentKind,
   ExpectedBlob,
   RequestState,
   RequestSummary,
   StoredRequest,
+  SubmittedRequest,
 } from "./types";
 
 interface DraftRow {
@@ -107,6 +113,84 @@ export async function listRequests(): Promise<RequestSummary[]> {
   ];
 
   return items.sort((a, b) => b.updatedAt - a.updatedAt).map((i) => i.summary);
+}
+
+// Document slots in the order the form shows them.
+const SLOT_ORDER: string[] = requestConfig.requiredDocuments.map(
+  (d) => requestConfig.storage.blobNames[d],
+);
+
+/** One submitted request with its documents, or null. */
+export async function getSubmitted(
+  id: string,
+): Promise<SubmittedRequest | null> {
+  const [r] = await query<{
+    request_id: string;
+    request_title: string;
+    third_party_name: string;
+    request_description: string;
+    request_status: string;
+    request_date: string;
+    submitted_at: Date | null;
+  }>(
+    `SELECT request_id, request_title, third_party_name, request_description,
+            request_status, request_date::text AS request_date, submitted_at
+     FROM requests WHERE request_id = $1`,
+    [id],
+  );
+  if (!r) return null;
+
+  const docs = await storedDocuments(id);
+
+  return {
+    id: r.request_id,
+    requestTitle: r.request_title,
+    providerName: r.third_party_name,
+    requestDescription: r.request_description,
+    requestStatus: r.request_status,
+    requestDate: r.request_date,
+    submittedAt: r.submitted_at?.toISOString() ?? null,
+    // No storage paths for the page.
+    documents: docs.map(({ slot, kind, sizeBytes }) => ({
+      slot,
+      kind,
+      sizeBytes,
+    })),
+  };
+}
+
+/** Where one submitted document is stored, or null. Server use only. */
+export async function documentBlob(id: string, slot: string) {
+  const doc = (await storedDocuments(id)).find((d) => d.slot === slot);
+  return doc ? { path: doc.path, kind: doc.kind } : null;
+}
+
+/**
+ * The request's documents, read from its folder in raw storage
+ * (raw/requests/submitted_documents/{id}/), in form order. Only the four
+ * known names with a known extension count, e.g. contract.pdf.
+ */
+async function storedDocuments(id: string) {
+  const files = await listFolderWithSizes(requestFolder(id));
+  const docs = [];
+
+  for (const file of files) {
+    const match = file.path
+      .split("/")
+      .pop()
+      ?.match(/^([a-z_]+)\.(pdf|png|jpg)$/);
+    if (!match || !SLOT_ORDER.includes(match[1])) continue;
+    docs.push({
+      slot: match[1],
+      kind: match[2] as DocumentKind,
+      sizeBytes: file.size,
+      path: file.path,
+    });
+  }
+
+  return docs.sort(
+    (a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot),
+  );
 }
 
 /** A draft or unfinished submission that can be continued, or null. */

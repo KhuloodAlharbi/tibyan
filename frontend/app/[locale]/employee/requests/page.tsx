@@ -1,7 +1,9 @@
 import { listRequests } from "@backend/requests/store";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Suspense } from "react";
 
+import { RequestsTableSkeleton } from "@/components/requests/loading-skeletons";
 import { RequestsTable } from "@/components/requests/requests-table";
 
 type Props = { params: Promise<{ locale: string }> };
@@ -24,7 +26,14 @@ export default async function Page({ params }: Props) {
         </h1>
         <p className="text-muted-foreground">{t("description")}</p>
       </header>
-      <RequestsTable requests={await listRequests()} />
+      {/* The title shows at once; the table fills in when the data arrives. */}
+      <Suspense fallback={<RequestsTableSkeleton />}>
+        <Requests />
+      </Suspense>
     </div>
   );
+}
+
+async function Requests() {
+  return <RequestsTable requests={await listRequests()} />;
 }

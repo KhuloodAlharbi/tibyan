@@ -34,6 +34,8 @@ export const requestConfig = {
     root: "raw/requests/",
     /** How long a browser upload link stays valid. */
     uploadLinkMinutes: 10,
+    /** How long a read-only link to view a submitted document stays valid. */
+    viewLinkMinutes: 5,
     /** Stored file names for the documents (plus the extension). */
     blobNames: {
       contract: "contract",
