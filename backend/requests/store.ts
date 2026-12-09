@@ -208,20 +208,6 @@ export async function markSubmitted(
       ],
     );
 
-    for (const blob of request.expected) {
-      await run(
-        `INSERT INTO request_documents (request_id, slot, blob_path, file_type, size_bytes)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [request.id, slotOf(blob.path), blob.path, blob.kind, blob.size],
-      );
-    }
-
-    await run(
-      `INSERT INTO request_status_history (request_id, from_status, to_status)
-       VALUES ($1, NULL, $2)`,
-      [request.id, record.request_status],
-    );
-
     await run(`DELETE FROM request_drafts WHERE request_id = $1`, [request.id]);
 
     await writeRecord();
@@ -233,11 +219,6 @@ export async function markSubmitted(
     request.values,
     submittedAt.toISOString(),
   );
-}
-
-function slotOf(path: string) {
-  const name = path.split("/").pop() ?? "";
-  return name.replace(/\.[^.]+$/, "");
 }
 
 function toSummary(
