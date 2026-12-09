@@ -2,8 +2,9 @@
 //
 // - Signs in with DefaultAzureCredential (`az login` locally, Managed Identity
 //   in Azure). Never account keys or connection strings.
-// - Every operation goes through `blob()` / `listUnder()`, which refuse any
-//   path outside raw/requests/submitted_documents/.
+// - Request JSON files are stored under raw/requests/{requestId}.json.
+// - Supporting documents are stored under
+//   raw/requests/submitted_documents/{requestId}/.
 // - Never log SAS URLs or tokens. Log error codes only (see `storageError`).
 
 import "server-only";
@@ -20,15 +21,18 @@ import {
 import { requestConfig } from "@backend/config/requests";
 
 const ROOT = requestConfig.storage.root;
+const DOCUMENTS_ROOT = `${ROOT}submitted_documents/`;
 
 function settings() {
   const account = process.env.AZURE_STORAGE_ACCOUNT;
   const container = process.env.AZURE_STORAGE_CONTAINER;
+
   if (!account || !container) {
     throw new Error(
       "Set AZURE_STORAGE_ACCOUNT and AZURE_STORAGE_CONTAINER (see .env.example).",
     );
   }
+
   return { account, container };
 }
 
@@ -38,27 +42,33 @@ const g = globalThis as typeof globalThis & {
     service: BlobServiceClient;
     container: ContainerClient;
     account: string;
-    delegationKey?: { key: UserDelegationKey; expiresAt: number };
+    delegationKey?: {
+      key: UserDelegationKey;
+      expiresAt: number;
+    };
   };
 };
 
 function client() {
   if (!g.tibyanStorage) {
     const { account, container } = settings();
+
     const service = new BlobServiceClient(
       `https://${account}.blob.core.windows.net`,
       new DefaultAzureCredential(),
     );
+
     g.tibyanStorage = {
       service,
       container: service.getContainerClient(container),
       account,
     };
   }
+
   return g.tibyanStorage;
 }
 
-/** Throws unless the path is a file inside the app's area. */
+/** Throws unless the path is inside the app's storage area. */
 function assertInsideRoot(path: string) {
   if (
     !path.startsWith(ROOT) ||
@@ -66,6 +76,25 @@ function assertInsideRoot(path: string) {
     path.split("/").some((part) => part === ".." || part === ".")
   ) {
     throw new Error(`Refusing storage path outside ${ROOT}`);
+  }
+}
+
+/** Restricts document operations to the submitted documents area. */
+function assertInsideDocumentsRoot(path: string) {
+  assertInsideRoot(path);
+
+  if (
+    !path.startsWith(DOCUMENTS_ROOT) ||
+    path.length === DOCUMENTS_ROOT.length
+  ) {
+    throw new Error(`Refusing storage path outside ${DOCUMENTS_ROOT}`);
+  }
+}
+
+/** Validates the request identifier. */
+function assertRequestId(requestId: string) {
+  if (!/^REQ-\d+$/.test(requestId)) {
+    throw new Error("Invalid request ID.");
   }
 }
 
@@ -78,80 +107,124 @@ function blob(path: string) {
 /** Blob names under a folder inside the app's area. */
 async function listUnder(prefix: string) {
   assertInsideRoot(prefix);
+
   const names: string[] = [];
-  for await (const item of client().container.listBlobsFlat({ prefix })) {
+
+  for await (const item of client().container.listBlobsFlat({
+    prefix,
+  })) {
     names.push(item.name);
   }
+
   return names;
 }
 
 // ---------------------------------------------------------------------------
 
-/** Folder for one request: raw/requests/submitted_documents/{request}/ */
+/**
+ * Folder for one request's supporting documents:
+ * raw/requests/submitted_documents/{requestId}/
+ */
 export function requestFolder(requestId: string) {
-  return `${ROOT}${requestId}/`;
+  assertRequestId(requestId);
+  return `${DOCUMENTS_ROOT}${requestId}/`;
 }
 
-/** Highest REQ number already used under the app's area, or 0. */
+/**
+ * JSON file for one request:
+ * raw/requests/{requestId}.json
+ */
+export function requestJsonPath(requestId: string) {
+  assertRequestId(requestId);
+  return `${ROOT}${requestId}.json`;
+}
+
+/**
+ * Highest REQ number already used, or 0.
+ * Supports both the previous and new storage structures.
+ */
 export async function highestRequestNumber() {
   let highest = 0;
-  // The root itself: list everything under it (files and folders).
+
   for await (const item of client().container.listBlobsFlat({
     prefix: ROOT,
   })) {
-    // {request}/... today, {employee}/{request}/... in older folders: both
-    // count, so a request number is never reused.
-    const match = item.name
-      .slice(ROOT.length)
-      .match(/^(?:[^/]+\/)?REQ-(\d+)(\/|$)/);
-    if (match) highest = Math.max(highest, Number(match[1]));
+    const relativePath = item.name.slice(ROOT.length);
+
+    const match =
+      relativePath.match(/^REQ-(\d+)\.json$/) ||
+      relativePath.match(/^submitted_documents\/REQ-(\d+)(\/|$)/) ||
+      relativePath.match(/^submitted_documents\/[^/]+\/REQ-(\d+)(\/|$)/);
+
+    if (match) {
+      highest = Math.max(highest, Number(match[1]));
+    }
   }
+
   return highest;
 }
 
 /**
- * A user delegation SAS URL for one blob: create + write only, HTTPS only,
- * valid for `uploadLinkMinutes`. Never log the result.
+ * A user delegation SAS URL for one supporting document:
+ * create + write only, HTTPS only.
+ * Valid for uploadLinkMinutes. Never log the result.
  */
 export async function uploadUrl(path: string) {
+  assertInsideDocumentsRoot(path);
+
   const target = blob(path);
   const { account } = client();
   const now = Date.now();
+
   const expiresOn = new Date(
     now + requestConfig.storage.uploadLinkMinutes * 60_000,
   );
+
   const sas = generateBlobSASQueryParameters(
     {
       containerName: target.containerName,
       blobName: target.name,
       permissions: BlobSASPermissions.parse("cw"),
       protocol: SASProtocol.Https,
-      // A little earlier, in case the browser's clock is behind.
       startsOn: new Date(now - 2 * 60_000),
       expiresOn,
     },
     await delegationKey(expiresOn),
     account,
   ).toString();
-  return { url: `${target.url}?${sas}`, expiresAt: expiresOn.toISOString() };
+
+  return {
+    url: `${target.url}?${sas}`,
+    expiresAt: expiresOn.toISOString(),
+  };
 }
 
 /** The user delegation key, reused while it outlives the link being signed. */
 async function delegationKey(mustOutlive: Date) {
   const state = client();
   const cached = state.delegationKey;
+
   if (cached && cached.expiresAt > mustOutlive.getTime() + 60_000) {
     return cached.key;
   }
+
   const startsOn = new Date(Date.now() - 2 * 60_000);
   const expiresOn = new Date(Date.now() + 60 * 60_000);
+
   const key = await state.service.getUserDelegationKey(startsOn, expiresOn);
-  state.delegationKey = { key, expiresAt: expiresOn.getTime() };
+
+  state.delegationKey = {
+    key,
+    expiresAt: expiresOn.getTime(),
+  };
+
   return key;
 }
 
-/** Size of a blob, or null if it doesn't exist. */
+/** Size of a supporting document, or null if it doesn't exist. */
 export async function blobSize(path: string) {
+  assertInsideDocumentsRoot(path);
+
   try {
     const props = await blob(path).getProperties();
     return props.contentLength ?? 0;
@@ -161,40 +234,67 @@ export async function blobSize(path: string) {
   }
 }
 
-/** The first bytes of a blob (range download). */
+/** The first bytes of a supporting document (range download). */
 export async function blobHead(path: string, bytes: number) {
+  assertInsideDocumentsRoot(path);
   return blob(path).downloadToBuffer(0, bytes);
 }
 
+/** Deletes a supporting document, not a request JSON record. */
 export async function deleteBlob(path: string) {
+  assertInsideDocumentsRoot(path);
   await blob(path).deleteIfExists();
 }
 
+/** Checks whether a blob exists. */
 export async function blobExists(path: string) {
   return blob(path).exists();
 }
 
-/** Files in a request folder (full paths). */
+/** Supporting documents in a request folder (full paths). */
 export function listFolder(folder: string) {
-  if (!folder.endsWith("/")) throw new Error("Folder must end with /");
+  assertInsideDocumentsRoot(folder);
+
+  if (!folder.endsWith("/")) {
+    throw new Error("Folder must end with /");
+  }
+
   return listUnder(folder);
 }
 
 /**
- * Writes a JSON file. Fails if it already exists, so a request record is
- * never overwritten.
+ * Writes a new request JSON file.
+ * Fails if it already exists, so a request record is never overwritten.
  */
 export async function writeNewJson(path: string, text: string) {
+  assertInsideRoot(path);
+
+  const relativePath = path.slice(ROOT.length);
+
+  if (!/^REQ-\d+\.json$/.test(relativePath)) {
+    throw new Error("Invalid request JSON path.");
+  }
+
   const body = Buffer.from(text, "utf8");
+
   await blob(path).upload(body, body.length, {
-    blobHTTPHeaders: { blobContentType: "application/json" },
-    conditions: { ifNoneMatch: "*" },
+    blobHTTPHeaders: {
+      blobContentType: "application/json",
+    },
+    conditions: {
+      ifNoneMatch: "*",
+    },
   });
 }
 
 /** Safe to log: status and error code only, never URLs or tokens. */
 export function storageError(error: unknown) {
-  const e = error as { statusCode?: number; code?: string; name?: string };
+  const e = error as {
+    statusCode?: number;
+    code?: string;
+    name?: string;
+  };
+
   return `${e?.name ?? "Error"} status=${e?.statusCode ?? "-"} code=${e?.code ?? "-"}`;
 }
 

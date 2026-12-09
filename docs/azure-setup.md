@@ -65,10 +65,10 @@ Run `npm run dev`, open **Get started** → **Bank employee**, and submit a requ
 
 ```bash
 az storage blob list --account-name $SA --container-name tibyan-data --auth-mode login \
-  --prefix raw/requests/submitted_documents/ --output table
+  --prefix raw/requests/ --output table
 ```
 
-You should see the documents, then `request.json` (written last), in a folder like `REQ-011/`.
+You should see the documents in `raw/requests/submitted_documents/REQ-0NN/`, then the record `raw/requests/REQ-0NN.json` (written last).
 
 ## If it fails
 

@@ -4,11 +4,11 @@ What's real, what's mock, and what to replace. The pages don't need to change: r
 
 ## Real and mock
 
-| Part                                     | Today                                                                                                             |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Submitting: documents and `request.json` | **Real.** Azure Storage, under `raw/requests/submitted_documents/`. Contract: [request-json.md](request-json.md). |
-| Request IDs (`REQ-011`, `REQ-012`, ...)  | **Partly real.** The app continues after the highest `REQ-` number in storage. Move to the backend.               |
-| Drafts and the "My requests" list        | Mock. In server memory, lost on restart. Submitted requests stay in storage.                                      |
+| Part                                    | Today                                                                                                                                                            |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Submitting: documents and the record    | **Real.** Azure Storage: documents in `raw/requests/submitted_documents/{REQ}/`, record `raw/requests/{REQ}.json`. Contract: [request-json.md](request-json.md). |
+| Request IDs (`REQ-011`, `REQ-012`, ...) | **Real.** PostgreSQL sequence `request_number_seq`, moved past the highest `REQ-` number in storage.                                                             |
+| Drafts and the "My requests" list       | **Real.** PostgreSQL (`request_drafts`, `requests`, `request_documents`). Settings: `PG*` in `.env.local`.                                                       |
 
 ## Layout
 
@@ -24,16 +24,17 @@ Imports: inside the app, `@/` is `frontend/`, `@backend/` is `backend/` and `@do
 
 ## Files
 
-| File                          | What it does                                                                                          | State |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------- | ----- |
-| `backend/azure/storage.ts`    | All Azure Storage access. Refuses any path outside `raw/requests/submitted_documents/`. Upload links. | Real  |
-| `backend/requests/actions.ts` | `startSubmission`, `completeSubmission`, `saveDraftAction` (server actions).                          | Real  |
-| `backend/requests/record.ts`  | `toRequestJson()`, the only place `request.json` is built, and the schema check (ajv).                | Real  |
-| `backend/requests/blobs.ts`   | Stored file names and the real-type check (first bytes).                                              | Real  |
-| `frontend/lib/upload.ts`      | Browser upload of one file, with progress.                                                            | Real  |
-| `backend/requests/schema.ts`  | Form rules, shared by the form and the server.                                                        | Real  |
-| `backend/requests/store.ts`   | `saveDraft`, `listRequests`, `getResumable`, request ID sequence.                                     | Mock  |
-| `backend/config/requests.ts`  | Required documents, file rules, `request_status` values, first request number, storage paths.         |       |
+| File                          | What it does                                                                                    | State |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- | ----- |
+| `backend/azure/storage.ts`    | All Azure Storage access. Refuses any path outside `raw/requests/`. Upload links.               | Real  |
+| `backend/db.ts`               | PostgreSQL pool (Entra token, or `PGPASSWORD` if set) and `transaction()`.                      | Real  |
+| `backend/requests/actions.ts` | `startSubmission`, `completeSubmission`, `saveDraftAction` (server actions).                    | Real  |
+| `backend/requests/record.ts`  | `toRequestJson()`, the only place `request.json` is built, and the schema check (ajv).          | Real  |
+| `backend/requests/blobs.ts`   | Stored file names and the real-type check (first bytes).                                        | Real  |
+| `frontend/lib/upload.ts`      | Browser upload of one file, with progress.                                                      | Real  |
+| `backend/requests/schema.ts`  | Form rules, shared by the form and the server.                                                  | Real  |
+| `backend/requests/store.ts`   | `saveDraft`, `listRequests`, `getResumable`, `markSubmitted`, request ID sequence (PostgreSQL). | Real  |
+| `backend/config/requests.ts`  | Required documents, file rules, `request_status` values, first request number, storage paths.   |       |
 
 Server functions return **codes**, never text. The UI turns them into English or Arabic.
 
@@ -50,10 +51,10 @@ Files go from the browser straight to storage, never through the Next.js server.
 3. **`completeSubmission(requestId)`**
    - Only while `uploading`.
    - Each file must exist, match its declared size (max 10 MB), and really be its type (`%PDF`, PNG signature, JPEG `FF D8 FF`). A bad file is deleted and the form says why.
-   - Builds the record (the 7 fields, `request_status: "Pending Review"`), validates it against `docs/schemas/request.v1.schema.json`, and writes `request.json` **last**. An invalid record is never written; an existing one is never overwritten.
+   - Builds the record (the 7 fields, `request_status: "Pending Review"`), validates it against `docs/schemas/request.v1.schema.json`, saves the request in PostgreSQL and writes `raw/requests/{request_id}.json` **last**, in one transaction: if writing fails, nothing is saved. An invalid record is never written; an existing one is never overwritten.
    - State: `submitted`. Queue the AI review here.
 
-If uploading fails or the user leaves, `request.json` is never written, so the pipeline never sees the request. It shows as "Upload not finished" in My requests, and **Continue** finishes it under the same ID (the files are attached again).
+If uploading fails or the user leaves, the record is never written, so the pipeline never sees the request. It shows as "Upload not finished" in My requests, and **Continue** finishes it under the same ID (the files are attached again).
 
 Azure setup: [azure-setup.md](azure-setup.md).
 
