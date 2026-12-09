@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowLeftRight, FilePlus2, ListChecks, Menu, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  FilePlus2,
+  ListChecks,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
@@ -21,9 +29,16 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   const nav = useTranslations("nav");
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Large screens: the sidebar can be hidden to give the page more room.
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
-  const current = NAV.find((item) => item.href === pathname);
+  // A request's detail page (/employee/requests/REQ-011) is under My requests.
+  const isActive = (href: string) =>
+    href === pathname ||
+    (href === "/employee/requests" &&
+      /^\/employee\/requests\/REQ-\d+$/.test(pathname));
+  const current = NAV.find((item) => isActive(item.href));
 
   // Close the mobile menu on navigation.
   const [lastPath, setLastPath] = useState(pathname);
@@ -63,7 +78,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       <nav aria-label={t("navLabel")} className="flex-1">
         <ul className="flex flex-col gap-1">
           {NAV.map(({ href, key, Icon }) => {
-            const active = href === pathname;
+            const active = isActive(href);
             return (
               <li key={href}>
                 <Link
@@ -107,7 +122,13 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         {t("skipToContent")}
       </a>
 
-      <aside className="border-border bg-sidebar sticky top-0 hidden h-svh w-64 shrink-0 border-e lg:block">
+      <aside
+        id="portal-sidebar"
+        className={cn(
+          "border-border bg-sidebar sticky top-0 hidden h-svh w-64 shrink-0 border-e",
+          sidebarOpen && "lg:block",
+        )}
+      >
         {sidebar}
       </aside>
 
@@ -152,6 +173,21 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
             className="text-foreground hover:bg-muted focus-visible:ring-ring/40 -ms-2 rounded-md p-2 outline-none focus-visible:ring-[3px] lg:hidden"
           >
             <Menu className="size-5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label={t(sidebarOpen ? "hideSidebar" : "showSidebar")}
+            title={t(sidebarOpen ? "hideSidebar" : "showSidebar")}
+            aria-controls="portal-sidebar"
+            aria-expanded={sidebarOpen}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/40 -ms-2 hidden rounded-md p-2 outline-none focus-visible:ring-[3px] lg:inline-flex"
+          >
+            {sidebarOpen ? (
+              <PanelLeftClose className="size-5 rtl:-scale-x-100" aria-hidden />
+            ) : (
+              <PanelLeftOpen className="size-5 rtl:-scale-x-100" aria-hidden />
+            )}
           </button>
           <p className="text-muted-foreground truncate text-sm font-medium">
             {t("employeePortal")}
