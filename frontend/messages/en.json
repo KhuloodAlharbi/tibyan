@@ -1,0 +1,359 @@
+{
+  "meta": {
+    "title": "TIBYAN",
+    "description": "AI regulatory assessment for bank requests. TIBYAN checks outsourcing and new-product requests against the regulations, cites every finding, and leaves the decision to your compliance officer."
+  },
+  "common": {
+    "brand": "TIBYAN",
+    "homeLink": "TIBYAN home",
+    "backToHome": "Back to home",
+    "language": {
+      "switchTo": "العربية",
+      "switchToLang": "ar",
+      "switchLabel": "Switch to Arabic"
+    },
+    "getStarted": "Get started"
+  },
+  "nav": {
+    "howItWorks": "How it works",
+    "features": "Features",
+    "about": "About",
+    "contact": "Contact",
+    "primary": "Primary",
+    "mobile": "Mobile",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
+  },
+  "status": {
+    "compliant": "Approved",
+    "needsReview": "Needs adjustment",
+    "nonCompliant": "Rejected",
+    "aiRunning": "AI review running",
+    "withOfficer": "With compliance officer",
+    "draft": "Draft",
+    "submitted": "Pending review",
+    "uploading": "Upload not finished"
+  },
+  "hero": {
+    "title": "Regulatory assessment for every bank request",
+    "description": "TIBYAN checks outsourcing and new-product requests against the regulations before they reach compliance. Employees fix the flagged gaps. Officers review the cited findings and decide.",
+    "howItWorks": "How it works"
+  },
+  "logos": {
+    "title": "Assessed against"
+  },
+  "roles": {
+    "title": "Two roles. One review.",
+    "description": "The employee prepares the request, the AI checks it against the regulations, and the compliance officer makes the call.",
+    "step": "Step {step}",
+    "employee": {
+      "name": "Bank employee",
+      "description": "Submits the request and fixes what the AI flags.",
+      "f1": "Outsourcing or new-product request form",
+      "f2": "Request details and four documents: contract, risk assessment, commercial registration and practice license",
+      "f3": "Sees each flagged gap with its regulation",
+      "f4": "Tracks status from draft to decision"
+    },
+    "ai": {
+      "name": "AI review",
+      "description": "Checks the request against the regulations. Advisory only.",
+      "f1": "Every finding cites its regulation and clause",
+      "f2": "Gaps link to their source",
+      "f3": "Sends the request back for revision or on to compliance",
+      "f4": "Never approves or rejects on its own"
+    },
+    "officer": {
+      "name": "Compliance officer",
+      "description": "Reviews the cited findings and decides.",
+      "f1": "Review queue of incoming requests",
+      "f2": "Request name, ID and AI findings on one page",
+      "f3": "One decision control per request",
+      "f4": "Analytics on volumes and common gap types"
+    }
+  },
+  "features": {
+    "title": "Built for how bank requests are actually reviewed",
+    "preAssessment": {
+      "title": "AI pre-assessment",
+      "description": "Outsourcing and new-product requests are checked against the regulations before they reach compliance."
+    },
+    "cited": {
+      "title": "Every finding cited",
+      "description": "Each gap the AI raises links to the regulation and clause it comes from. No citation, no finding."
+    },
+    "fixFlags": {
+      "title": "Fix flags before submitting",
+      "description": "Employees see what the AI flagged, correct the request and track its status step by step."
+    },
+    "hosting": {
+      "title": "Hosting and sub-contractors",
+      "description": "Requests capture where the provider hosts data and who it sub-contracts to, so the review covers them."
+    },
+    "officerDecides": {
+      "title": "The officer decides",
+      "description": "AI findings are advisory. The compliance officer reviews them and records one decision per request."
+    },
+    "analytics": {
+      "title": "Officer analytics",
+      "description": "Requests received versus decided over time, and the gap types that come up most often."
+    }
+  },
+  "stats": {
+    "cited": "of AI findings cite the regulation they come from",
+    "aiDecisions": "decisions made by the AI. The officer always decides",
+    "requestTypes": "request types: outsourcing and new products",
+    "roles": "roles: bank employee and compliance officer"
+  },
+  "faq": {
+    "title": "Questions and answers",
+    "what": {
+      "q": "What is TIBYAN?",
+      "a": "TIBYAN is an AI regulatory assessment tool for banks. It reviews internal requests, such as outsourcing arrangements and new products, against the applicable regulations before they reach the compliance team."
+    },
+    "decide": {
+      "q": "Does the AI approve or reject requests?",
+      "a": "No. The AI is advisory only. It raises findings; the compliance officer reviews them and records the decision."
+    },
+    "source": {
+      "q": "How do I know where a finding comes from?",
+      "a": "Every finding cites the regulation it is based on, with a link to the source. Gaps carry their source link too, so employees and officers can check the text themselves."
+    },
+    "who": {
+      "q": "Who uses TIBYAN?",
+      "a": "Two roles. Bank employees submit requests, track their status and fix what the AI flags. Compliance officers work through the review queue and decide. Your role comes from your account."
+    },
+    "info": {
+      "q": "What information does a request need?",
+      "a": "The request form asks for a title, the provider name and a description, plus four documents: the contract (agreement), the risk assessment, the commercial registration and the practice license."
+    }
+  },
+  "cta": {
+    "title": "Bring your next request to compliance ready",
+    "description": "Questions or a pilot for your bank: {email}",
+    "contact": "Contact us"
+  },
+  "footer": {
+    "tagline": "AI regulatory assessment for bank requests.",
+    "product": "Product",
+    "company": "Company",
+    "copyright": "© {year} TIBYAN. All rights reserved"
+  },
+  "elements": {
+    "LogoMark": "Circle and check",
+    "Favicon32": "Favicon, 32 pixels",
+    "Favicon16": "Favicon, 16 pixels",
+    "Request": "Request",
+    "Upload": "Upload document",
+    "AiCheck": "AI check",
+    "Regulation": "Regulation",
+    "Gap": "Gap found",
+    "Missing": "Missing information",
+    "Approved": "Approved",
+    "Revision": "Returned for revision",
+    "Decision": "Officer decision",
+    "Source": "Source link",
+    "Analytics": "Analytics",
+    "Notification": "Notification",
+    "CheckPattern": "Check pattern",
+    "DataPattern": "Structured data pattern",
+    "Assessment": "Request, finding and source",
+    "Submit": "Step 1: employee submits",
+    "CheckCite": "Step 2: AI checks and cites",
+    "Officer": "Step 3: officer decides",
+    "NoRequests": "No requests yet",
+    "NoGaps": "No gaps found",
+    "ReviewRunning": "AI review running",
+    "Divider": "Section divider",
+    "Corner": "Corner accent"
+  },
+  "brandPage": {
+    "metaTitle": "Brand test",
+    "title": "TIBYAN brand test",
+    "intro": "Every element rendered on white (light tone), on plain navy and inside .section-navy (both navy tone). Internal check page, not linked from the site.",
+    "white": "White",
+    "plainNavy": "Plain navy #0F2A47",
+    "sectionNavy": ".section-navy",
+    "statusBadge": "StatusBadge",
+    "groups": {
+      "logo": "Logo",
+      "icons": "Icons",
+      "patterns": "Patterns",
+      "heroSteps": "Hero and steps",
+      "emptyStates": "Empty states",
+      "decoration": "Decoration"
+    }
+  },
+  "auth": {
+    "headline": "AI checks the request. People make the decision.",
+    "subtext": "Submit banking requests, get them checked against SAMA regulations, and keep every finding traceable to its source.",
+    "railLabel": "How TIBYAN works",
+    "steps": {
+      "submit": "Employees submit forms and supporting documents",
+      "check": "The AI agent finds gaps and cites the regulation",
+      "officer": "Compliance officers review and decide"
+    },
+    "stepDone": "(done)",
+    "getStarted": {
+      "metaTitle": "Get started",
+      "title": "How will you use TIBYAN?",
+      "description": "Choose your role to continue.",
+      "roles": {
+        "employee": {
+          "title": "Bank employee",
+          "description": "Submit and track requests"
+        },
+        "officer": {
+          "title": "Compliance officer",
+          "description": "Review findings and decide"
+        }
+      }
+    }
+  },
+  "portal": {
+    "brand": "TIBYAN",
+    "homeLink": "TIBYAN home",
+    "employeePortal": "Employee portal",
+    "navLabel": "Portal",
+    "nav": {
+      "newRequest": "New request",
+      "myRequests": "My requests"
+    },
+    "roles": {
+      "employee": "Bank employee",
+      "officer": "Compliance officer"
+    },
+    "skipToContent": "Skip to content",
+    "changeRole": "Change role"
+  },
+  "officer": {
+    "metaTitle": "Compliance officer workspace",
+    "title": "Compliance officer workspace",
+    "body": "The compliance officer workspace is under development."
+  },
+  "requests": {
+    "form": {
+      "metaTitle": "New outsourcing request",
+      "title": "New outsourcing request",
+      "description": "Enter the request details and attach the four required documents. The AI review runs after you submit.",
+      "allRequired": "All fields are required unless marked optional.",
+      "sections": {
+        "details": "Request details",
+        "documents": "Documents"
+      },
+      "fields": {
+        "requestTitle": "Request title",
+        "providerName": "Provider name",
+        "requestDescription": "Request description"
+      },
+      "placeholders": {
+        "requestDescription": "What will the provider do for the bank, and in what scope?"
+      },
+      "documentsHint": "PDF, PNG or JPG, up to 10 MB each.",
+      "documents": {
+        "contract": "Contract (agreement)",
+        "riskAssessment": "Risk assessment",
+        "commercialRegistration": "Commercial registration",
+        "practiceLicense": "Practice license"
+      },
+      "errors": {
+        "requestTitle": "Enter a request title.",
+        "providerName": "Enter the provider name",
+        "draftNeedsName": "Enter the provider name to save a draft",
+        "requestDescription": "Describe the request",
+        "contract": "Attach the contract",
+        "riskAssessment": "Attach the risk assessment",
+        "commercialRegistration": "Attach the commercial registration",
+        "practiceLicense": "Attach the practice license"
+      },
+      "actions": {
+        "saveDraft": "Save draft",
+        "saving": "Saving…",
+        "submit": "Submit request",
+        "submitting": "Submitting…",
+        "uploading": "Uploading documents…",
+        "checking": "Checking documents…",
+        "cancelUpload": "Cancel upload"
+      },
+      "notices": {
+        "draftSaved": "Draft saved as {id}. You can continue it from My requests.",
+        "continuing": "You're continuing draft {id}. Drafts don't keep files, so attach the documents again.",
+        "error": "The request couldn't be saved. Try again.",
+        "continuingUpload": "You're continuing request {id}, which wasn't submitted. Attach the documents again, then submit.",
+        "uploadFailed": "Some documents didn't upload. Select Retry next to them.",
+        "filesRejected": "Some documents were refused. Replace them, then submit again.",
+        "cancelled": "Upload cancelled. Request {id} isn't submitted. Submit again to finish it.",
+        "storage": "The document storage can't be reached right now. Try again in a few minutes."
+      },
+      "aside": {
+        "requiredDocuments": "Required documents",
+        "progress": "{done} of {total} attached",
+        "attached": "attached",
+        "missing": "not attached yet",
+        "nextTitle": "What happens next",
+        "next1": "The AI review checks your fields and documents.",
+        "next2": "Anything missing shows on My requests for you to complete.",
+        "next3": "A compliance officer reviews the findings and decides."
+      }
+    },
+    "files": {
+      "dropOne": "Drag a file here, or choose one",
+      "hint": "PDF, PNG or JPG, up to {size} MB",
+      "attached": "Attached",
+      "remove": "Remove",
+      "removeNamed": "Remove {name}",
+      "sizeMb": "{size} MB",
+      "sizeKb": "{size} KB",
+      "errors": {
+        "type": "{name} isn't a PDF, PNG or JPG file.",
+        "size": "{name} is larger than 10 MB."
+      },
+      "upload": {
+        "waiting": "Waiting to upload",
+        "uploading": "Uploading {percent}",
+        "done": "Uploaded",
+        "failed": "Didn't upload",
+        "failedHelp": "This file didn't upload. Select Retry.",
+        "retry": "Retry",
+        "retryNamed": "Retry uploading {name}",
+        "progressLabel": "Upload progress for {name}",
+        "rejectedShort": "Refused",
+        "rejected": {
+          "type": "This file isn't really a PDF, PNG or JPG. Remove it and attach the right file.",
+          "size": "This file's size didn't match or is over 10 MB. Remove it and attach it again."
+        }
+      }
+    },
+    "confirmation": {
+      "title": "Request submitted",
+      "body": "Request {id} is waiting for the AI review. You can follow it on My requests.",
+      "summary": "Summary",
+      "submittedOn": "Submitted on",
+      "documents": "Documents",
+      "viewRequests": "View my requests",
+      "another": "Submit another request"
+    },
+    "list": {
+      "metaTitle": "My requests",
+      "title": "My requests",
+      "description": "Requests you've submitted or saved as drafts.",
+      "caption": "Your requests, newest first",
+      "columns": {
+        "id": "Request ID",
+        "title": "Title",
+        "provider": "Provider",
+        "submitted": "Submitted",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "notSubmitted": "Not submitted",
+      "continue": "Continue",
+      "continueNamed": "Continue draft {id}",
+      "continueUploadNamed": "Continue request {id}",
+      "empty": {
+        "title": "No requests yet",
+        "body": "Requests you submit or save as drafts appear here.",
+        "action": "New request"
+      }
+    }
+  }
+}

@@ -1,0 +1,177 @@
+"use server";
+
+// Server actions for the request form. Each one validates again: never
+// trust what the browser sends. There are no accounts, so anyone using the
+// app can save, submit and continue any request.
+//
+// Submitting is two steps, so files never pass through this server:
+// 1. startSubmission: assigns the request ID and documents folder, returns
+//    one short-lived upload link per document.
+// 2. completeSubmission: checks every document really arrived, then saves
+//    the request and writes raw/requests/{REQ}.json LAST.
+
+import {
+  blobExists,
+  blobHead,
+  blobSize,
+  deleteBlob,
+  listFolder,
+  requestFolder,
+  requestJsonPath,
+  storageError,
+  uploadUrl,
+  writeNewJson,
+} from "@backend/azure/storage";
+import { requestConfig } from "@backend/config/requests";
+import { getLocale } from "next-intl/server";
+
+import {
+  contentTypeOf,
+  expectedBlobs,
+  matchesSignature,
+  SIGNATURE_BYTES,
+} from "./blobs";
+import { assertValidRecord, serializeRecord, toRequestJson } from "./record";
+import { draftSchema, submitSchema } from "./schema";
+import {
+  beginUpload,
+  getUploading,
+  markSubmitted,
+  reserveId,
+  saveDraft,
+} from "./store";
+import type {
+  AppLocale,
+  CompleteResult,
+  FileRejection,
+  SaveResult,
+  StartResult,
+} from "./types";
+
+const REQUEST_ID = /^REQ-[0-9]{3,}$/;
+
+// Requests being completed right now, so a double click can't run it twice.
+const g = globalThis as typeof globalThis & { tibyanCompleting?: Set<string> };
+const completing = (g.tibyanCompleting ??= new Set());
+
+export async function startSubmission(
+  values: unknown,
+  draftId?: string,
+): Promise<StartResult> {
+  const parsed = submitSchema().safeParse(values);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  if (draftId !== undefined && !REQUEST_ID.test(draftId)) {
+    return { ok: false, reason: "invalid" };
+  }
+  const locale = (await getLocale()) === "ar" ? "ar" : ("en" as AppLocale);
+
+  try {
+    const { id } = await reserveId(draftId);
+    const folder = requestFolder(id);
+    if (await blobExists(requestJsonPath(id))) {
+      // Already submitted: never touch it again.
+      console.error(`[requests] ${id} already has a request record`);
+      return { ok: false, reason: "invalid" };
+    }
+    const expected = expectedBlobs(folder, parsed.data.documents);
+
+    // Continuing an unfinished submission: remove files that are no longer
+    // part of it (for example a PDF replaced with a PNG).
+    const keep = new Set(expected.map((b) => b.path));
+    for (const path of await listFolder(folder)) {
+      if (!keep.has(path)) await deleteBlob(path);
+    }
+
+    const uploads = await Promise.all(
+      expected.map(async (b) => ({
+        key: b.key,
+        blobPath: b.path,
+        contentType: contentTypeOf(b.kind),
+        ...(await uploadUrl(b.path)),
+      })),
+    );
+    await beginUpload({ id, values: parsed.data, folder, locale, expected });
+    return { ok: true, requestId: id, uploads };
+  } catch (error) {
+    console.error(`[requests] start failed: ${storageError(error)}`);
+    return { ok: false, reason: "storage" };
+  }
+}
+
+export async function completeSubmission(
+  requestId: unknown,
+): Promise<CompleteResult> {
+  if (typeof requestId !== "string" || !REQUEST_ID.test(requestId)) {
+    return { ok: false, reason: "invalid" };
+  }
+  // Only while it's uploading.
+  const request = await getUploading(requestId);
+  if (!request) return { ok: false, reason: "not-found" };
+  if (completing.has(requestId)) return { ok: false, reason: "invalid" };
+  completing.add(requestId);
+
+  try {
+    const rejected: { key: string; problem: FileRejection }[] = [];
+    for (const blob of request.expected) {
+      const problem = await checkBlob(blob);
+      if (problem) {
+        // Never leave a bad file where the pipeline could read it.
+        if (problem !== "missing") await deleteBlob(blob.path);
+        rejected.push({ key: blob.key, problem });
+      }
+    }
+    if (rejected.length) return { ok: false, reason: "files", rejected };
+
+    const submittedAt = new Date();
+    const record = toRequestJson(request, submittedAt);
+    assertValidRecord(record); // throws: an invalid record is never written
+
+    // Saved in the database and written to storage together, JSON last.
+    const jsonPath = requestJsonPath(requestId);
+    return {
+      ok: true,
+      request: await markSubmitted(request, record, jsonPath, submittedAt, () =>
+        writeNewJson(jsonPath, serializeRecord(record)),
+      ),
+    };
+  } catch (error) {
+    console.error(
+      `[requests] complete ${requestId} failed: ${
+        error instanceof Error && error.message.startsWith("request.json")
+          ? error.message
+          : storageError(error)
+      }`,
+    );
+    return { ok: false, reason: "storage" };
+  } finally {
+    completing.delete(requestId);
+  }
+}
+
+/** Checks one uploaded document. Null if it's fine. */
+async function checkBlob(blob: {
+  path: string;
+  size: number;
+  kind: "pdf" | "png" | "jpg";
+}): Promise<FileRejection | null> {
+  const size = await blobSize(blob.path);
+  if (size === null) return "missing";
+  if (size > requestConfig.files.maxBytes || size !== blob.size) return "size";
+  if (size < SIGNATURE_BYTES) return "type"; // too small to be a real document
+  const head = await blobHead(blob.path, SIGNATURE_BYTES);
+  return matchesSignature(blob.kind, head) ? null : "type";
+}
+
+export async function saveDraftAction(
+  values: unknown,
+  draftId?: string,
+): Promise<SaveResult> {
+  const parsed = draftSchema.safeParse(values);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  try {
+    return { ok: true, request: await saveDraft(parsed.data, draftId) };
+  } catch (error) {
+    console.error(`[requests] save draft failed: ${storageError(error)}`);
+    return { ok: false, reason: "storage" };
+  }
+}
