@@ -35,8 +35,14 @@ function openPdf(url: string) {
         import.meta.url,
       ).toString();
       // Range requests: a big regulation is loaded a page at a time.
+      // The /pdfjs/ files are copied from pdfjs-dist by scripts/copy-pdfjs.mjs:
+      // without wasm/ a scanned page (CCITT, JBIG2, JPEG 2000) stays blank.
       return pdfjs.getDocument({
         url,
+        wasmUrl: "/pdfjs/wasm/",
+        standardFontDataUrl: "/pdfjs/standard_fonts/",
+        cMapUrl: "/pdfjs/cmaps/",
+        iccUrl: "/pdfjs/iccs/",
         disableAutoFetch: true,
         disableStream: true,
       }).promise;
