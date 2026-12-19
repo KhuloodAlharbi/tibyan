@@ -15,7 +15,7 @@ export const qaConfig = {
     "Instruct: Given a question about Saudi financial and data-protection regulations, " +
     "retrieve the regulation passages that answer it\nQuery: ",
   /** Chunks sent to the model, best first */
-  topK: 8,
+  topK: 10,
   /**
    * Cosine similarity (0 to 1). Below this a chunk isn't used. Only a floor:
    * with this embedding model even unrelated questions score about 0.6, so

@@ -1,16 +1,18 @@
 // Regulation search over rag.regulation_chunks (PostgreSQL + pgvector).
 //
 // One function, `searchRegulations`, so it can later be swapped for the
-// team's hybrid search + reranker without touching the API route.
-// Same rules as the retrieval notebook: exact cosine search, current and
-// indexable chunks only.
+// team's search + reranker without touching the API route.
+// Hybrid, like the retrieval notebook: exact cosine search for the question
+// and each rewritten query, plus a keyword search (PostgreSQL full text,
+// Arabic stemming), fused with Reciprocal Rank Fusion. Current and indexable
+// chunks only.
 
 import "server-only";
 
 import { query } from "@backend/db";
 
 import { qaConfig } from "./config";
-import { embedQuery } from "./embed";
+import { embedQueries } from "./embed";
 
 /** Where a chunk is in its PDF: one entry per page. */
 export interface PdfRegion {
@@ -32,7 +34,7 @@ export interface RegulationHit {
   page_end: number | null;
   official_source_url: string | null;
   chunk_text: string;
-  /** Cosine similarity, 0 to 1 */
+  /** Best cosine similarity to the question or a rewrite, 0 to 1 */
   score: number;
   /** raw/regulations/{regulator}/<file>.pdf */
   source_blob_path: string | null;
@@ -54,42 +56,88 @@ interface Row {
   block_refs: unknown;
 }
 
+const COLUMNS = `chunk_id, regulation_id, regulation_title_ar, article_label,
+  article_number, page_start, page_end, official_source_url, chunk_text,
+  metadata ->> 'source_blob_path' AS source_blob_path,
+  coalesce(metadata -> 'block_refs', metadata -> 'block_refs_json') AS block_refs`;
+
+const ELIGIBLE = `version_status = 'current'
+  AND metadata ->> 'indexable' = 'true'
+  AND ($3::text[] IS NULL OR regulation_id = ANY($3::text[]))`;
+
+/** Candidates per list before fusion */
+const POOL = 30;
+/** Reciprocal Rank Fusion constant, as in the notebook */
+const RRF_K = 60;
+
 export async function searchRegulations(
   question: string,
   {
     topK = qaConfig.topK,
     minScore = qaConfig.minScore,
     regulationIds = null,
+    extraQueries = [],
     signal,
   }: {
     topK?: number;
     minScore?: number;
     /** Search only these, or null for all */
     regulationIds?: string[] | null;
+    /** The question in other words (for example the regulations' terms) */
+    extraQueries?: string[];
     signal?: AbortSignal;
   } = {},
 ): Promise<RegulationHit[]> {
-  const vector = await embedQuery(question, signal);
-
-  // Values always go in as params, never inside the SQL text.
-  const rows = await query<Row>(
-    `SELECT chunk_id, regulation_id, regulation_title_ar, article_label,
-            article_number, page_start, page_end, official_source_url,
-            chunk_text,
-            1 - (embedding <=> $1::vector) AS score,
-            metadata ->> 'source_blob_path' AS source_blob_path,
-            coalesce(metadata -> 'block_refs', metadata -> 'block_refs_json') AS block_refs
-     FROM rag.regulation_chunks
-     WHERE version_status = 'current'
-       AND metadata ->> 'indexable' = 'true'
-       AND ($3::text[] IS NULL OR regulation_id = ANY($3::text[]))
-     ORDER BY embedding <=> $1::vector, chunk_id
-     LIMIT $2`,
-    [`[${vector.join(",")}]`, topK, regulationIds],
+  const queries = [question, ...extraQueries];
+  const vectors = (await embedQueries(queries, signal)).map(
+    (v) => `[${v.join(",")}]`,
   );
 
-  return rows
-    .map((row) => ({
+  // Values always go in as params, never inside the SQL text.
+  const semantic = vectors.map((vector) =>
+    query<Row>(
+      `SELECT ${COLUMNS}, 1 - (embedding <=> $1::vector) AS score
+       FROM rag.regulation_chunks
+       WHERE ${ELIGIBLE}
+       ORDER BY embedding <=> $1::vector, chunk_id
+       LIMIT $2`,
+      [vector, POOL, regulationIds],
+    ).then((rows) => rows.filter((row) => Number(row.score) >= minScore)),
+  );
+
+  // Any of the words, ranked by how often and how close together they are.
+  const keyword = query<Row>(
+    `WITH q AS (
+       SELECT to_tsquery('arabic',
+         replace(plainto_tsquery('arabic', $4)::text, ' & ', ' | ')) AS terms
+     )
+     SELECT ${COLUMNS}, 1 - (embedding <=> $1::vector) AS score
+     FROM rag.regulation_chunks, q
+     WHERE ${ELIGIBLE}
+       AND to_tsvector('arabic', chunk_text) @@ q.terms
+     ORDER BY ts_rank_cd(to_tsvector('arabic', chunk_text), q.terms) DESC, chunk_id
+     LIMIT $2`,
+    [vectors[0], POOL, regulationIds, queries.join(" ")],
+  );
+
+  const lists = await Promise.all([...semantic, keyword]);
+
+  const fused = new Map<string, { row: Row; rrf: number; score: number }>();
+  for (const rows of lists) {
+    rows.forEach((row, i) => {
+      const entry = fused.get(row.chunk_id) ?? { row, rrf: 0, score: 0 };
+      entry.rrf += 1 / (RRF_K + i + 1);
+      entry.score = Math.max(entry.score, Number(row.score));
+      fused.set(row.chunk_id, entry);
+    });
+  }
+
+  return [...fused.values()]
+    .sort(
+      (a, b) => b.rrf - a.rrf || a.row.chunk_id.localeCompare(b.row.chunk_id),
+    )
+    .slice(0, topK)
+    .map(({ row, score }) => ({
       chunk_id: row.chunk_id,
       regulation_id: row.regulation_id,
       regulation_title_ar: row.regulation_title_ar,
@@ -99,11 +147,10 @@ export async function searchRegulations(
       page_end: row.page_end,
       official_source_url: row.official_source_url,
       chunk_text: row.chunk_text,
-      score: Number(row.score),
+      score,
       source_blob_path: row.source_blob_path,
       regions: toRegions(row.block_refs),
-    }))
-    .filter((hit) => hit.score >= minScore);
+    }));
 }
 
 interface BlockRef {

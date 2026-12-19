@@ -1,4 +1,5 @@
 import { type ChatMessage, writeAnswer } from "@backend/qa/answer";
+import { rewriteQuestion } from "@backend/qa/rewrite";
 import { type RegulationHit, searchRegulations } from "@backend/qa/search";
 import { z } from "zod";
 
@@ -87,8 +88,10 @@ export async function POST(request: Request) {
 }
 
 async function answer(ask: Ask, signal: AbortSignal) {
+  const extraQueries = await rewriteQuestion(ask.question, signal);
   const hits = await searchRegulations(ask.question, {
     regulationIds: ask.regulation_ids?.length ? ask.regulation_ids : null,
+    extraQueries,
     signal,
   });
   const result = await writeAnswer(ask.question, hits, {
@@ -100,12 +103,13 @@ async function answer(ask: Ask, signal: AbortSignal) {
   // Shown in the `npm run dev` terminal, so "not found" can be explained.
   if (process.env.NODE_ENV !== "production") {
     const top = hits
-      .slice(0, 3)
       .map((hit) => `${hit.chunk_id} ${hit.score.toFixed(2)}`)
       .join(", ");
+    console.info(`[qa] queries: ${JSON.stringify(extraQueries)}`);
     console.info(
-      `[qa] passages=${hits.length} (${top || "none"}) ` +
+      `[qa] passages=${hits.length} (${top || "none"})\n     ` +
         `cited=${result.sources.length}` +
+        (result.dropped ? ` dropped=${result.dropped}` : "") +
         (result.reason ? ` reason=${result.reason}` : ""),
     );
     if (result.reason && result.raw) {
