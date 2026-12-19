@@ -9,13 +9,15 @@ What's real, what's mock, and what to replace. The pages don't need to change: r
 | Submitting: documents and the record    | **Real.** Azure Storage: documents in `raw/requests/submitted_documents/{REQ}/`, record `raw/requests/{REQ}.json`. Contract: [request-json.md](request-json.md). |
 | Request IDs (`REQ-011`, `REQ-012`, ...) | **Real.** PostgreSQL sequence `request_number_seq`, moved past the highest `REQ-` number in storage.                                                             |
 | Drafts and the "My requests" list       | **Real.** PostgreSQL (`request_drafts`, `requests`). Settings: `PG*` in `.env.local`.                                                                            |
+| Saved chats                             | **Real.** PostgreSQL (`chat_conversations`, `chat_messages`). No accounts, so everyone sees every chat. Attached documents aren't kept.                          |
+| Ask TIBYAN (`/officer/assistant`)       | **Needs the API.** The page and `/api/assistant` are ready; set `ASSISTANT_API_URL`. Contract: [assistant-api.md](assistant-api.md).                             |
 
 ## Layout
 
 - `frontend/`: the Next.js app. Run every `npm` command from here.
   - `app/` (routes, `globals.css`, fonts in `app/fonts/thmanyah/`), `components/`, `hooks/`, `styles/`, `messages/` (en/ar text), `i18n/`, `lib/` (UI helpers, browser upload), `config/` (site, roles, typography), `public/`, `proxy.ts` (language routing).
   - `package.json`, `tsconfig.json`, `next.config.mjs`, `eslint.config.mjs` and the other configs.
-- `backend/`: server code, built as part of the app. `azure/`, `requests/` (server actions, store, record, schema), `config/` (requests).
+- `backend/`: server code, built as part of the app. `azure/`, `requests/` (server actions, store, record, schema), `assistant/` (chat API client, saved chats), `config/` (requests).
 - `docs/`: these docs and the `request.json` schema.
 
 Imports: inside the app, `@/` is `frontend/`, `@backend/` is `backend/` and `@docs/` is `docs/`.
@@ -74,4 +76,4 @@ Azure setup: [azure-setup.md](azure-setup.md).
 
 - The AI review, and moving a request to `Needs Adjustment`, `Approved` or `Rejected`.
 - Request detail page.
-- Compliance officer workspace (`/officer` is a placeholder).
+- Compliance officer workspace: the dashboard and regulation upload (both placeholders), opening a request and recording a decision. `/officer/requests` lists real submitted requests.

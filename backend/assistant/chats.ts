@@ -1,0 +1,87 @@
+import "server-only";
+
+import { query, transaction } from "@backend/db";
+
+import type { ChatInfo, ChatSummary, SavedTurn } from "./chat-schema";
+
+/** The latest chats, newest first, without their messages. */
+export async function listChats(): Promise<ChatSummary[]> {
+  return query<ChatSummary>(
+    `SELECT c.id, c.name, c.request_id AS "requestId",
+            c.regulation_ids AS "regulationIds",
+            (SELECT m.question FROM chat_messages m
+             WHERE m.conversation_id = c.id
+             ORDER BY m.created_at LIMIT 1) AS "firstQuestion"
+     FROM chat_conversations c
+     ORDER BY c.updated_at DESC
+     LIMIT 100`,
+  );
+}
+
+export async function getTurns(chatId: string): Promise<SavedTurn[]> {
+  return query<SavedTurn>(
+    `SELECT id, question, file_name AS "fileName", answer AS text,
+            sources, highlights, status, error
+     FROM chat_messages
+     WHERE conversation_id = $1
+     ORDER BY created_at`,
+    [chatId],
+  );
+}
+
+export async function updateChat(chat: ChatInfo) {
+  await query(
+    `UPDATE chat_conversations
+     SET name = $2, request_id = $3, regulation_ids = $4
+     WHERE id = $1`,
+    [chat.id, chat.name, chat.requestId, chat.regulationIds],
+  );
+}
+
+/** Saves a question and its answer, and the chat itself the first time. */
+export async function saveTurn(
+  chat: ChatInfo,
+  turn: SavedTurn,
+  /** The earlier answer, when the question was asked again */
+  replaces: string | null,
+) {
+  await transaction(async (run) => {
+    await run(
+      `INSERT INTO chat_conversations (id, name, request_id, regulation_ids)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE SET updated_at = now()`,
+      [chat.id, chat.name, chat.requestId, chat.regulationIds],
+    );
+    if (replaces) {
+      await run(
+        `DELETE FROM chat_messages WHERE id = $1 AND conversation_id = $2`,
+        [replaces, chat.id],
+      );
+    }
+    await run(
+      `INSERT INTO chat_messages (id, conversation_id, question, file_name,
+                                  answer, sources, highlights, status, error)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO UPDATE
+         SET answer = EXCLUDED.answer, sources = EXCLUDED.sources,
+             highlights = EXCLUDED.highlights, status = EXCLUDED.status,
+             error = EXCLUDED.error
+         WHERE chat_messages.conversation_id = EXCLUDED.conversation_id`,
+      [
+        turn.id,
+        chat.id,
+        turn.question,
+        turn.fileName,
+        turn.text,
+        JSON.stringify(turn.sources),
+        JSON.stringify(turn.highlights),
+        turn.status,
+        turn.error,
+      ],
+    );
+  });
+}
+
+export async function deleteChat(chatId: string) {
+  await query(`DELETE FROM chat_conversations WHERE id = $1`, [chatId]);
+}
