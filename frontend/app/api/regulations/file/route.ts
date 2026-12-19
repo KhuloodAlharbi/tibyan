@@ -37,9 +37,10 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    // Name and message: they never hold the token.
     console.error(
       "[regulations] can't read file:",
-      error instanceof Error ? error.name : "unknown",
+      error instanceof Error ? `${error.name}: ${error.message}` : "unknown",
     );
     return new Response(null, { status: 502 });
   }

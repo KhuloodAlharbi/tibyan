@@ -1,11 +1,16 @@
 // Reads the regulation PDFs (raw/regulations/{regulator}/<file>.pdf) for the
-// viewer. Read only, and nothing outside raw/regulations/.
+// viewer. Read only, and nothing outside raw/regulations/. From the first
+// source that is set:
 //
-// - Azure Storage: same account and container as the rest of the app
-//   (AZURE_STORAGE_ACCOUNT, AZURE_STORAGE_CONTAINER), signed in with
-//   DefaultAzureCredential (`az login` locally, Managed Identity in Azure).
-// - Or a local copy of the files, for development: set REGULATIONS_LOCAL_DIR
-//   to a folder that holds raw/regulations/... .
+// 1. Databricks (REGULATIONS_VOLUME_ROOT): the Unity Catalog volume the
+//    pipeline reads from, through the Files API, with DATABRICKS_HOST and
+//    DATABRICKS_TOKEN. Any regulation the pipeline ingests can be shown,
+//    with nothing to copy.
+// 2. A local folder (REGULATIONS_LOCAL_DIR) holding raw/regulations/...,
+//    for development.
+// 3. Azure Storage: same account and container as the rest of the app
+//    (AZURE_STORAGE_ACCOUNT, AZURE_STORAGE_CONTAINER), signed in with
+//    DefaultAzureCredential (`az login` locally, Managed Identity in Azure).
 
 import "server-only";
 
@@ -16,6 +21,8 @@ import { Readable } from "node:stream";
 
 import { DefaultAzureCredential } from "@azure/identity";
 import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
+
+import { databricksSettings } from "./config";
 
 const ROOT = "raw/regulations/";
 
@@ -55,6 +62,8 @@ export async function openRegulationFile(
       ? [range.start, Math.min(range.end ?? size - 1, size - 1)]
       : null;
 
+  if (volumeRoot()) return readFromVolume(file, size, span);
+
   const full = localPath(file);
   if (full) {
     const stream = createReadStream(
@@ -76,6 +85,15 @@ export async function openRegulationFile(
 }
 
 async function fileSize(file: string): Promise<number | null> {
+  if (volumeRoot()) {
+    const response = await volumeFetch(file, { method: "HEAD" });
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`Databricks Files API returned HTTP ${response.status}`);
+    }
+    return Number(response.headers.get("content-length") ?? NaN) || null;
+  }
+
   const local = localPath(file);
   if (local) {
     const info = await stat(local).catch(() => null);
@@ -88,6 +106,57 @@ async function fileSize(file: string): Promise<number | null> {
     if ((error as { statusCode?: number })?.statusCode === 404) return null;
     throw error;
   }
+}
+
+/** /Volumes/<catalog>/<schema>/<volume>[/...], or null when not set */
+function volumeRoot() {
+  const root = process.env.REGULATIONS_VOLUME_ROOT?.trim().replace(/\/+$/, "");
+  if (!root) return null;
+  if (
+    !/^\/Volumes\/[^/]+\/[^/]+\/[^/]+/.test(root) ||
+    root.split("/").some((part) => part === "." || part === "..")
+  ) {
+    throw new Error(
+      "REGULATIONS_VOLUME_ROOT must look like /Volumes/catalog/schema/volume",
+    );
+  }
+  return root;
+}
+
+/** One call to the Files API for a file under the volume root */
+function volumeFetch(file: string, init: RequestInit) {
+  const { host, token } = databricksSettings();
+  // Each part encoded on its own: file names are Arabic.
+  const encoded = `${volumeRoot()}/${file}`
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+  return fetch(`https://${host}/api/2.0/fs/files${encoded}`, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+}
+
+async function readFromVolume(
+  file: string,
+  size: number,
+  span: [number, number] | null,
+): Promise<RegulationFile | null> {
+  const response = await volumeFetch(file, {
+    method: "GET",
+    headers: span ? { Range: `bytes=${span[0]}-${span[1]}` } : {},
+  });
+  if (response.status === 404) return null;
+  if (!response.ok || !response.body) {
+    throw new Error(`Databricks Files API returned HTTP ${response.status}`);
+  }
+  // If the range was ignored, the whole file came: say so.
+  return {
+    body: response.body,
+    size,
+    range: response.status === 206 ? span : null,
+  };
 }
 
 /** The file in REGULATIONS_LOCAL_DIR, or null when that isn't set */
