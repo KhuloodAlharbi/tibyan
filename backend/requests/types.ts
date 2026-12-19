@@ -50,6 +50,31 @@ export interface RequestSummary {
   submittedAt: string | null;
 }
 
+export type DocumentKind = ExpectedBlob["kind"];
+
+/** One submitted document, as the detail page shows it. No storage path. */
+export interface SubmittedDocument {
+  /** Stored name without extension, e.g. "risk_assessment" */
+  slot: string;
+  kind: DocumentKind;
+  sizeBytes: number;
+}
+
+/** One submitted request, as the detail page shows it. */
+export interface SubmittedRequest {
+  id: string;
+  requestTitle: string;
+  providerName: string;
+  requestDescription: string;
+  /** request_status, e.g. "Pending Review" */
+  requestStatus: string;
+  /** request_date, YYYY-MM-DD (Riyadh) */
+  requestDate: string;
+  /** ISO date-time */
+  submittedAt: string | null;
+  documents: SubmittedDocument[];
+}
+
 export type FailReason = "invalid" | "storage" | "not-found";
 
 export type SaveResult =

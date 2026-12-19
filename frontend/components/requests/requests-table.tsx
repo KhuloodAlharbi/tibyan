@@ -1,4 +1,5 @@
 import type { RequestSummary } from "@backend/requests/types";
+import { Eye } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { AUTH_PRIMARY } from "@/components/auth/auth-ui";
@@ -87,8 +88,17 @@ export function RequestsTable({
                   <StatusBadge status={r.status} />
                 </td>
                 {!readOnly && (
-                  <td className="px-6 py-4 text-end">
-                    {r.status !== "submitted" && (
+                  <td className="px-6 py-4 text-end whitespace-nowrap">
+                    {r.status === "submitted" ? (
+                      <Link
+                        href={`/employee/requests/${r.id}`}
+                        aria-label={t("viewDetailsNamed", { id: r.id })}
+                        className="text-compliant-foreground focus-visible:ring-ring/40 inline-flex items-center gap-1.5 rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
+                      >
+                        <Eye className="size-4 shrink-0" aria-hidden />
+                        {t("viewDetails")}
+                      </Link>
+                    ) : (
                       <Link
                         href={{
                           pathname: "/employee/requests/new",

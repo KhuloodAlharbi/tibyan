@@ -38,6 +38,12 @@ function pool() {
       password: password(),
       ssl: { rejectUnauthorized: true },
       max: 5,
+      // Keep unused connections for 5 minutes (default 10 s): opening one
+      // (network, TLS, sign-in) costs about a second, so pages stay fast
+      // between clicks.
+      idleTimeoutMillis: 5 * 60_000,
+      // Stops idle connections being silently dropped by the network.
+      keepAlive: true,
     });
   }
 
