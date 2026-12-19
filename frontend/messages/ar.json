@@ -447,6 +447,10 @@
       "notConnected": "لم يُربط المساعد بعد، لذا لم يُرسل هذا السؤال."
     },
     "sources": {
+      "issuer": {
+        "SAMA": "ساما",
+        "SDAIA": "سدايا"
+      },
       "article": "المادة {number}",
       "page": "الصفحة {page}",
       "pages": "الصفحات من {start} إلى {end}",

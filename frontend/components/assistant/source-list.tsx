@@ -48,14 +48,21 @@ export function SourceList({
             id={`source-${source.chunk_id}`}
             className="scroll-mt-4"
           >
-            <AccordionTrigger className="gap-3 py-3 hover:no-underline">
+            <AccordionTrigger className="min-w-0 gap-3 py-3 hover:no-underline">
               <span className="bg-compliant-tint text-compliant-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
                 {i + 1}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <bdi className="truncate text-sm font-semibold">
-                  {source.regulation_title_ar || source.regulation_id}
-                </bdi>
+                <span className="flex min-w-0 items-center gap-2">
+                  <bdi className="block min-w-0 truncate text-sm font-semibold">
+                    {source.regulation_title_ar || source.regulation_id}
+                  </bdi>
+                  {source.issuer && (
+                    <span className="text-muted-foreground shrink-0 rounded-full border px-2 py-0.5 text-[11px] leading-none font-medium">
+                      {t(`issuer.${source.issuer}`)}
+                    </span>
+                  )}
+                </span>
                 <span className="text-muted-foreground text-xs">
                   <SourcePlace source={source} />
                 </span>

@@ -126,7 +126,9 @@ export function Composer({
           value={draft}
           rows={1}
           maxLength={2000}
-          dir="auto"
+          // Empty, the field follows the page (the placeholder starts on the
+          // right in Arabic); with text, it follows what was typed.
+          dir={draft ? "auto" : undefined}
           aria-label={t("field")}
           placeholder={t("placeholder")}
           onChange={(event) => setDraft(event.target.value)}

@@ -136,7 +136,21 @@ function toSource(hit: RegulationHit) {
     similarity: hit.score,
     file: hit.file,
     regions: hit.regions,
+    issuer: issuerOf(hit),
   };
+}
+
+/** The regulator folder decides the issuer; the id prefix is the fallback. */
+const ISSUERS = { sama: "SAMA", pdpl: "SDAIA", sdaia: "SDAIA" } as const;
+
+function issuerOf(hit: RegulationHit) {
+  const folder = hit.file?.match(/^raw\/regulations\/([^/]+)\//)?.[1];
+  const prefix = hit.regulation_id.match(/^[A-Za-z]+/)?.[0];
+  for (const key of [folder, prefix]) {
+    const issuer = key && ISSUERS[key.toLowerCase() as keyof typeof ISSUERS];
+    if (issuer) return issuer;
+  }
+  return null;
 }
 
 /** The citation format agreed for the Q&A API. */

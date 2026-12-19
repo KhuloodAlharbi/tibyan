@@ -447,6 +447,10 @@
       "notConnected": "The assistant isn't connected yet, so this question wasn't sent."
     },
     "sources": {
+      "issuer": {
+        "SAMA": "SAMA",
+        "SDAIA": "SDAIA"
+      },
       "article": "Article {number}",
       "page": "Page {page}",
       "pages": "Pages {start} to {end}",

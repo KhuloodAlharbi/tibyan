@@ -35,6 +35,8 @@ export const sourceSchema = z.object({
   file: z.string().nullish(),
   /** Where to highlight the passage in `file` */
   regions: z.array(pdfRegionSchema).nullish(),
+  /** Who issued the regulation: SAMA or SDAIA */
+  issuer: z.enum(["SAMA", "SDAIA"]).nullish().catch(null),
 });
 export type AssistantSource = z.infer<typeof sourceSchema>;
 
