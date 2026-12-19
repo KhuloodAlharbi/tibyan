@@ -1,16 +1,16 @@
 // Reads the regulation PDFs (raw/regulations/{regulator}/<file>.pdf) for the
-// viewer. Read only, and nothing outside raw/regulations/. From the first
-// source that is set:
+// viewer. Read only, and nothing outside raw/regulations/.
 //
-// 1. Databricks (REGULATIONS_VOLUME_ROOT): the Unity Catalog volume the
-//    pipeline reads from, through the Files API, with DATABRICKS_HOST and
-//    DATABRICKS_TOKEN. Any regulation the pipeline ingests can be shown,
-//    with nothing to copy.
-// 2. A local folder (REGULATIONS_LOCAL_DIR) holding raw/regulations/...,
-//    for development.
-// 3. Azure Storage: same account and container as the rest of the app
-//    (AZURE_STORAGE_ACCOUNT, AZURE_STORAGE_CONTAINER), signed in with
-//    DefaultAzureCredential (`az login` locally, Managed Identity in Azure).
+// Where from (REGULATIONS_SOURCE):
+// - "azure" (default, and production): the app's Azure Storage container
+//   (AZURE_STORAGE_ACCOUNT, AZURE_STORAGE_CONTAINER). Signs in with a
+//   read-only SAS if AZURE_REGULATIONS_SAS is set, otherwise with
+//   DefaultAzureCredential (Managed Identity in Azure, `az login` locally).
+//   Never an account key or connection string.
+// - "databricks": the pipeline's Unity Catalog volume
+//   (REGULATIONS_VOLUME_ROOT) through the Files API, with DATABRICKS_HOST and
+//   DATABRICKS_TOKEN.
+// - "local": a folder (REGULATIONS_LOCAL_DIR) that holds raw/regulations/...
 
 import "server-only";
 
@@ -62,10 +62,10 @@ export async function openRegulationFile(
       ? [range.start, Math.min(range.end ?? size - 1, size - 1)]
       : null;
 
-  if (volumeRoot()) return readFromVolume(file, size, span);
+  if (source() === "databricks") return readFromVolume(file, size, span);
 
-  const full = localPath(file);
-  if (full) {
+  if (source() === "local") {
+    const full = localPath(file);
     const stream = createReadStream(
       full,
       span ? { start: span[0], end: span[1] } : {},
@@ -84,8 +84,18 @@ export async function openRegulationFile(
   };
 }
 
+function source() {
+  const value = (process.env.REGULATIONS_SOURCE || "azure")
+    .trim()
+    .toLowerCase();
+  if (value !== "azure" && value !== "databricks" && value !== "local") {
+    throw new Error("REGULATIONS_SOURCE must be azure, databricks or local");
+  }
+  return value;
+}
+
 async function fileSize(file: string): Promise<number | null> {
-  if (volumeRoot()) {
+  if (source() === "databricks") {
     const response = await volumeFetch(file, { method: "HEAD" });
     if (response.status === 404) return null;
     if (!response.ok) {
@@ -94,8 +104,8 @@ async function fileSize(file: string): Promise<number | null> {
     return Number(response.headers.get("content-length") ?? NaN) || null;
   }
 
-  const local = localPath(file);
-  if (local) {
+  if (source() === "local") {
+    const local = localPath(file);
     const info = await stat(local).catch(() => null);
     return info?.isFile() ? info.size : null;
   }
@@ -108,10 +118,10 @@ async function fileSize(file: string): Promise<number | null> {
   }
 }
 
-/** /Volumes/<catalog>/<schema>/<volume>[/...], or null when not set */
+/** /Volumes/<catalog>/<schema>/<volume>[/...] */
 function volumeRoot() {
   const root = process.env.REGULATIONS_VOLUME_ROOT?.trim().replace(/\/+$/, "");
-  if (!root) return null;
+  if (!root) throw new Error("Set REGULATIONS_VOLUME_ROOT (see .env.example).");
   if (
     !/^\/Volumes\/[^/]+\/[^/]+\/[^/]+/.test(root) ||
     root.split("/").some((part) => part === "." || part === "..")
@@ -159,10 +169,11 @@ async function readFromVolume(
   };
 }
 
-/** The file in REGULATIONS_LOCAL_DIR, or null when that isn't set */
+/** The file in REGULATIONS_LOCAL_DIR */
 function localPath(file: string) {
   const localDir = process.env.REGULATIONS_LOCAL_DIR;
-  if (!localDir) return null;
+  if (!localDir)
+    throw new Error("Set REGULATIONS_LOCAL_DIR (see .env.example).");
   const base = path.resolve(localDir);
   const full = path.resolve(base, ...file.split("/"));
   if (!full.startsWith(base + path.sep)) {
@@ -186,12 +197,22 @@ function container() {
     const name = process.env.AZURE_STORAGE_CONTAINER;
     if (!account || !name) {
       throw new Error(
-        "Set AZURE_STORAGE_ACCOUNT and AZURE_STORAGE_CONTAINER, or REGULATIONS_LOCAL_DIR (see .env.example).",
+        "Set AZURE_STORAGE_ACCOUNT and AZURE_STORAGE_CONTAINER (see .env.example).",
       );
     }
-    g.tibyanRegulations = new BlobServiceClient(
-      `https://${account}.blob.core.windows.net`,
-      new DefaultAzureCredential(),
+    const url = `https://${account}.blob.core.windows.net`;
+    // A read-only SAS ("?sv=...&sp=rl&..."), or the signed-in identity.
+    const sas = process.env.AZURE_REGULATIONS_SAS?.trim().replace(/^\?/, "");
+    const permissions = sas && new URLSearchParams(sas).get("sp");
+    if (sas && (!permissions || /[^rl]/.test(permissions))) {
+      throw new Error(
+        "AZURE_REGULATIONS_SAS must be read only (sp=r or sp=rl).",
+      );
+    }
+    g.tibyanRegulations = (
+      sas
+        ? new BlobServiceClient(`${url}?${sas}`)
+        : new BlobServiceClient(url, new DefaultAzureCredential())
     ).getContainerClient(name);
   }
   return g.tibyanRegulations;
