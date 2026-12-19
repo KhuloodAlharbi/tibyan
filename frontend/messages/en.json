@@ -447,23 +447,29 @@
       "notConnected": "The assistant isn't connected yet, so this question wasn't sent."
     },
     "sources": {
+      "issuer": {
+        "SAMA": "SAMA",
+        "SDAIA": "SDAIA"
+      },
       "article": "Article {number}",
       "page": "Page {page}",
       "pages": "Pages {start} to {end}",
       "relevance": "Relevance",
-      "official": "Open the official text"
-    },
-    "map": {
-      "label": "Map of questions, articles and regulations",
-      "question": "Question {number}",
-      "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out",
-      "reset": "Reset the map",
-      "legend": {
-        "question": "Question",
-        "regulation": "Regulation",
-        "article": "Article, by relevance"
-      }
+      "official": "Open the official text",
+      "showInPdf": "Show in the regulation",
+      "hidePdf": "Hide the regulation",
+      "pdfPage": "Page {page} of {total}",
+      "pdfLoading": "Opening the regulation…",
+      "pdfCantOpen": "The regulation file couldn't be opened.",
+      "pdfOpenFull": "Open the full file",
+      "pdfPrevious": "Previous page",
+      "pdfNext": "Next page",
+      "pdfHighlighted": "Pages with the passage",
+      "pdfImage": "Page {page} of the regulation, with the passage highlighted",
+      "pdfExpand": "Expand",
+      "pdfZoomIn": "Zoom in",
+      "pdfZoomOut": "Zoom out",
+      "pdfClose": "Close"
     },
     "document": {
       "none": "Attach a document to see it here with the important parts highlighted.",

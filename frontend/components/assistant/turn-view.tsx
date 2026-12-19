@@ -39,7 +39,8 @@ export function TurnView({
 
   return (
     <article className="flex flex-col gap-4">
-      <div className="bg-info-tint ms-auto flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-ee-sm px-4 py-3">
+      {/* The question sits on the right in both languages, as in chat apps. */}
+      <div className="bg-info-tint ml-auto flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-sm px-4 py-3">
         <h3 dir="auto" className="font-medium whitespace-pre-line">
           {turn.question}
         </h3>
