@@ -36,8 +36,10 @@ export interface RegulationHit {
   chunk_text: string;
   /** Best cosine similarity to the question or a rewrite, 0 to 1 */
   score: number;
-  /** raw/regulations/{regulator}/<file>.pdf */
+  /** raw/regulations/{regulator}/<file>.pdf, as the pipeline recorded it */
   source_blob_path: string | null;
+  /** The PDF in storage: the original file name in the same folder */
+  file: string | null;
   regions: PdfRegion[];
 }
 
@@ -53,6 +55,7 @@ interface Row {
   chunk_text: string;
   score: number;
   source_blob_path: string | null;
+  source_file: string | null;
   block_refs: unknown;
   document_id: string | null;
   chunk_index: number | null;
@@ -61,6 +64,7 @@ interface Row {
 const COLUMNS = `chunk_id, regulation_id, regulation_title_ar, article_label,
   article_number, page_start, page_end, official_source_url, chunk_text,
   metadata ->> 'source_blob_path' AS source_blob_path,
+  metadata ->> 'source_file' AS source_file,
   coalesce(metadata -> 'block_refs', metadata -> 'block_refs_json') AS block_refs,
   metadata ->> 'document_id' AS document_id,
   (metadata ->> 'chunk_index')::int AS chunk_index`;
@@ -155,8 +159,22 @@ export async function searchRegulations(
     chunk_text: row.chunk_text,
     score: top[i].score,
     source_blob_path: row.source_blob_path,
+    file: storedFile(row),
     regions: toRegions(row.block_refs),
   }));
+}
+
+/**
+ * The pipeline records source_blob_path with a hash added to the name
+ * (<name>_92cc8c22.pdf), but the PDF is stored under its original name
+ * (source_file) in that folder.
+ */
+function storedFile(row: Row) {
+  const path = row.source_blob_path;
+  const name = row.source_file;
+  if (!path) return null;
+  if (!name || name.includes("/") || !/\.pdf$/i.test(name)) return path;
+  return `${path.slice(0, path.lastIndexOf("/") + 1)}${name}`;
 }
 
 /** "...as follows:" with the list in the next chunk */

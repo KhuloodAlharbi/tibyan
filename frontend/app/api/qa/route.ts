@@ -134,7 +134,7 @@ function toSource(hit: RegulationHit) {
     chunk_text: toPlainText(hit.chunk_text),
     // Extra fields, ignored by the page for now: where to highlight.
     similarity: hit.score,
-    file: hit.source_blob_path,
+    file: hit.file,
     regions: hit.regions,
   };
 }
@@ -148,7 +148,7 @@ function toCitation(hit: RegulationHit) {
     regulation_title: hit.regulation_title_ar ?? hit.regulation_id,
     article_label: hit.article_label,
     chunk_text: toPlainText(hit.chunk_text),
-    file: hit.source_blob_path,
+    file: hit.file,
     page: first?.page ?? hit.page_start,
     page_width_pt: first?.page_width_pt ?? null,
     page_height_pt: first?.page_height_pt ?? null,

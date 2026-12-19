@@ -55,7 +55,15 @@ export async function openRegulationFile(
 ): Promise<RegulationFile | null> {
   if (!isRegulationPath(file)) throw new Error("Invalid regulation path");
 
-  const size = await fileSize(file);
+  // The first name that exists (see otherNames).
+  let size: number | null = null;
+  for (const name of [file, ...otherNames(file)]) {
+    size = await fileSize(name);
+    if (size !== null) {
+      file = name;
+      break;
+    }
+  }
   if (size === null) return null;
   const span: [number, number] | null =
     range && range.start < size
@@ -82,6 +90,23 @@ export async function openRegulationFile(
     size,
     range: span,
   };
+}
+
+/**
+ * Names the same PDF may be stored under. Paths recorded by the pipeline
+ * end with a hash (<name>_92cc8c22.pdf) and use "_" for spaces, but the
+ * files keep their original names.
+ */
+export function otherNames(file: string): string[] {
+  const folder = file.slice(0, file.lastIndexOf("/") + 1);
+  const name = file.slice(folder.length);
+  const unhashed = name.replace(/_[0-9a-f]{8}(\.pdf)$/i, "$1");
+  const names = [
+    unhashed,
+    unhashed.replace(/_/g, " "),
+    name.replace(/_/g, " "),
+  ];
+  return [...new Set(names.map((n) => folder + n))].filter((n) => n !== file);
 }
 
 function source() {
