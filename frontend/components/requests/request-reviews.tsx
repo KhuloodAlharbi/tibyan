@@ -1,69 +1,29 @@
 "use client";
 
 import type { RequestSummary } from "@backend/requests/types";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import {
-  Approved,
-  Decision,
-  Gap,
-  NoRequests,
-  Request,
-  Revision,
-} from "@/components/brand/elements";
+import { NoRequests, Request } from "@/components/brand/elements";
 import type { RequestStatus } from "@/components/brand/status-badge";
-import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { RequestsTable } from "./requests-table";
+import { StageCount, STAGES } from "./stages";
 
-// The review doesn't set the last three yet, so they stay at 0 for now.
-const STAGES = [
-  {
-    status: "submitted",
-    key: "submitted",
-    Icon: Decision,
-    tone: "bg-info-tint",
-    bar: "bg-brand-navy",
-  },
-  {
-    status: "needs-review",
-    key: "needsReview",
-    Icon: Revision,
-    tone: "bg-review-tint",
-    bar: "bg-review",
-  },
-  {
-    status: "compliant",
-    key: "compliant",
-    Icon: Approved,
-    tone: "bg-compliant-tint",
-    bar: "bg-compliant",
-  },
-  {
-    status: "non-compliant",
-    key: "nonCompliant",
-    Icon: Gap,
-    tone: "bg-noncompliant-tint",
-    bar: "bg-noncompliant",
-  },
-] as const satisfies {
-  status: RequestStatus;
-  key: string;
-  Icon: typeof Request;
-  tone: string;
-  bar: string;
-}[];
-
-export function RequestReviews({ requests }: { requests: RequestSummary[] }) {
+export function RequestReviews({
+  requests,
+  initialFilter = null,
+}: {
+  requests: RequestSummary[];
+  initialFilter?: RequestStatus | null;
+}) {
   const t = useTranslations("officer.requests");
   const status = useTranslations("status");
-  const locale = useLocale();
-  const [filter, setFilter] = useState<RequestStatus | null>(null);
+  const [filter, setFilter] = useState<RequestStatus | null>(initialFilter);
 
   const withStatus = (wanted: RequestStatus) =>
-    requests.filter((r) => (r.status as RequestStatus) === wanted);
+    requests.filter((r) => r.status === wanted);
   const shown = filter ? withStatus(filter) : requests;
   const options = [
     {
@@ -104,23 +64,12 @@ export function RequestReviews({ requests }: { requests: RequestSummary[] }) {
                 active ? "shadow-lg" : "shadow-sm hover:shadow-md",
               )}
             >
-              <span
-                aria-hidden
-                className={cn(
-                  "flex size-11 shrink-0 items-center justify-center rounded-xl",
-                  option.tone,
-                )}
-              >
-                <option.Icon className="size-6" label={null} />
-              </span>
-              <span className="flex min-w-0 flex-col">
-                <span className="text-2xl leading-7 font-semibold tabular-nums">
-                  {formatNumber(locale, option.count)}
-                </span>
-                <span className="text-muted-foreground text-sm">
-                  {option.label}
-                </span>
-              </span>
+              <StageCount
+                Icon={option.Icon}
+                tone={option.tone}
+                count={option.count}
+                label={option.label}
+              />
               <span
                 aria-hidden
                 className={cn(
@@ -135,7 +84,7 @@ export function RequestReviews({ requests }: { requests: RequestSummary[] }) {
       </div>
 
       {shown.length > 0 ? (
-        <RequestsTable requests={shown} readOnly />
+        <RequestsTable requests={shown} officer />
       ) : (
         <section className="bg-card flex flex-col items-center gap-4 rounded-2xl border px-6 py-14 text-center">
           <NoRequests className="h-auto w-48" label={null} />

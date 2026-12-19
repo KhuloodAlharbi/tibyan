@@ -35,7 +35,7 @@ export default async function Page({ params }: Props) {
       connected={isAssistantConnected()}
       chats={chats}
       requests={requests
-        .filter((r) => r.status === "submitted")
+        .filter((r) => r.status !== "draft" && r.status !== "uploading")
         .map((r) => ({ id: r.id, title: r.requestTitle }))}
       regulations={regulations}
     />

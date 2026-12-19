@@ -1,8 +1,8 @@
-import type { ChatInfo, SavedTurn } from "@backend/assistant/chat-schema";
+import type { ChatInfo, LoadedTurn } from "@backend/assistant/chat-schema";
 
 /** A question and its answer, which may still be arriving. */
-export interface Turn extends Omit<SavedTurn, "status"> {
-  status: SavedTurn["status"] | "streaming";
+export interface Turn extends Omit<LoadedTurn, "status"> {
+  status: LoadedTurn["status"] | "streaming";
 }
 
 export interface Conversation extends ChatInfo {

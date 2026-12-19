@@ -1,5 +1,6 @@
 import { listRequests } from "@backend/requests/store";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Suspense } from "react";
 
@@ -35,5 +36,7 @@ export default async function Page({ params }: Props) {
 }
 
 async function Requests() {
+  // Read on every visit, not once at build time.
+  await connection();
   return <RequestsTable requests={await listRequests()} />;
 }

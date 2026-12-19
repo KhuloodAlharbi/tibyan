@@ -1,10 +1,11 @@
-// Azure Storage access for submitted requests. Server only.
+// Azure Storage access for submitted requests and regulation uploads. Server only.
 //
 // - Signs in with DefaultAzureCredential (`az login` locally, Managed Identity
 //   in Azure). Never account keys or connection strings.
 // - Request JSON files are stored under raw/requests/{requestId}.json.
 // - Supporting documents are stored under
 //   raw/requests/submitted_documents/{requestId}/.
+// - New regulation PDFs are added under raw/regulations/{group}/.
 // - Never log SAS URLs or tokens. Log error codes only (see `storageError`).
 
 import "server-only";
@@ -19,6 +20,7 @@ import {
   type UserDelegationKey,
 } from "@azure/storage-blob";
 import { requestConfig } from "@backend/config/requests";
+import { regulationConfig } from "@backend/regulations/config";
 
 const ROOT = requestConfig.storage.root;
 const DOCUMENTS_ROOT = `${ROOT}submitted_documents/`;
@@ -339,6 +341,67 @@ export async function writeNewJson(path: string, text: string) {
       ifNoneMatch: "*",
     },
   });
+}
+
+/** The regulation PDFs. `sha256` is known only for files added by the app. */
+export async function listRegulationBlobs() {
+  const files: {
+    path: string;
+    size: number;
+    modifiedAt: Date;
+    sha256: string | null;
+  }[] = [];
+
+  for await (const item of client().container.listBlobsFlat({
+    prefix: regulationConfig.root,
+    includeMetadata: true,
+  })) {
+    files.push({
+      path: item.name,
+      size: item.properties.contentLength ?? 0,
+      modifiedAt: item.properties.lastModified,
+      sha256: item.metadata?.sha256 ?? null,
+    });
+  }
+
+  return files;
+}
+
+/**
+ * Adds a regulation PDF. The file appears only once it's complete, and an
+ * existing one is never replaced: false if the name is taken.
+ */
+export async function writeNewRegulation(
+  path: string,
+  body: Buffer,
+  sha256: string,
+) {
+  const [group, name, ...rest] = path
+    .slice(regulationConfig.root.length)
+    .split("/");
+
+  if (
+    !path.startsWith(regulationConfig.root) ||
+    !regulationConfig.groups.some((g) => g === group) ||
+    !/^[^\\]+\.pdf$/.test(name ?? "") ||
+    rest.length > 0
+  ) {
+    throw new Error("Invalid regulation path.");
+  }
+
+  try {
+    await client()
+      .container.getBlockBlobClient(path)
+      .uploadData(body, {
+        blobHTTPHeaders: { blobContentType: "application/pdf" },
+        metadata: { sha256 },
+        conditions: { ifNoneMatch: "*" },
+      });
+    return true;
+  } catch (error) {
+    if (statusOf(error) === 409 || statusOf(error) === 412) return false;
+    throw error;
+  }
 }
 
 /** Safe to log: status and error code only, never URLs or tokens. */

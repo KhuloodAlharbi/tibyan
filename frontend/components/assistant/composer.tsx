@@ -72,7 +72,7 @@ export function Composer({
         attach(event.dataTransfer.files[0]);
       }}
       className={cn(
-        "bg-card focus-within:border-brand-teal flex flex-col gap-2 rounded-2xl border p-2 shadow-md transition-colors",
+        "section-light bg-card focus-within:border-brand-teal flex flex-col gap-2 rounded-2xl border p-2 shadow-md transition-colors",
         dragging && "border-brand-teal bg-compliant-tint",
       )}
     >

@@ -15,7 +15,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
-import { LogoNavy } from "@/components/brand/elements";
+import { Wordmark } from "@/components/brand/elements";
 import { LanguageSwitcher } from "@/components/landing/language-switcher";
 import type { Role } from "@/config/roles";
 import { siteConfig } from "@/config/site";
@@ -57,11 +57,11 @@ export function PortalShell({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const items = NAV[role];
-  // A request's detail page (/employee/requests/REQ-011) is under My requests.
+  // A request's detail page (/employee/requests/REQ-011) is under its list.
   const isActive = (href: string) =>
     href === pathname ||
-    (href === "/employee/requests" &&
-      /^\/employee\/requests\/REQ-\d+$/.test(pathname));
+    (href.endsWith("/requests") &&
+      /^\/REQ-\d+$/.test(pathname.replace(href, "")));
   const current = items.find((item) => isActive(item.href));
 
   // Close the mobile menu on navigation.
@@ -86,13 +86,13 @@ export function PortalShell({
 
   const sidebar = (
     <div className="flex h-full flex-col gap-6 p-4">
-      <div className="flex flex-col items-start gap-3 px-2 pt-2">
+      <div className="flex flex-col items-start gap-5 px-2 pt-2">
         <Link
           href="/"
           aria-label={t("homeLink")}
           className="focus-visible:ring-ring/40 rounded-md outline-none focus-visible:ring-[3px]"
         >
-          <LogoNavy className="h-auto w-28" alt={t("brand")} />
+          <Wordmark className="h-16 w-auto" label={null} />
         </Link>
         <span className="bg-secondary text-primary rounded-full px-3 py-1 text-xs font-semibold tracking-wide uppercase">
           {t(PORTAL_NAME[role])}

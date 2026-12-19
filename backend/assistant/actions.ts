@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   type ChatInfo,
   chatInfoSchema,
+  type LoadedTurn,
   type SavedTurn,
   savedTurnSchema,
 } from "./chat-schema";
@@ -24,7 +25,7 @@ async function attempt(change: () => Promise<void>) {
 /** A chat's messages, or null if they can't be read. */
 export async function loadTurnsAction(
   chatId: string,
-): Promise<SavedTurn[] | null> {
+): Promise<LoadedTurn[] | null> {
   try {
     return await getTurns(z.uuid().parse(chatId));
   } catch (error) {

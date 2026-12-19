@@ -68,6 +68,15 @@ Azure setup: [azure-setup.md](azure-setup.md).
 - Each document shows in the page (PDF in the browser's viewer, image as a picture), one tab at a time, with "Open in new tab".
 - The file comes from `GET /api/requests/{request_id}/documents/{slot}`, which redirects to a new user delegation SAS link: that file only, **read only**, HTTPS, 5 minutes, shown inline. A new link on every request; the page never holds one. Originals are never changed.
 
+## The officer's decision
+
+`/officer/requests/{request_id}` shows the same details and documents, with a form to approve, reject or ask for changes.
+
+- `decideAction` (`backend/requests/review-actions.ts`) saves a row in `request_decisions` and the new `requests.request_status` in one transaction. Migration: `005_request_decisions.sql`.
+- Asking for changes and rejecting need a note. The employee sees the latest decision and its note on the request.
+- `Approved` and `Rejected` are final. A request in `Needs Adjustment` can still be decided.
+- The status changes in PostgreSQL only: `raw/requests/{REQ}.json` stays as it was submitted.
+
 ## Rules the server must enforce
 
 - **No accounts.** The Get started page (`/get-started`) asks "Bank employee or Compliance officer?" and opens that portal. Nothing is stored, and any page is open to anyone.
@@ -82,5 +91,6 @@ Azure setup: [azure-setup.md](azure-setup.md).
 
 ## Still to build
 
-- The AI review, and moving a request to `Needs Adjustment`, `Approved` or `Rejected`.
-- Compliance officer workspace: the dashboard and regulation upload (both placeholders), opening a request and recording a decision. `/officer/requests` lists real submitted requests.
+- The AI review.
+- Resubmitting a request after the officer asks for changes. The employee sees the note but can't edit the request yet.
+- Starting the pipeline for a new regulation. The officer's Regulations page saves the PDF in `raw/regulations/{sama,pdpl}/` and shows it as ready once `rag.regulation_chunks` has its passages. The app assumes the Databricks pipeline starts by itself when a file arrives; this isn't confirmed.

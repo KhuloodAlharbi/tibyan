@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
-import { CheckPattern, LogoWhite } from "@/components/brand/elements";
+import { CheckPattern, Wordmark } from "@/components/brand/elements";
 import { DisplayHeading } from "@/components/typography/arabic-display";
 import { arabicDisplay } from "@/config/typography";
 import { Link } from "@/i18n/navigation";
@@ -37,7 +37,11 @@ export function AuthShell({ children }: { children: ReactNode }) {
             aria-label={common("homeLink")}
             className="focus-visible:ring-brand-teal w-fit rounded-md focus-visible:ring-2 focus-visible:outline-none"
           >
-            <LogoWhite className="h-12 w-auto lg:h-14" alt={common("brand")} />
+            <Wordmark
+              tone="navy"
+              className="h-15 w-auto lg:h-18"
+              label={null}
+            />
           </Link>
 
           <div className="flex flex-col gap-4">

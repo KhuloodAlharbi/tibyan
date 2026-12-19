@@ -1,8 +1,6 @@
 // TIBYAN brand elements: logos, icons, patterns and illustrations.
 // tone="light" draws navy (for white backgrounds), tone="navy" draws white.
-// Logos are the original PNGs in public/brand/; never redraw the Arabic wordmark.
 
-import Image from "next/image";
 import { useId } from "react";
 
 /**
@@ -44,52 +42,61 @@ export function LogoMark({
   );
 }
 
-/*
- * Original wordmark PNGs are 234x132. Never render them wider than 234px and
- * never upscale them with filters.
- * TODO: get a high-resolution or SVG logo from the designer for the hero and
- * any large display.
+/**
+ * The wordmark set in Thmanyah Sans: sharp at any size. It is live text
+ * because the font's license doesn't allow converting it to outlines.
+ * Set the height with className; the width follows.
  */
-const LOGO_WIDTH = 234;
-const LOGO_HEIGHT = 132;
-
-/** Navy wordmark on transparent background, for white/light surfaces. */
-export function LogoNavy({
-  className = "w-40 h-auto",
-  alt = "TIBYAN",
+export function Wordmark({
+  className = "h-16 w-auto",
+  tone = "light",
+  label,
 }: {
   className?: string;
-  /** Pass the translated brand name on Arabic pages */
-  alt?: string;
+  tone?: "light" | "navy";
+  /** Accessible name; null = decorative */
+  label?: ElementLabel;
 }) {
   return (
-    <Image
-      src="/brand/tibyan-logo-navy.png"
-      alt={alt}
-      width={LOGO_WIDTH}
-      height={LOGO_HEIGHT}
-      className={className}
-    />
-  );
-}
-
-/** White wordmark on transparent background, for navy surfaces. */
-export function LogoWhite({
-  className = "w-40 h-auto",
-  alt = "TIBYAN",
-}: {
-  className?: string;
-  /** Pass the translated brand name on Arabic pages */
-  alt?: string;
-}) {
-  return (
-    <Image
-      src="/brand/tibyan-logo-white.png"
-      alt={alt}
-      width={LOGO_WIDTH}
-      height={LOGO_HEIGHT}
-      className={className}
-    />
+    <svg
+      viewBox="-3 11 237 140"
+      fill="currentColor"
+      {...svgA11y(label, "TIBYAN")}
+      className={`font-sans ${className} ${tone === "navy" ? "text-white" : "text-brand-navy"}`}
+    >
+      {/* The last letter is the dotless noon: the check stands for its dot.
+          The kashida before the alef is two tatweels, as in the headlines. */}
+      <text
+        x="231"
+        y="88"
+        direction="rtl"
+        textAnchor="start"
+        fontSize="100"
+        fontWeight="700"
+      >
+        تِبيّــاں
+      </text>
+      <path
+        d="m15 34 10 10 19-21"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="text-brand-teal"
+      />
+      <text
+        x="116"
+        y="149"
+        direction="ltr"
+        textAnchor="middle"
+        fontSize="24"
+        fontWeight="500"
+        textLength="150"
+      >
+        TIBYAN
+      </text>
+    </svg>
   );
 }
 
@@ -676,16 +683,20 @@ export function Submit({
     >
       <rect x="58" y="20" width="92" height="124" rx="6" />
       <path d="M76 44h46m-46 14h56m-56 14h37M76 99h30m-30 13h47m-47 13h36" />
-      <path d="M161 40h44m-10-10 10 10-10 10" />
-      <rect x="181" y="72" width="62" height="65" rx="5" />
-      <path d="M195 91h34m-34 12h23m-23 12h29" />
-      <circle
-        cx="52"
-        cy="125"
-        r="21"
-        className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
-      />
-      <path d="M52 134v-18m-7 7 7-7 7 7" />
+      <path data-m="nudge" d="M161 40h44m-10-10 10 10-10 10" />
+      <g data-m="float">
+        <rect x="181" y="72" width="62" height="65" rx="5" />
+        <path d="M195 91h34m-34 12h23m-23 12h29" />
+      </g>
+      <g data-m="badge">
+        <circle
+          cx="52"
+          cy="125"
+          r="21"
+          className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
+        />
+        <path d="M52 134v-18m-7 7 7-7 7 7" />
+      </g>
     </svg>
   );
 }
@@ -746,16 +757,20 @@ export function Officer({
     >
       <rect x="63" y="28" width="93" height="116" rx="6" />
       <path d="M80 50h56m-56 14h39m-39 14h51m-51 14h32" />
-      <path d="m206 48 39 13v31c0 26-39 48-39 48s-39-22-39-48V61z" />
-      <path d="m189 90 12 12 23-27" />
+      <g data-m="float">
+        <path d="m206 48 39 13v31c0 26-39 48-39 48s-39-22-39-48V61z" />
+        <path data-m="pulse" d="m189 90 12 12 23-27" />
+      </g>
       <path d="M79 116h39m-39 12h26" />
-      <circle
-        cx="146"
-        cy="125"
-        r="17"
-        className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
-      />
-      <path d="m139 125 5 5 9-11" className="text-brand-teal" />
+      <g data-m="badge">
+        <circle
+          cx="146"
+          cy="125"
+          r="17"
+          className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
+        />
+        <path d="m139 125 5 5 9-11" className="text-brand-teal" />
+      </g>
     </svg>
   );
 }
@@ -850,14 +865,18 @@ export function ReviewRunning({
       className={`${className} ${tone === "navy" ? "text-white" : "text-brand-navy"}`}
     >
       <rect x="69" y="29" width="78" height="100" rx="6" />
-      <path d="M84 51h47m-47 14h36m-36 15h45M53 90h109" />
+      <path d="M84 51h47m-47 14h36m-36 15h45" />
+      <path data-m="scan" d="M53 90h109" />
       <circle
         cx="146"
         cy="111"
         r="22"
         className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
       />
-      <path d="M133 111a13 13 0 0 1 22-9m-3-5 3 5-6 1M159 111a13 13 0 0 1-22 9m3 5-3-5 6-1" />
+      <path
+        data-m="turn"
+        d="M133 111a13 13 0 0 1 22-9m-3-5 3 5-6 1M159 111a13 13 0 0 1-22 9m3 5-3-5 6-1"
+      />
       <path d="M47 132h126" opacity="0.25" />
     </svg>
   );

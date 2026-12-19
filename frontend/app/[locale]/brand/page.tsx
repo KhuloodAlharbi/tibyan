@@ -40,7 +40,7 @@ const GROUPS: {
   {
     key: "logo",
     entries: [
-      { name: "LogoNavy / LogoWhite" },
+      { name: "Wordmark" },
       { name: "LogoMark", El: E.LogoMark, className: "size-20" },
       { name: "Favicon32", El: E.Favicon32 },
       { name: "Favicon16", El: E.Favicon16 },
@@ -229,9 +229,9 @@ export default async function BrandPage({ params }: Props) {
                             label={labels(name as "Request")}
                           />
                         ) : bg.tone === "light" ? (
-                          <E.LogoNavy alt={common("brand")} />
+                          <E.Wordmark label={common("brand")} />
                         ) : (
-                          <E.LogoWhite alt={common("brand")} />
+                          <E.Wordmark tone="navy" label={common("brand")} />
                         )}
                         <span
                           className={cn("text-[10px]", labelClass(bg.tone))}
