@@ -2,6 +2,17 @@
 // Documented for the API side in docs/assistant-api.md.
 import { z } from "zod";
 
+/** Where a passage is in its PDF, on one page (from the chunk's block_refs) */
+export const pdfRegionSchema = z.object({
+  /** 1 = first page */
+  page: z.number().int().min(1),
+  page_width_pt: z.number().positive(),
+  page_height_pt: z.number().positive(),
+  /** [x0, y0, x1, y1] in PDF points, origin top-left */
+  bboxes: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])),
+});
+export type PdfRegion = z.infer<typeof pdfRegionSchema>;
+
 /**
  * One retrieved passage. Field names match `RerankedResult` in the retrieval
  * notebook, so its results can be sent as they are.
@@ -20,6 +31,10 @@ export const sourceSchema = z.object({
   reranker_score: z.number().nullish(),
   /** The exact words the answer relies on, copied from chunk_text */
   quote: z.string().nullish(),
+  /** The regulation PDF: raw/regulations/{regulator}/<file>.pdf */
+  file: z.string().nullish(),
+  /** Where to highlight the passage in `file` */
+  regions: z.array(pdfRegionSchema).nullish(),
 });
 export type AssistantSource = z.infer<typeof sourceSchema>;
 

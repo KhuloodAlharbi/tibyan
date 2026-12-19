@@ -451,19 +451,17 @@
       "page": "الصفحة {page}",
       "pages": "الصفحات من {start} إلى {end}",
       "relevance": "درجة الصلة",
-      "official": "فتح النص الرسمي"
-    },
-    "map": {
-      "label": "خريطة الأسئلة والمواد والأنظمة",
-      "question": "السؤال {number}",
-      "zoomIn": "تكبير",
-      "zoomOut": "تصغير",
-      "reset": "إعادة ضبط الخريطة",
-      "legend": {
-        "question": "سؤال",
-        "regulation": "نظام",
-        "article": "مادة، حسب درجة الصلة"
-      }
+      "official": "فتح النص الرسمي",
+      "showInPdf": "عرض في النظام",
+      "hidePdf": "إخفاء النظام",
+      "pdfPage": "الصفحة {page} من {total}",
+      "pdfLoading": "جارٍ فتح النظام…",
+      "pdfCantOpen": "تعذّر فتح ملف النظام.",
+      "pdfOpenFull": "فتح الملف كاملاً",
+      "pdfPrevious": "الصفحة السابقة",
+      "pdfNext": "الصفحة التالية",
+      "pdfHighlighted": "صفحات النص",
+      "pdfImage": "صفحة {page} من النظام، مع تظليل النص"
     },
     "document": {
       "none": "أرفق مستنداً لعرضه هنا مع تمييز الأجزاء المهمة.",

@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/accordion";
 import { formatNumber } from "@/lib/format";
 
+import { RegulationPdf } from "./regulation-pdf";
+
 /** The passages behind one answer, best match first. */
 export function SourceList({
   sources,
@@ -81,6 +83,9 @@ export function SourceList({
               >
                 <Passage text={source.chunk_text} quote={source.quote} />
               </p>
+              {source.file && source.regions?.length ? (
+                <RegulationPdf file={source.file} regions={source.regions} />
+              ) : null}
               {source.official_source_url &&
                 /^https?:\/\//i.test(source.official_source_url) && (
                   <a
