@@ -91,11 +91,28 @@ async function answer(ask: Ask, signal: AbortSignal) {
     regulationIds: ask.regulation_ids?.length ? ask.regulation_ids : null,
     signal,
   });
-  return writeAnswer(ask.question, hits, {
+  const result = await writeAnswer(ask.question, hits, {
     history: ask.history as ChatMessage[],
     language: ask.language,
     signal,
   });
+
+  // Shown in the `npm run dev` terminal, so "not found" can be explained.
+  if (process.env.NODE_ENV !== "production") {
+    const top = hits
+      .slice(0, 3)
+      .map((hit) => `${hit.chunk_id} ${hit.score.toFixed(2)}`)
+      .join(", ");
+    console.info(
+      `[qa] passages=${hits.length} (${top || "none"}) ` +
+        `cited=${result.sources.length}` +
+        (result.reason ? ` reason=${result.reason}` : ""),
+    );
+    if (result.reason && result.raw) {
+      console.info(`[qa] model reply: ${result.raw.slice(0, 600)}`);
+    }
+  }
+  return result;
 }
 
 /** A source for the chat page (backend/assistant/types.ts), plus PDF boxes. */
