@@ -1,20 +1,16 @@
 "use client";
 
 import type { ChatSummary } from "@backend/assistant/chat-schema";
-import type {
-  AssistantSource,
-  RegulationOption,
-} from "@backend/assistant/types";
+import type { RegulationOption } from "@backend/assistant/types";
 import { PanelLeft, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Notice } from "@/components/auth/auth-ui";
 import { CheckCite, DataPattern } from "@/components/brand/elements";
 import { Button } from "@/components/ui/button";
 import Glow from "@/components/ui/glow";
 import type { Locale } from "@/i18n/routing";
-import { buildGraph } from "@/lib/assistant/map-layout";
 import { useConversations } from "@/lib/assistant/use-conversations";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +21,6 @@ import {
   type RequestOption,
 } from "./conversation-sidebar";
 import { DocumentView } from "./document-view";
-import { EvidenceMap } from "./evidence-map";
 import { SourceList } from "./source-list";
 import { TurnView } from "./turn-view";
 
@@ -75,33 +70,6 @@ export function AssistantWorkspace({
   const highlights =
     shown && file && shown.fileName === file.name ? shown.highlights : [];
 
-  // Rebuilt only when sources change, not with every word that arrives.
-  const sourcesKey = turns.map((x) => `${x.id}:${x.sources.length}`).join();
-  const graph = useMemo(
-    () =>
-      buildGraph(
-        turns,
-        (source: AssistantSource) =>
-          source.article_label ||
-          (source.article_number
-            ? t("sources.article", { number: source.article_number })
-            : source.chunk_id),
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sourcesKey, t],
-  );
-  const current = useMemo(
-    () =>
-      new Set([
-        ...(shown ? [`question:${shown.id}`] : []),
-        ...(shown?.sources ?? []).flatMap((s) => [
-          s.chunk_id,
-          `regulation:${s.regulation_id}`,
-        ]),
-      ]),
-    [shown],
-  );
-
   // Follow the answer as it grows, unless the user has scrolled up.
   useEffect(() => {
     const thread = threadRef.current;
@@ -120,7 +88,6 @@ export function AssistantWorkspace({
       if (shown) setOpened({ turnId: shown.id, marker: null });
       return;
     }
-    // The map also holds articles from earlier answers.
     const owner = [shown, ...turns].find((x) =>
       x?.sources.some((s) => s.chunk_id === chunkId),
     );
@@ -325,20 +292,12 @@ export function AssistantWorkspace({
               </div>
               <div className="flex-1 overflow-y-auto p-4">
                 {tab === "sources" ? (
-                  graph.nodes.length > 0 ? (
-                    <div className="flex flex-col gap-4">
-                      <EvidenceMap
-                        graph={graph}
-                        current={current}
-                        selected={openSource}
-                        onSelect={openSourceById}
-                      />
-                      <SourceList
-                        sources={sources}
-                        selected={openSource}
-                        onSelect={openSourceById}
-                      />
-                    </div>
+                  sources.length > 0 ? (
+                    <SourceList
+                      sources={sources}
+                      selected={openSource}
+                      onSelect={openSourceById}
+                    />
                   ) : (
                     <p className="text-muted-foreground text-sm">
                       {t("noSources")}

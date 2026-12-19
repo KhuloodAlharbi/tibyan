@@ -54,12 +54,16 @@ interface Row {
   score: number;
   source_blob_path: string | null;
   block_refs: unknown;
+  document_id: string | null;
+  chunk_index: number | null;
 }
 
 const COLUMNS = `chunk_id, regulation_id, regulation_title_ar, article_label,
   article_number, page_start, page_end, official_source_url, chunk_text,
   metadata ->> 'source_blob_path' AS source_blob_path,
-  coalesce(metadata -> 'block_refs', metadata -> 'block_refs_json') AS block_refs`;
+  coalesce(metadata -> 'block_refs', metadata -> 'block_refs_json') AS block_refs,
+  metadata ->> 'document_id' AS document_id,
+  (metadata ->> 'chunk_index')::int AS chunk_index`;
 
 const ELIGIBLE = `version_status = 'current'
   AND metadata ->> 'indexable' = 'true'
@@ -132,25 +136,96 @@ export async function searchRegulations(
     });
   }
 
-  return [...fused.values()]
+  const top = [...fused.values()]
     .sort(
       (a, b) => b.rrf - a.rrf || a.row.chunk_id.localeCompare(b.row.chunk_id),
     )
-    .slice(0, topK)
-    .map(({ row, score }) => ({
-      chunk_id: row.chunk_id,
-      regulation_id: row.regulation_id,
-      regulation_title_ar: row.regulation_title_ar,
-      article_label: row.article_label,
-      article_number: row.article_number,
-      page_start: row.page_start,
-      page_end: row.page_end,
-      official_source_url: row.official_source_url,
-      chunk_text: row.chunk_text,
-      score,
-      source_blob_path: row.source_blob_path,
-      regions: toRegions(row.block_refs),
-    }));
+    .slice(0, topK);
+
+  const rows = await withFollowingChunks(top.map(({ row }) => row));
+  return rows.map((row, i) => ({
+    chunk_id: row.chunk_id,
+    regulation_id: row.regulation_id,
+    regulation_title_ar: row.regulation_title_ar,
+    article_label: row.article_label,
+    article_number: row.article_number,
+    page_start: row.page_start,
+    page_end: row.page_end,
+    official_source_url: row.official_source_url,
+    chunk_text: row.chunk_text,
+    score: top[i].score,
+    source_blob_path: row.source_blob_path,
+    regions: toRegions(row.block_refs),
+  }));
+}
+
+/** "...as follows:" with the list in the next chunk */
+const ENDS_WITH_LEAD_IN = /[:：]\s*$/;
+/** At most this many following chunks are added to one */
+const MAX_FOLLOWING = 2;
+
+/**
+ * A chunk that ends with ":" (a section intro: "على النحو الآتي:") gets the
+ * next chunks of the same document added, so the list it introduces is
+ * there for the model and the reader. Their boxes are added too.
+ */
+async function withFollowingChunks(rows: Row[]): Promise<Row[]> {
+  const cut = rows.filter(
+    (row) =>
+      ENDS_WITH_LEAD_IN.test(row.chunk_text) &&
+      row.document_id &&
+      row.chunk_index !== null,
+  );
+  if (cut.length === 0) return rows;
+
+  const next = await query<Row>(
+    `SELECT ${COLUMNS}, 0 AS score
+     FROM rag.regulation_chunks c
+     JOIN unnest($1::text[], $2::int[]) AS want(document_id, chunk_index)
+       ON c.metadata ->> 'document_id' = want.document_id
+      AND (c.metadata ->> 'chunk_index')::int
+          BETWEEN want.chunk_index + 1 AND want.chunk_index + $3
+     WHERE version_status = 'current'
+     ORDER BY (c.metadata ->> 'chunk_index')::int`,
+    [
+      cut.map((row) => row.document_id),
+      cut.map((row) => row.chunk_index),
+      MAX_FOLLOWING,
+    ],
+  );
+
+  return rows.map((row) => {
+    if (!cut.includes(row)) return row;
+    const merged = { ...row, block_refs: blockRefs(row.block_refs) };
+    for (let k = 1; k <= MAX_FOLLOWING; k++) {
+      const following = next.find(
+        (n) =>
+          n.document_id === row.document_id &&
+          n.chunk_index === row.chunk_index! + k,
+      );
+      if (!following) break;
+      merged.chunk_text = `${merged.chunk_text}\n\n${following.chunk_text}`;
+      merged.page_end = following.page_end ?? merged.page_end;
+      merged.block_refs = [
+        ...(merged.block_refs as unknown[]),
+        ...blockRefs(following.block_refs),
+      ];
+      // Stop once the list is closed (the added chunk doesn't end with ":").
+      if (!ENDS_WITH_LEAD_IN.test(following.chunk_text)) break;
+    }
+    return merged;
+  });
+}
+
+function blockRefs(value: unknown): unknown[] {
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(value) ? value : [];
 }
 
 interface BlockRef {
@@ -161,17 +236,8 @@ interface BlockRef {
 }
 
 /** block_refs (stage 03) grouped by page. Stored as JSON or as JSON text. */
-export function toRegions(blockRefs: unknown): PdfRegion[] {
-  let refs = blockRefs;
-  if (typeof refs === "string") {
-    try {
-      refs = JSON.parse(refs);
-    } catch {
-      return [];
-    }
-  }
-  if (!Array.isArray(refs)) return [];
-
+export function toRegions(value: unknown): PdfRegion[] {
+  const refs = blockRefs(value);
   const pages = new Map<number, PdfRegion>();
   for (const ref of refs as BlockRef[]) {
     const box = ref?.bbox_pt;

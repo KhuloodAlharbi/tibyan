@@ -1,4 +1,5 @@
 import { type ChatMessage, writeAnswer } from "@backend/qa/answer";
+import { toPlainText } from "@backend/qa/plain-text";
 import { rewriteQuestion } from "@backend/qa/rewrite";
 import { type RegulationHit, searchRegulations } from "@backend/qa/search";
 import { z } from "zod";
@@ -130,7 +131,7 @@ function toSource(hit: RegulationHit) {
     page_start: hit.page_start,
     page_end: hit.page_end,
     official_source_url: hit.official_source_url,
-    chunk_text: hit.chunk_text,
+    chunk_text: toPlainText(hit.chunk_text),
     // Extra fields, ignored by the page for now: where to highlight.
     similarity: hit.score,
     file: hit.source_blob_path,
@@ -146,7 +147,7 @@ function toCitation(hit: RegulationHit) {
     regulation_id: hit.regulation_id,
     regulation_title: hit.regulation_title_ar ?? hit.regulation_id,
     article_label: hit.article_label,
-    chunk_text: hit.chunk_text,
+    chunk_text: toPlainText(hit.chunk_text),
     file: hit.source_blob_path,
     page: first?.page ?? hit.page_start,
     page_width_pt: first?.page_width_pt ?? null,
