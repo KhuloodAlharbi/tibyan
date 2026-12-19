@@ -461,7 +461,11 @@
       "pdfPrevious": "Previous page",
       "pdfNext": "Next page",
       "pdfHighlighted": "Pages with the passage",
-      "pdfImage": "Page {page} of the regulation, with the passage highlighted"
+      "pdfImage": "Page {page} of the regulation, with the passage highlighted",
+      "pdfExpand": "Expand",
+      "pdfZoomIn": "Zoom in",
+      "pdfZoomOut": "Zoom out",
+      "pdfClose": "Close"
     },
     "document": {
       "none": "Attach a document to see it here with the important parts highlighted.",

@@ -461,7 +461,11 @@
       "pdfPrevious": "الصفحة السابقة",
       "pdfNext": "الصفحة التالية",
       "pdfHighlighted": "صفحات النص",
-      "pdfImage": "صفحة {page} من النظام، مع تظليل النص"
+      "pdfImage": "صفحة {page} من النظام، مع تظليل النص",
+      "pdfExpand": "عرض أكبر",
+      "pdfZoomIn": "تكبير",
+      "pdfZoomOut": "تصغير",
+      "pdfClose": "إغلاق"
     },
     "document": {
       "none": "أرفق مستنداً لعرضه هنا مع تمييز الأجزاء المهمة.",

@@ -42,6 +42,7 @@ Answer ONLY from the regulation passages given to you. Each passage starts with 
 
 How to answer:
 - Give the answer as a list of parts, in reading order. A part is one sentence, or one list item starting with "- " or "1. ", or a short lead-in line ending with ":".
+- Start with a one-sentence direct answer. Write requirements, conditions, documents or steps as list items after a short lead-in, not as separate sentences.
 - Each part lists in chunk_ids the ids of the passages it comes from. Use only ids from the passages given. A lead-in line may have no ids; every other part needs at least one.
 - Be complete: when a passage lists items (requirements, conditions, documents, steps), include every item as its own part. Never stop after a lead-in like "as follows:".
 - If the passages answer the question fully or in part, set found to true and answer what they support; add one part saying what they don't cover, if anything. The question may use other words than the regulations (for example "ساما" = "المؤسسة" = the Saudi Central Bank, "جوهرية" ≈ "أساسية", "إبلاغ" ≈ "إشعار" or "عدم ممانعة").
@@ -153,8 +154,7 @@ export function buildAnswer(
   hits: RegulationHit[],
 ): Answer {
   const byId = new Map(hits.map((hit) => [hit.chunk_id, hit]));
-  const order: string[] = [];
-  const lines: { text: string; item: boolean }[] = [];
+  const kept: { text: string; ids: string[]; item: boolean }[] = [];
   let dropped = 0;
 
   for (const part of parts) {
@@ -169,35 +169,53 @@ export function buildAnswer(
       dropped += 1;
       continue;
     }
+    const item = LIST_ITEM.test(text);
+    // The page reads "- " and "1. " lists; "أ) " items become "- أ) ".
+    kept.push({
+      text: item && !/^\s*(?:[-*+]|\d+[.)])\s/.test(text) ? `- ${text}` : text,
+      ids,
+      item,
+    });
+  }
 
+  // A lead-in with nothing after it would read as cut off.
+  while (kept.length && LEAD_IN.test(kept[kept.length - 1].text)) kept.pop();
+
+  const order: string[] = [];
+  const marker = (ids: string[]) => {
     const numbers = ids.map((id) => {
       if (!order.includes(id)) order.push(id);
       return order.indexOf(id) + 1;
     });
-    lines.push({
-      text: numbers.length ? `${text} [${numbers.join(", ")}]` : text,
-      item: LIST_ITEM.test(text),
-    });
-  }
+    return numbers.length ? ` [${numbers.join(", ")}]` : "";
+  };
+  const same = (a: string[], b: string[] | undefined) =>
+    !!b && a.length === b.length && a.every((id) => b.includes(id));
+
+  // Sentences in a row form one paragraph; list items one per line. Inside
+  // a paragraph, a citation shared by sentences in a row is shown once, at
+  // the end of the run, so the answer doesn't repeat [1] after every line.
+  let markdown = "";
+  kept.forEach((part, i) => {
+    const prev = kept[i - 1];
+    const next = kept[i + 1];
+    if (prev) markdown += part.item ? "\n" : prev.item ? "\n\n" : " ";
+    const runGoesOn =
+      !part.item && next && !next.item && same(part.ids, next.ids);
+    // The marker goes before a closing full stop: "... الخدمة [1]."
+    markdown += runGoesOn
+      ? part.text
+      : part.text.replace(/([.!?؟])?$/, (end = "") => marker(part.ids) + end);
+    // A lead-in ends its paragraph.
+    if (LEAD_IN.test(part.text) && next && !next.item) markdown += "\n\n";
+  });
 
   if (order.length === 0) {
     return { text: null, sources: [], reason: "no_valid_citation", dropped };
   }
 
-  // A lead-in with nothing after it would read as cut off.
-  while (lines.length && LEAD_IN.test(lines[lines.length - 1].text)) {
-    lines.pop();
-  }
-
-  // List items one per line; other parts as paragraphs.
-  const markdown = lines
-    .map((line, i) =>
-      i === 0 ? line.text : (line.item ? "\n" : "\n\n") + line.text,
-    )
-    .join("");
-
   return {
-    text: markdown,
+    text: markdown.trim(),
     sources: order.map((id) => byId.get(id)!),
     dropped,
   };

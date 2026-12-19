@@ -79,12 +79,16 @@ export function SourceList({
             <AccordionContent className="flex flex-col gap-3">
               <p
                 dir="auto"
-                className="bg-background max-h-80 overflow-y-auto rounded-lg border px-4 py-3 text-[15px] leading-8 whitespace-pre-line"
+                className="bg-background max-h-56 overflow-y-auto rounded-lg border px-4 py-3 text-sm leading-7 whitespace-pre-line"
               >
                 <Passage text={source.chunk_text} quote={source.quote} />
               </p>
               {source.file && source.regions?.length ? (
-                <RegulationPdf file={source.file} regions={source.regions} />
+                <RegulationPdf
+                  file={source.file}
+                  regions={source.regions}
+                  title={source.regulation_title_ar || source.regulation_id}
+                />
               ) : null}
               {source.official_source_url &&
                 /^https?:\/\//i.test(source.official_source_url) && (
