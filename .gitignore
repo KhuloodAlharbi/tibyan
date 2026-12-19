@@ -49,3 +49,6 @@ CLAUDE.local.md
 
 # progress files
 /docs/progress.md
+
+# pdf.js run-time files, copied from pdfjs-dist by frontend/scripts/copy-pdfjs.mjs
+/frontend/public/pdfjs/
