@@ -1,0 +1,30 @@
+// What is saved of a chat. Shared by the page and the server.
+import { z } from "zod";
+
+import { highlightSchema, sourceSchema } from "./types";
+
+export const savedTurnSchema = z.object({
+  id: z.uuid(),
+  question: z.string().min(1).max(2000),
+  /** Name of the document sent with the question. The file isn't kept. */
+  fileName: z.string().max(500).nullable(),
+  text: z.string().max(200_000),
+  sources: z.array(sourceSchema).max(200),
+  highlights: z.array(highlightSchema).max(500),
+  status: z.enum(["done", "stopped", "error"]),
+  error: z.enum(["unavailable", "not_connected"]).nullable(),
+});
+export type SavedTurn = z.infer<typeof savedTurnSchema>;
+
+export const chatInfoSchema = z.object({
+  id: z.uuid(),
+  /** Set by the officer; otherwise the first question is shown */
+  name: z.string().max(200).nullable(),
+  requestId: z.string().max(50).nullable(),
+  regulationIds: z.array(z.string().max(200)).max(100).nullable(),
+});
+export type ChatInfo = z.infer<typeof chatInfoSchema>;
+
+export interface ChatSummary extends ChatInfo {
+  firstQuestion: string | null;
+}

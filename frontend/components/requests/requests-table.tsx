@@ -9,8 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { formatDate } from "@/lib/format";
 
-/** The employee's requests, newest first. */
-export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
+/** Requests, newest first. Employees can continue an unfinished one. */
+export function RequestsTable({
+  requests,
+  readOnly = false,
+}: {
+  requests: RequestSummary[];
+  /** Hides the actions column (officer pages) */
+  readOnly?: boolean;
+}) {
   const t = useTranslations("requests.list");
   const locale = useLocale();
 
@@ -51,14 +58,16 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
               <th scope="col" className="px-6 py-3 text-start">
                 {t("columns.status")}
               </th>
-              <th scope="col" className="px-6 py-3">
-                <span className="sr-only">{t("columns.actions")}</span>
-              </th>
+              {!readOnly && (
+                <th scope="col" className="px-6 py-3">
+                  <span className="sr-only">{t("columns.actions")}</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-border divide-y">
             {requests.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} className="hover:bg-muted transition-colors">
                 <td className="px-6 py-4 font-semibold whitespace-nowrap">
                   <bdi dir="ltr">{r.id}</bdi>
                 </td>
@@ -78,34 +87,36 @@ export function RequestsTable({ requests }: { requests: RequestSummary[] }) {
                 <td className="px-6 py-4">
                   <StatusBadge status={r.status} />
                 </td>
-                <td className="px-6 py-4 text-end whitespace-nowrap">
-                  {r.status === "submitted" ? (
-                    <Link
-                      href={`/employee/requests/${r.id}`}
-                      aria-label={t("viewDetailsNamed", { id: r.id })}
-                      className="text-compliant-foreground focus-visible:ring-ring/40 inline-flex items-center gap-1.5 rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
-                    >
-                      <Eye className="size-4 shrink-0" aria-hidden />
-                      {t("viewDetails")}
-                    </Link>
-                  ) : (
-                    <Link
-                      href={{
-                        pathname: "/employee/requests/new",
-                        query: { draft: r.id },
-                      }}
-                      aria-label={t(
-                        r.status === "draft"
-                          ? "continueNamed"
-                          : "continueUploadNamed",
-                        { id: r.id },
-                      )}
-                      className="text-compliant-foreground focus-visible:ring-ring/40 rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
-                    >
-                      {t("continue")}
-                    </Link>
-                  )}
-                </td>
+                {!readOnly && (
+                  <td className="px-6 py-4 text-end whitespace-nowrap">
+                    {r.status === "submitted" ? (
+                      <Link
+                        href={`/employee/requests/${r.id}`}
+                        aria-label={t("viewDetailsNamed", { id: r.id })}
+                        className="text-compliant-foreground focus-visible:ring-ring/40 inline-flex items-center gap-1.5 rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
+                      >
+                        <Eye className="size-4 shrink-0" aria-hidden />
+                        {t("viewDetails")}
+                      </Link>
+                    ) : (
+                      <Link
+                        href={{
+                          pathname: "/employee/requests/new",
+                          query: { draft: r.id },
+                        }}
+                        aria-label={t(
+                          r.status === "draft"
+                            ? "continueNamed"
+                            : "continueUploadNamed",
+                          { id: r.id },
+                        )}
+                        className="text-compliant-foreground focus-visible:ring-ring/40 rounded-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
+                      >
+                        {t("continue")}
+                      </Link>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

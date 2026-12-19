@@ -13,5 +13,5 @@ export default async function EmployeeLayout({
 }>) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <PortalShell>{children}</PortalShell>;
+  return <PortalShell role="employee">{children}</PortalShell>;
 }

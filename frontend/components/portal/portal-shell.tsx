@@ -2,11 +2,14 @@
 
 import {
   ArrowLeftRight,
+  BookUp,
+  ChartColumn,
   FilePlus2,
   ListChecks,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  TextSearch,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -14,17 +17,37 @@ import { useEffect, useRef, useState } from "react";
 
 import { LogoNavy } from "@/components/brand/elements";
 import { LanguageSwitcher } from "@/components/landing/language-switcher";
+import type { Role } from "@/config/roles";
 import { siteConfig } from "@/config/site";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
-const NAV = [
-  { href: "/employee/requests/new", key: "newRequest", Icon: FilePlus2 },
-  { href: "/employee/requests", key: "myRequests", Icon: ListChecks },
-] as const;
+const NAV = {
+  employee: [
+    { href: "/employee/requests/new", key: "newRequest", Icon: FilePlus2 },
+    { href: "/employee/requests", key: "myRequests", Icon: ListChecks },
+  ],
+  officer: [
+    { href: "/officer/dashboard", key: "dashboard", Icon: ChartColumn },
+    { href: "/officer/requests", key: "requests", Icon: ListChecks },
+    { href: "/officer/assistant", key: "assistant", Icon: TextSearch },
+    { href: "/officer/regulations", key: "regulations", Icon: BookUp },
+  ],
+} as const;
 
-/** Employee portal frame: white sidebar, white top bar, gray page. */
-export function PortalShell({ children }: { children: React.ReactNode }) {
+const PORTAL_NAME = {
+  employee: "employeePortal",
+  officer: "officerPortal",
+} as const;
+
+/** Portal frame for both roles: white sidebar, white top bar, gray page. */
+export function PortalShell({
+  role,
+  children,
+}: {
+  role: Role;
+  children: React.ReactNode;
+}) {
   const t = useTranslations("portal");
   const nav = useTranslations("nav");
   const pathname = usePathname();
@@ -33,12 +56,13 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const items = NAV[role];
   // A request's detail page (/employee/requests/REQ-011) is under My requests.
   const isActive = (href: string) =>
     href === pathname ||
     (href === "/employee/requests" &&
       /^\/employee\/requests\/REQ-\d+$/.test(pathname));
-  const current = NAV.find((item) => isActive(item.href));
+  const current = items.find((item) => isActive(item.href));
 
   // Close the mobile menu on navigation.
   const [lastPath, setLastPath] = useState(pathname);
@@ -71,13 +95,13 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
           <LogoNavy className="h-auto w-28" alt={t("brand")} />
         </Link>
         <span className="bg-secondary text-primary rounded-full px-3 py-1 text-xs font-semibold tracking-wide uppercase">
-          {t("employeePortal")}
+          {t(PORTAL_NAME[role])}
         </span>
       </div>
 
       <nav aria-label={t("navLabel")} className="flex-1">
         <ul className="flex flex-col gap-1">
-          {NAV.map(({ href, key, Icon }) => {
+          {items.map(({ href, key, Icon }) => {
             const active = isActive(href);
             return (
               <li key={href}>
@@ -101,7 +125,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="border-border flex flex-col items-start gap-1 border-t px-2 pt-4">
-        <span className="text-sm font-semibold">{t("roles.employee")}</span>
+        <span className="text-sm font-semibold">{t(`roles.${role}`)}</span>
         <Link
           href={siteConfig.getStartedUrl}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/40 inline-flex items-center gap-1.5 rounded-sm text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
@@ -190,7 +214,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
             )}
           </button>
           <p className="text-muted-foreground truncate text-sm font-medium">
-            {t("employeePortal")}
+            {t(PORTAL_NAME[role])}
             {current && (
               <>
                 <span aria-hidden className="mx-2">
