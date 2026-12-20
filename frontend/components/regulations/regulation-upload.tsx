@@ -213,9 +213,6 @@ export function RegulationUpload() {
         <Button type="submit" disabled={busy}>
           {busy ? t("uploading") : t("upload")}
         </Button>
-        <p className="decoration-destructive text-sm font-medium underline decoration-2 underline-offset-4">
-          {t("permanent")}
-        </p>
       </div>
     </form>
   );
