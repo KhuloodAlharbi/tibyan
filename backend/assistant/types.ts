@@ -14,8 +14,7 @@ export const pdfRegionSchema = z.object({
 export type PdfRegion = z.infer<typeof pdfRegionSchema>;
 
 /**
- * One retrieved passage. Field names match `RerankedResult` in the retrieval
- * notebook, so its results can be sent as they are.
+ * One retrieved passage, including its reciprocal rank fusion score.
  */
 export const sourceSchema = z.object({
   chunk_id: z.string(),
@@ -27,8 +26,7 @@ export const sourceSchema = z.object({
   page_end: z.number().nullish(),
   official_source_url: z.string().nullish(),
   chunk_text: z.string(),
-  /** 0 to 1 */
-  reranker_score: z.number().nullish(),
+  rrf_score: z.number().nullish(),
   /** The exact words the answer relies on, copied from chunk_text */
   quote: z.string().nullish(),
   /** The regulation PDF: raw/regulations/{regulator}/<file>.pdf */

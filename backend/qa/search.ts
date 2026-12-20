@@ -1,18 +1,11 @@
-// Regulation search over rag.regulation_chunks (PostgreSQL + pgvector).
-//
-// One function, `searchRegulations`, so it can later be swapped for the
-// team's search + reranker without touching the API route.
-// Hybrid, like the retrieval notebook: exact cosine search for the question
-// and each rewritten query, plus a keyword search (PostgreSQL full text,
-// Arabic stemming), fused with Reciprocal Rank Fusion. Current and indexable
-// chunks only.
-
+// Single-query Python retrieval. PDF resolution and continuation handling stay here.
 import "server-only";
 
 import { query } from "@backend/db";
+import { z } from "zod";
 
+import { logEvent } from "../logs";
 import { qaConfig } from "./config";
-import { embedQueries } from "./embed";
 
 /** Where a chunk is in its PDF: one entry per page. */
 export interface PdfRegion {
@@ -34,8 +27,9 @@ export interface RegulationHit {
   page_end: number | null;
   official_source_url: string | null;
   chunk_text: string;
-  /** Best cosine similarity to the question or a rewrite, 0 to 1 */
-  score: number;
+  final_rank: number;
+  rrf_score: number | null;
+  similarity_score?: number | null;
   /** raw/regulations/{regulator}/<file>.pdf, as the pipeline recorded it */
   source_blob_path: string | null;
   /** The PDF in storage: the original file name in the same folder */
@@ -53,7 +47,6 @@ interface Row {
   page_end: number | null;
   official_source_url: string | null;
   chunk_text: string;
-  score: number;
   source_blob_path: string | null;
   source_file: string | null;
   block_refs: unknown;
@@ -69,84 +62,97 @@ const COLUMNS = `chunk_id, regulation_id, regulation_title_ar, article_label,
   metadata ->> 'document_id' AS document_id,
   (metadata ->> 'chunk_index')::int AS chunk_index`;
 
-const ELIGIBLE = `version_status = 'current'
-  AND metadata ->> 'indexable' = 'true'
-  AND ($3::text[] IS NULL OR regulation_id = ANY($3::text[]))`;
+const evidence = z.object({
+  chunk_id: z.string(),
+  regulation_id: z.string(),
+  regulation_title_ar: z.string().nullable(),
+  article_label: z.string().nullable(),
+  article_number: z.string().nullable(),
+  page_start: z.number().int().nullable(),
+  page_end: z.number().int().nullable(),
+  official_source_url: z.string().nullable(),
+  chunk_text: z.string(),
+  final_rank: z.number().int().positive(),
+  rrf_score: z.number().nullable(),
+  similarity_score: z.number().nullish(),
+  metadata: z
+    .object({
+      source_blob_path: z.string().nullish(),
+      source_file: z.string().nullish(),
+      document_id: z.string().nullish(),
+      chunk_index: z
+        .union([z.number().int(), z.string().regex(/^\d+$/).transform(Number)])
+        .nullish(),
+      block_refs: z.unknown().optional(),
+      block_refs_json: z.unknown().optional(),
+    })
+    .nullable(),
+});
 
-/** Candidates per list before fusion */
+const retrievalResponse = z.object({ hits: z.array(evidence) });
+
+/** Candidates per retrieval method before Python fusion. */
 const POOL = 30;
-/** Reciprocal Rank Fusion constant, as in the notebook */
-const RRF_K = 60;
 
 export async function searchRegulations(
   question: string,
   {
     topK = qaConfig.topK,
-    minScore = qaConfig.minScore,
     regulationIds = null,
-    extraQueries = [],
     signal,
   }: {
     topK?: number;
-    minScore?: number;
-    /** Search only these, or null for all */
     regulationIds?: string[] | null;
-    /** The question in other words (for example the regulations' terms) */
-    extraQueries?: string[];
     signal?: AbortSignal;
   } = {},
 ): Promise<RegulationHit[]> {
-  const queries = [question, ...extraQueries];
-  const vectors = (await embedQueries(queries, signal)).map(
-    (v) => `[${v.join(",")}]`,
-  );
-
-  // Values always go in as params, never inside the SQL text.
-  const semantic = vectors.map((vector) =>
-    query<Row>(
-      `SELECT ${COLUMNS}, 1 - (embedding <=> $1::vector) AS score
-       FROM rag.regulation_chunks
-       WHERE ${ELIGIBLE}
-       ORDER BY embedding <=> $1::vector, chunk_id
-       LIMIT $2`,
-      [vector, POOL, regulationIds],
-    ).then((rows) => rows.filter((row) => Number(row.score) >= minScore)),
-  );
-
-  // Any of the words, ranked by how often and how close together they are.
-  const keyword = query<Row>(
-    `WITH q AS (
-       SELECT to_tsquery('arabic',
-         replace(plainto_tsquery('arabic', $4)::text, ' & ', ' | ')) AS terms
-     )
-     SELECT ${COLUMNS}, 1 - (embedding <=> $1::vector) AS score
-     FROM rag.regulation_chunks, q
-     WHERE ${ELIGIBLE}
-       AND to_tsvector('arabic', chunk_text) @@ q.terms
-     ORDER BY ts_rank_cd(to_tsvector('arabic', chunk_text), q.terms) DESC, chunk_id
-     LIMIT $2`,
-    [vectors[0], POOL, regulationIds, queries.join(" ")],
-  );
-
-  const lists = await Promise.all([...semantic, keyword]);
-
-  const fused = new Map<string, { row: Row; rrf: number; score: number }>();
-  for (const rows of lists) {
-    rows.forEach((row, i) => {
-      const entry = fused.get(row.chunk_id) ?? { row, rrf: 0, score: 0 };
-      entry.rrf += 1 / (RRF_K + i + 1);
-      entry.score = Math.max(entry.score, Number(row.score));
-      fused.set(row.chunk_id, entry);
-    });
+  const base = process.env.TIBYAN_RETRIEVAL_URL || "http://127.0.0.1:8000";
+  const retrievalStart = performance.now();
+  const response = await fetch(`${base.replace(/\/+$/, "")}/retrieve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      question,
+      top_k: topK,
+      semantic_k: POOL,
+      keyword_k: POOL,
+      regulation_ids: regulationIds,
+    }),
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`Retrieval returned HTTP ${response.status}`);
   }
 
-  const top = [...fused.values()]
-    .sort(
-      (a, b) => b.rrf - a.rrf || a.row.chunk_id.localeCompare(b.row.chunk_id),
-    )
-    .slice(0, topK);
+  const parsed = retrievalResponse.safeParse(
+    await response.json().catch(() => null),
+  );
+  if (!parsed.success) throw new Error("Invalid retrieval response");
 
-  const rows = await withFollowingChunks(top.map(({ row }) => row));
+  const ranked = parsed.data.hits.sort((a, b) => a.final_rank - b.final_rank);
+  const passages = ranked.map(({ metadata, ...hit }) => ({
+    ...hit,
+    source_blob_path: metadata?.source_blob_path ?? null,
+    source_file: metadata?.source_file ?? null,
+    block_refs: metadata?.block_refs ?? metadata?.block_refs_json,
+    document_id: metadata?.document_id ?? null,
+    chunk_index: metadata?.chunk_index ?? null,
+  }));
+  const followingStart = performance.now();
+  const rows = await withFollowingChunks(passages);
+  void logEvent("rag", "chatbot.passages", {
+    retrieval_ms: Math.round(followingStart - retrievalStart),
+    following_chunks_ms: Math.round(performance.now() - followingStart),
+    hits: ranked.length,
+    passages: rows.length,
+  });
+  if (process.env.NODE_ENV !== "production") {
+    console.info(
+      `[qa] retrieval_api=${(followingStart - retrievalStart).toFixed(1)}ms ` +
+        `following_chunks=${(performance.now() - followingStart).toFixed(1)}ms`,
+    );
+  }
   return rows.map((row, i) => ({
     chunk_id: row.chunk_id,
     regulation_id: row.regulation_id,
@@ -157,7 +163,9 @@ export async function searchRegulations(
     page_end: row.page_end,
     official_source_url: row.official_source_url,
     chunk_text: row.chunk_text,
-    score: top[i].score,
+    final_rank: ranked[i].final_rank,
+    rrf_score: ranked[i].rrf_score,
+    similarity_score: ranked[i].similarity_score ?? null,
     source_blob_path: row.source_blob_path,
     file: storedFile(row),
     regions: toRegions(row.block_refs),
@@ -197,7 +205,7 @@ async function withFollowingChunks(rows: Row[]): Promise<Row[]> {
   if (cut.length === 0) return rows;
 
   const next = await query<Row>(
-    `SELECT ${COLUMNS}, 0 AS score
+    `SELECT ${COLUMNS}
      FROM rag.regulation_chunks c
      JOIN unnest($1::text[], $2::int[]) AS want(document_id, chunk_index)
        ON c.metadata ->> 'document_id' = want.document_id

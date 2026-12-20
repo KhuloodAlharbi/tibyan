@@ -30,4 +30,6 @@ export type ChatInfo = z.infer<typeof chatInfoSchema>;
 
 export interface ChatSummary extends ChatInfo {
   firstQuestion: string | null;
+  /** When the chat last changed, as an ISO time (UTC) */
+  updatedAt: string;
 }

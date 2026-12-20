@@ -6,6 +6,10 @@ node_modules
 .pnp.js
 .yarn/install-state.gz
 
+# Python bytecode
+__pycache__/
+*.py[cod]
+
 # testing
 /frontend/coverage
 
@@ -19,6 +23,9 @@ node_modules
 # misc
 .DS_Store
 *.pem
+
+# Application logs
+/backend/logs/
 
 # debug
 npm-debug.log*
@@ -52,3 +59,5 @@ CLAUDE.local.md
 
 # pdf.js run-time files, copied from pdfjs-dist by frontend/scripts/copy-pdfjs.mjs
 /frontend/public/pdfjs/
+
+AGENTS.md

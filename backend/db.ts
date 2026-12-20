@@ -6,6 +6,8 @@ import "server-only";
 import { DefaultAzureCredential } from "@azure/identity";
 import { Pool, type QueryResultRow } from "pg";
 
+import { logEvent } from "./logs";
+
 const SCOPE = "https://ossrdbms-aad.database.windows.net/.default";
 
 function settings() {
@@ -45,6 +47,7 @@ function pool() {
       // Stops idle connections being silently dropped by the network.
       keepAlive: true,
     });
+    void logEvent("db", "next.pool.created");
   }
 
   return g.tibyanDb;
@@ -55,8 +58,15 @@ export async function query<T extends QueryResultRow>(
   text: string,
   params: unknown[] = [],
 ) {
-  const result = await pool().query<T>(text, params);
-  return result.rows;
+  const start = Date.now();
+  try {
+    const result = await pool().query<T>(text, params);
+    void logEvent("db", "next.query.done", { rows: result.rows.length, ms: Date.now() - start });
+    return result.rows;
+  } catch (error) {
+    void logEvent("db", "next.query.failed", { ms: Date.now() - start });
+    throw error;
+  }
 }
 
 /** All queries are saved, or none if `fn` throws. */
@@ -71,8 +81,10 @@ export async function transaction<T>(
       return r.rows;
     });
     await client.query("COMMIT");
+    void logEvent("db", "next.transaction.committed");
     return result;
   } catch (error) {
+    void logEvent("db", "next.transaction.failed");
     await client.query("ROLLBACK");
     throw error;
   } finally {

@@ -14,6 +14,8 @@ export async function listChats(): Promise<ChatSummary[]> {
   return query<ChatSummary>(
     `SELECT c.id, c.name, c.request_id AS "requestId",
             c.regulation_ids AS "regulationIds",
+            to_char(c.updated_at AT TIME ZONE 'UTC',
+                    'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updatedAt",
             (SELECT m.question FROM chat_messages m
              WHERE m.conversation_id = c.id
              ORDER BY m.created_at LIMIT 1) AS "firstQuestion"

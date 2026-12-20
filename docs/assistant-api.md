@@ -74,7 +74,7 @@ Without `boxes` the page searches the PDF for `text`, ignoring spaces, diacritic
 
 ## Source fields
 
-The same names as `RerankedResult` in `notebooks/01_core_retrieval.ipynb`. Extra fields are ignored.
+The passage fields returned by hybrid retrieval. Extra fields are ignored.
 
 | Field                             | Needed | Used for                                                             |
 | --------------------------------- | ------ | -------------------------------------------------------------------- |
@@ -84,7 +84,7 @@ The same names as `RerankedResult` in `notebooks/01_core_retrieval.ipynb`. Extra
 | `article_label`, `article_number` | No     | Article name                                                         |
 | `page_start`, `page_end`          | No     | Pages                                                                |
 | `official_source_url`             | No     | Link to the official text                                            |
-| `reranker_score`                  | No     | Relevance, from 0 to 1                                               |
+| `rrf_score`                       | No     | Reciprocal rank fusion score                                         |
 | `quote`                           | No     | Exact words from `chunk_text` to highlight. Not in the notebook yet. |
 
 The contract is checked by `backend/assistant/types.ts`.

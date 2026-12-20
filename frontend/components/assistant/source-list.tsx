@@ -2,7 +2,7 @@
 
 import type { AssistantSource } from "@backend/assistant/types";
 import { ExternalLink } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import {
   Accordion,
@@ -10,7 +10,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { formatNumber } from "@/lib/format";
 
 import { RegulationPdf } from "./regulation-pdf";
 
@@ -26,7 +25,6 @@ export function SourceList({
   onSelect: (chunkId: string | null) => void;
 }) {
   const t = useTranslations("assistant.sources");
-  const locale = useLocale();
 
   return (
     <Accordion
@@ -36,11 +34,6 @@ export function SourceList({
       onValueChange={(value) => onSelect(value || null)}
     >
       {sources.map((source, i) => {
-        const score = source.reranker_score;
-        const percent =
-          score == null
-            ? null
-            : formatNumber(locale, score, { style: "percent" });
         return (
           <AccordionItem
             key={source.chunk_id}
@@ -67,21 +60,6 @@ export function SourceList({
                   <SourcePlace source={source} />
                 </span>
               </span>
-              {percent && (
-                <span className="flex w-12 shrink-0 flex-col gap-1 text-xs tabular-nums">
-                  <span className="sr-only">{t("relevance")}</span>
-                  {percent}
-                  <span
-                    aria-hidden
-                    className="bg-border h-1 overflow-hidden rounded-full"
-                  >
-                    <span
-                      className="bg-brand-teal block h-full rounded-full"
-                      style={{ width: `${(score ?? 0) * 100}%` }}
-                    />
-                  </span>
-                </span>
-              )}
             </AccordionTrigger>
             <AccordionContent className="flex flex-col gap-3">
               <p
