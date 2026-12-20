@@ -1,21 +1,13 @@
 "use client";
 
-import { requestConfig } from "@backend/config/requests";
 import type { SubmittedDocument } from "@backend/requests/types";
 import { ExternalLink, FileText, ImageIcon, Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 
+import { useDocumentLabel } from "@/lib/document-label";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-// Stored name ("risk_assessment") -> label key in requests.form.documents.
-const LABEL_KEY = Object.fromEntries(
-  Object.entries(requestConfig.storage.blobNames).map(([key, slot]) => [
-    slot,
-    key,
-  ]),
-) as Record<string, keyof typeof requestConfig.storage.blobNames>;
 
 /**
  * One tab per submitted document, showing one preview at a time: the
@@ -31,7 +23,7 @@ export function DocumentViewer({
   documents: SubmittedDocument[];
 }) {
   const t = useTranslations("requests.detail");
-  const labels = useTranslations("requests.form.documents");
+  const documentLabel = useDocumentLabel();
   const locale = useLocale();
   const baseId = useId();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -45,8 +37,7 @@ export function DocumentViewer({
 
   const doc = documents[active];
   const src = `/api/requests/${requestId}/documents/${doc.slot}`;
-  const label = (d: SubmittedDocument) =>
-    LABEL_KEY[d.slot] ? labels(LABEL_KEY[d.slot]) : d.slot;
+  const label = (d: SubmittedDocument) => documentLabel(d.slot);
 
   // Arrow keys move between tabs (WAI-ARIA tabs pattern), flipped in RTL.
   function onKeyDown(e: React.KeyboardEvent) {

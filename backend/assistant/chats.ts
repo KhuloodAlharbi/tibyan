@@ -14,6 +14,8 @@ export async function listChats(): Promise<ChatSummary[]> {
   return query<ChatSummary>(
     `SELECT c.id, c.name, c.request_id AS "requestId",
             c.regulation_ids AS "regulationIds",
+            ARRAY(SELECT d.request_id || '/' || d.slot FROM chat_documents d
+                  WHERE d.conversation_id = c.id ORDER BY d.slot) AS documents,
             to_char(c.updated_at AT TIME ZONE 'UTC',
                     'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updatedAt",
             (SELECT m.question FROM chat_messages m
@@ -27,7 +29,7 @@ export async function listChats(): Promise<ChatSummary[]> {
 
 export async function getTurns(chatId: string): Promise<LoadedTurn[]> {
   return query<LoadedTurn>(
-    `SELECT id, question, file_name AS "fileName", answer AS text,
+    `SELECT id, question, file_name AS "fileName", documents, answer AS text,
             sources, highlights, status, error, created_at AS "askedAt"
      FROM chat_messages
      WHERE conversation_id = $1
@@ -36,13 +38,31 @@ export async function getTurns(chatId: string): Promise<LoadedTurn[]> {
   );
 }
 
-export async function updateChat(chat: ChatInfo) {
-  await query(
-    `UPDATE chat_conversations
-     SET name = $2, request_id = $3, regulation_ids = $4
-     WHERE id = $1`,
-    [chat.id, chat.name, chat.requestId, chat.regulationIds],
+type Run = Parameters<Parameters<typeof transaction>[0]>[0];
+
+async function saveDocuments(run: Run, chat: ChatInfo) {
+  await run(`DELETE FROM chat_documents WHERE conversation_id = $1`, [chat.id]);
+  if (chat.documents.length === 0) return;
+  await run(
+    `INSERT INTO chat_documents (conversation_id, request_id, slot)
+     SELECT $1, split_part(ref, '/', 1), split_part(ref, '/', 2)
+     FROM unnest($2::text[]) AS ref
+     ON CONFLICT DO NOTHING`,
+    [chat.id, chat.documents],
   );
+}
+
+export async function updateChat(chat: ChatInfo) {
+  await transaction(async (run) => {
+    const [row] = await run<{ id: string }>(
+      `UPDATE chat_conversations
+       SET name = $2, request_id = $3, regulation_ids = $4
+       WHERE id = $1
+       RETURNING id`,
+      [chat.id, chat.name, chat.requestId, chat.regulationIds],
+    );
+    if (row) await saveDocuments(run, chat);
+  });
 }
 
 /** Saves a question and its answer, and the chat itself the first time. */
@@ -59,6 +79,7 @@ export async function saveTurn(
        ON CONFLICT (id) DO UPDATE SET updated_at = now()`,
       [chat.id, chat.name, chat.requestId, chat.regulationIds],
     );
+    await saveDocuments(run, chat);
     if (replaces) {
       await run(
         `DELETE FROM chat_messages WHERE id = $1 AND conversation_id = $2`,
@@ -67,8 +88,9 @@ export async function saveTurn(
     }
     await run(
       `INSERT INTO chat_messages (id, conversation_id, question, file_name,
-                                  answer, sources, highlights, status, error)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                                  answer, sources, highlights, status, error,
+                                  documents)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (id) DO UPDATE
          SET answer = EXCLUDED.answer, sources = EXCLUDED.sources,
              highlights = EXCLUDED.highlights, status = EXCLUDED.status,
@@ -84,6 +106,7 @@ export async function saveTurn(
         JSON.stringify(turn.highlights),
         turn.status,
         turn.error,
+        turn.documents,
       ],
     );
   });

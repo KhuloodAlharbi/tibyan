@@ -33,12 +33,14 @@ export function ConversationSidebar({
   requests,
   regulations,
   onPick,
+  onRequest,
 }: {
   chat: ReturnType<typeof useConversations>;
   requests: RequestOption[];
   regulations: RegulationOption[];
   /** After opening a conversation (closes the panel on small screens) */
   onPick: () => void;
+  onRequest: (requestId: string | null) => void;
 }) {
   const t = useTranslations("assistant.sidebar");
   const id = useId();
@@ -90,8 +92,9 @@ export function ConversationSidebar({
         </h2>
         <Select
           value={active.requestId ?? NO_REQUEST}
+          disabled={chat.busy}
           onValueChange={(value) =>
-            chat.setScope({ requestId: value === NO_REQUEST ? null : value })
+            onRequest(value === NO_REQUEST ? null : value)
           }
         >
           <SelectTrigger aria-labelledby={`${id}-request`}>
@@ -252,11 +255,19 @@ function ConversationRow({
         aria-current={active ? "true" : undefined}
         onClick={onOpen}
         className={cn(
-          "focus-visible:ring-ring/40 min-h-10 min-w-0 flex-1 cursor-pointer truncate rounded-lg px-3 text-start text-sm outline-none focus-visible:ring-[3px]",
+          "focus-visible:ring-ring/40 flex min-h-10 min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-lg px-3 py-1.5 text-start text-sm outline-none focus-visible:ring-[3px]",
           active ? "font-semibold" : "text-muted-foreground",
         )}
       >
-        <bdi>{title}</bdi>
+        <bdi className="block w-full truncate">{title}</bdi>
+        {conversation.requestId && (
+          <bdi
+            dir="ltr"
+            className="text-compliant-foreground self-start text-xs font-medium"
+          >
+            {conversation.requestId}
+          </bdi>
+        )}
       </button>
       {active && !confirming && (
         <Button

@@ -1,8 +1,11 @@
 "use client";
 
 import type { ChatSummary } from "@backend/assistant/chat-schema";
-import type { RegulationOption } from "@backend/assistant/types";
-import { PanelLeft, X } from "lucide-react";
+import type {
+  DocumentHighlight,
+  RegulationOption,
+} from "@backend/assistant/types";
+import { FileText, PanelLeft, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
@@ -21,8 +24,13 @@ import {
   type RequestOption,
 } from "./conversation-sidebar";
 import { DocumentView } from "./document-view";
+import { RequestDocuments, RequestDocumentView } from "./request-documents";
 import { SourceList } from "./source-list";
 import { TurnView } from "./turn-view";
+
+/** The file attached by hand, among the documents that can be viewed */
+const ATTACHED = "attached";
+const NONE: DocumentHighlight[] = [];
 
 interface Props {
   /** False until ASSISTANT_API_URL is set */
@@ -54,6 +62,10 @@ export function AssistantWorkspace({
     turnId: string;
     marker: Marker | null;
   } | null>(null);
+  const [viewing, setViewing] = useState<{
+    chatId: string;
+    document: string;
+  } | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
 
@@ -66,9 +78,24 @@ export function AssistantWorkspace({
     marker?.kind === "source"
       ? (sources[marker.index]?.chunk_id ?? null)
       : null;
-  // Highlights only fit the document they were made for.
-  const highlights =
-    shown && file && shown.fileName === file.name ? shown.highlights : [];
+  const highlights = shown?.highlights ?? [];
+  // Highlights only fit the file they were made for.
+  const fileMatches = file !== null && shown?.fileName === file.name;
+  const selectedHighlight = marker?.kind === "highlight" ? marker.index : null;
+  const request = active.requestId
+    ? {
+        id: active.requestId,
+        title: requests.find((r) => r.id === active.requestId)?.title ?? "",
+      }
+    : null;
+  // The document on show: the one opened, or the first one in the chat.
+  const viewed =
+    viewing?.chatId === active.id &&
+    (viewing.document !== ATTACHED || file !== null)
+      ? viewing.document
+      : (active.documents[0] ?? (file ? ATTACHED : null));
+  const openDocument = (document: string) =>
+    setViewing({ chatId: active.id, document });
 
   // Follow the answer as it grows, unless the user has scrolled up.
   useEffect(() => {
@@ -79,9 +106,16 @@ export function AssistantWorkspace({
   function show(turnId: string, next: Marker | null) {
     setOpened({ turnId, marker: next });
     if (!next) return;
+    if (next.kind === "highlight") {
+      const part = turns.find((x) => x.id === turnId)?.highlights[next.index];
+      if (part) openDocument(part.document ?? ATTACHED);
+    }
     setTab(next.kind === "source" ? "sources" : "document");
     setView("evidence");
   }
+
+  const selectHighlight = (index: number) =>
+    shown && show(shown.id, { kind: "highlight", index });
 
   function openSourceById(chunkId: string | null) {
     if (chunkId === null) {
@@ -110,7 +144,7 @@ export function AssistantWorkspace({
     followRef.current = true;
     setOpened(null);
     setView("chat");
-    setTab(file ? "document" : "sources");
+    setTab(file || active.documents.length ? "document" : "sources");
     run();
   }
 
@@ -145,6 +179,15 @@ export function AssistantWorkspace({
             chat={chat}
             requests={requests}
             regulations={regulations}
+            onRequest={(requestId) => {
+              chat.setScope({ requestId });
+              setViewing(null);
+              setTab(requestId ? "document" : "sources");
+              if (requestId) {
+                setSidebarOpen(false);
+                setView("evidence");
+              }
+            }}
             onPick={() => {
               setSidebarOpen(false);
               setOpened(null);
@@ -265,10 +308,18 @@ export function AssistantWorkspace({
                     busy={busy}
                     disabled={!active.turns}
                     file={file}
+                    request={request}
+                    documents={active.documents}
+                    onRemoveRequest={() => {
+                      chat.setScope({ requestId: null });
+                      setViewing(null);
+                    }}
+                    onRemoveDocument={(ref) => chat.setDocument(ref, false)}
                     onSend={(question) => ask(() => chat.send(question))}
                     onStop={chat.stop}
                     onAttach={(next) => {
                       chat.attach(next);
+                      if (next) openDocument(ATTACHED);
                       setTab(next ? "document" : "sources");
                     }}
                   />
@@ -308,28 +359,60 @@ export function AssistantWorkspace({
                       {t("noSources")}
                     </p>
                   )
-                ) : file ? (
-                  <DocumentView
-                    key={`${file.name}-${file.lastModified}-${file.size}`}
-                    file={file}
-                    highlights={highlights}
-                    selected={
-                      marker?.kind === "highlight"
-                        ? marker.index
-                        : highlights.length > 0
-                          ? 0
-                          : null
-                    }
-                    onSelect={(index) =>
-                      shown && show(shown.id, { kind: "highlight", index })
-                    }
-                  />
                 ) : (
-                  <p className="text-muted-foreground text-sm">
-                    {shown?.fileName
-                      ? t("document.attachAgain", { name: shown.fileName })
-                      : t("document.none")}
-                  </p>
+                  <div className="flex flex-col gap-5">
+                    {request && (
+                      <RequestDocuments
+                        key={request.id}
+                        requestId={request.id}
+                        used={active.documents}
+                        viewed={viewed}
+                        disabled={busy}
+                        onUse={(ref, use) => {
+                          chat.setDocument(ref, use);
+                          if (use) openDocument(ref);
+                        }}
+                        onView={openDocument}
+                      />
+                    )}
+                    {file && viewed !== ATTACHED && (
+                      <Button
+                        variant="outline"
+                        className="justify-start"
+                        onClick={() => openDocument(ATTACHED)}
+                      >
+                        <FileText aria-hidden />
+                        <bdi className="truncate">{file.name}</bdi>
+                      </Button>
+                    )}
+                    {viewed === ATTACHED && file ? (
+                      <DocumentView
+                        key={`${file.name}-${file.lastModified}-${file.size}`}
+                        file={file}
+                        highlights={fileMatches ? highlights : NONE}
+                        selected={selectedHighlight}
+                        onSelect={selectHighlight}
+                      />
+                    ) : viewed && viewed !== ATTACHED ? (
+                      <RequestDocumentView
+                        key={viewed}
+                        documentRef={viewed}
+                        highlights={highlights}
+                        selected={selectedHighlight}
+                        onSelect={selectHighlight}
+                      />
+                    ) : (
+                      (!request || shown?.fileName) && (
+                        <p className="text-muted-foreground text-sm">
+                          {shown?.fileName
+                            ? t("document.attachAgain", {
+                                name: shown.fileName,
+                              })
+                            : t("document.none")}
+                        </p>
+                      )
+                    )}
+                  </div>
                 )}
               </div>
             </aside>

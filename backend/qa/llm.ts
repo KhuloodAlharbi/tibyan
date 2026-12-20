@@ -50,9 +50,15 @@ export async function chatJson(
   signal?: AbortSignal,
   /** A JSON schema the reply must follow (structured output) */
   schema?: { name: string; schema: object },
+  {
+    temperature = 0,
+    maxTokens,
+    timeoutMs = 90_000,
+  }: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
 ): Promise<string> {
   const { baseUrl, apiKey, model } = llmSettings();
-  const requestSignal = signal ?? AbortSignal.timeout(90_000);
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const request: RequestInit = {
     method: "POST",
     headers: {
@@ -61,7 +67,8 @@ export async function chatJson(
     },
     body: JSON.stringify({
       model,
-      temperature: 0,
+      temperature,
+      ...(maxTokens && { max_tokens: maxTokens }),
       response_format: schema
         ? { type: "json_schema", json_schema: { ...schema, strict: true } }
         : { type: "json_object" },

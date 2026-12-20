@@ -17,10 +17,13 @@ const messages: Record<string, string> = {
   "next.transaction.committed": "Transaction committed",
   "next.transaction.failed": "Transaction failed",
   "chatbot.passages": "Chatbot passages prepared",
+  "chatbot.question": "Question checked",
+  "chatbot.clauses": "Clauses found in the documents",
   "chatbot.start": "Generating chatbot answer",
   "chatbot.done": "Chatbot response received",
   "chatbot.skipped": "Answer generation skipped",
   "chatbot.failed": "Answer generation failed",
+  "chatbot.answer.retry": "Answer was cut off or too slow: asking again",
   "chatbot.connection.retry": "Retrying chat model connection",
   "chatbot.connection.failed": "Chat model connection failed",
 };
