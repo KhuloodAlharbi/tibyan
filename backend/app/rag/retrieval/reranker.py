@@ -8,55 +8,43 @@ from __future__ import annotations
 
 import logging
 from dataclasses import fields
-from functools import cache
 from time import perf_counter
 from typing import TYPE_CHECKING
 
-from ...infrastructure.config import (
-    DEFAULT_RERANKER_BATCH_SIZE,
-    DEFAULT_RERANKER_DEVICE,
-    RERANKER_MODEL,
-)
+from ...infrastructure.config import RERANKER_TIMEOUT_SECONDS, get_reranker_settings
+from ...infrastructure.databricks import invoke_endpoint
 from ..models import HybridResult, RerankedResult
 
 if TYPE_CHECKING:
-    import torch
-    from sentence_transformers import CrossEncoder
+    import requests
 
 
 logger = logging.getLogger("uvicorn.error.tibyan")
 
-RERANK_INSTRUCTION = (
-    "Given a regulatory question or requirement, judge whether the regulation passage "
-    "contains the evidence needed to answer or verify it."
-)
 
+def _predict(
+    query: str, candidates: list[HybridResult], session: requests.Session | None,
+) -> list[float]:
+    """Return one hosted Qwen3 probability per candidate in submission order."""
+    records = [{"query": query, "passage": hit.chunk_text} for hit in candidates]
+    try:
+        response = invoke_endpoint(
+            get_reranker_settings(),
+            {"dataframe_records": records},
+            session=session,
+            timeout=RERANKER_TIMEOUT_SECONDS,
+            operation="Reranker",
+        )
+    except ValueError:
+        raise RuntimeError("Invalid reranker response") from None
 
-@cache
-def load_reranker(
-    device: str = DEFAULT_RERANKER_DEVICE,
-    dtype: torch.dtype | None = None,
-) -> CrossEncoder:
-    """Load Qwen3 on demand and reuse it for subsequent identical calls.
-
-    Args:
-        device: PyTorch inference device, defaulting to CPU.
-        dtype: Model precision, defaulting to torch.float32 on first use.
-
-    Returns:
-        A process-local cross-encoder ready to score query-passage pairs.
-
-    Raises:
-        ImportError: If a model dependency is unavailable.
-        OSError: If model files cannot be loaded.
-        RuntimeError: If the requested device cannot initialize the model.
-    """
-    import torch
-    from sentence_transformers import CrossEncoder
-
-    if dtype is None:
-        dtype = torch.float32
-    return CrossEncoder(RERANKER_MODEL, device=device, model_kwargs={"dtype": dtype})
+    scores = response.get("predictions")
+    if not isinstance(scores, list) or len(scores) != len(records):
+        raise RuntimeError("Expected one reranker prediction per candidate")
+    # The endpoint returns probabilities. Reject booleans, NaN and infinities.
+    if any(type(score) not in (int, float) or not 0 <= score <= 1 for score in scores):
+        raise RuntimeError("Invalid reranker probability")
+    return [float(score) for score in scores]
 
 
 def rerank(
@@ -64,8 +52,8 @@ def rerank(
     candidates: list[HybridResult],
     top_k: int,
     min_score: float | None = None,
-    batch_size: int = DEFAULT_RERANKER_BATCH_SIZE,
-    model: CrossEncoder | None = None,
+    *,
+    session: requests.Session | None = None,
 ) -> list[RerankedResult]:
     """Score fused candidates and assign final ranks to the selected evidence.
 
@@ -74,46 +62,25 @@ def rerank(
         candidates: Unique hybrid hits for this query in fusion order.
         top_k: Maximum number of results after score filtering.
         min_score: Inclusive reranker threshold, or None to keep all scores.
-        batch_size: Number of query-passage pairs per inference batch.
-        model: Reusable cross-encoder, defaulting to the cached Qwen3 model.
+        session: Caller-owned Databricks HTTP session.
 
     Returns:
         Results ordered by descending reranker score, then by chunk ID.
-        Empty input returns immediately without loading model dependencies.
 
     Raises:
-        ValueError: If a limit is invalid or the score count differs from the
-            candidate count.
-        ImportError: If a required inference dependency is unavailable.
-        OSError: If the default model files cannot be loaded.
-        RuntimeError: If model initialization or inference fails.
+        ValueError: If top_k is invalid.
+        ConfigurationError: If serving settings are invalid.
+        RuntimeError: If inference fails or returns invalid predictions.
     """
     if top_k < 1:
         raise ValueError("top_k must be at least 1")
-    if batch_size < 1:
-        raise ValueError("batch_size must be at least 1")
     if not candidates:
         logger.info("[retrieval] reranking skipped (no candidates)")
         return []
 
     start = perf_counter()
-    import torch
-
-    if model is None:
-        model = load_reranker()
-
-    # The Qwen cross-encoder template supplies the prompt structure. Apply
-    # sigmoid to the yes/no logit difference as in the notebook.
-    scores = model.predict(
-        [(query, candidate.chunk_text) for candidate in candidates],
-        prompt=RERANK_INSTRUCTION,
-        batch_size=batch_size,
-        activation_fn=torch.nn.Sigmoid(),
-    )
-    scored = [
-        (candidate, float(score))
-        for candidate, score in zip(candidates, scores, strict=True)
-    ]
+    scores = _predict(query, candidates, session)
+    scored = list(zip(candidates, scores, strict=True))
     scored.sort(key=lambda pair: (-pair[1], pair[0].chunk_id))
     if min_score is not None:
         scored = [pair for pair in scored if pair[1] >= min_score]

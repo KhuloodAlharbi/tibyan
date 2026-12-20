@@ -14,10 +14,9 @@ not submit compliance requests.
   the development machine. The frontend predev script checks the ten licensed
   font files in `frontend/app/fonts/thmanyah/`.
 - Read access to the existing PostgreSQL database with pgvector and populated
-  `rag.regulation_chunks`, plus access to the Databricks query endpoint.
-- Space and memory for the in-memory BM25 corpus and Qwen3 reranker.
-  The first startup can download `Qwen/Qwen3-Reranker-0.6B` unless already
-  cached. Arrange model access before starting.
+  `rag.regulation_chunks` and enough memory for the BM25 corpus.
+- Permission to invoke both Databricks serving endpoints for query embeddings
+  and Qwen3 reranking. The Python service needs no local model download.
 
 ## Configuration
 
@@ -31,6 +30,7 @@ Never commit secrets.
 |---|---|---|
 | Both | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | Regulatory reads and TypeScript following-chunk lookups. Python requires a password and verified TLS. Port defaults to 5432. |
 | Python | `DATABRICKS_HOST`, `DATABRICKS_TOKEN`, `EMBEDDING_ENDPOINT`, `EMBEDDING_DIMS` | Query embeddings compatible with the indexed chunks |
+| Python | `RERANKER_ENDPOINT` | Optional endpoint name, defaults to `tibyan-qwen3-reranker` in the same workspace with the same authentication |
 | Both | `LLM_API_KEY`, `LLM_MODEL` | Next.js answer generation and Python compliance extraction and query generation |
 | Next.js | `LLM_BASE_URL` | Optional OpenAI-compatible answer endpoint |
 | Both | `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER` | PDF access and processed pages. Use the appropriate container for each process. |
@@ -60,8 +60,10 @@ Set-Location .\backend
 & "$HOME\venvs\tibyan\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Wait for application startup to complete. The worker loads eligible chunks,
-builds BM25 and initializes the reranker. Keep this terminal open.
+Wait for application startup to complete. The worker loads eligible chunks
+and builds BM25. Keep this terminal open. The first search with candidates
+may wait for a Databricks cold start. The reranker uses a 10-second connect
+timeout and a 300-second read timeout.
 Check [health](http://127.0.0.1:8000/health) or [interactive API docs](http://127.0.0.1:8000/docs).
 
 ## Terminal 2 — Next.js
@@ -124,7 +126,7 @@ when the overall response is successful.
 
 | Symptom | Check |
 |---|---|
-| API unavailable during startup | Verify Python environment, PostgreSQL TLS, permissions, model access and memory. Start with one worker. |
+| API unavailable during startup | Verify Python environment, PostgreSQL TLS, permissions and memory. Start with one worker. |
 | Assistant disconnected | Confirm the Next.js process has the local QA URL and restart it after setting the URL. |
 | QA returns 502 | Check Python health, try /retrieve, then check the TypeScript answer provider and database access for continuations. |
 | Compliance returns 422 | Check distinct paths, document IDs, page records and passed quality status. |

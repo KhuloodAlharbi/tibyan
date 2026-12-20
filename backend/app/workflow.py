@@ -7,7 +7,6 @@ while keeping rankings independent for each unique question.
 
 from dataclasses import replace
 
-from .infrastructure.config import DEFAULT_RERANKER_BATCH_SIZE
 from .infrastructure.dependencies import AppDependencies
 from .infrastructure.storage import load_submitted_document
 from .rag.models import ComplianceRetrieval, DocumentRetrieval, RerankedResult
@@ -32,8 +31,6 @@ def retrieve_regulations(
     keyword_k: int,
     top_k: int,
     regulation_ids: list[str] | None = None,
-    *,
-    batch_size: int = DEFAULT_RERANKER_BATCH_SIZE,
 ) -> list[RerankedResult]:
     """Retrieve chatbot evidence for one question.
 
@@ -44,7 +41,6 @@ def retrieve_regulations(
         keyword_k: BM25 candidate limit.
         top_k: Final evidence limit.
         regulation_ids: Optional restriction for both candidate lists.
-        batch_size: Pairs per reranker batch.
 
     Returns:
         Evidence ordered by final reranker score.
@@ -59,7 +55,7 @@ def retrieve_regulations(
         regulation_ids=regulation_ids, index=resources.index, session=resources.session,
         keyword_pool=resources.keyword_pool,
     )
-    return rerank(query, candidates, top_k, batch_size=batch_size, model=resources.model)
+    return rerank(query, candidates, top_k, session=resources.session)
 
 
 def load_outsourcing_documents(
@@ -92,21 +88,18 @@ def retrieve_compliance_evidence(
     keyword_k: int,
     top_k: int,
     regulation_ids: list[str] | None = None,
-    *,
-    batch_size: int = DEFAULT_RERANKER_BATCH_SIZE,
 ) -> ComplianceRetrieval:
     """Retrieve evidence once per distinct query and group it by submission.
 
     Args:
         documents: Processed submissions with distinct document IDs.
         regulation_id: Regulation supplying requirements for the request.
-        resources: Shared clients, index, reranker and cache directory.
+        resources: Shared clients, index and cache directory.
         semantic_k: Semantic candidate limit per query.
         keyword_k: BM25 candidate limit per query.
         top_k: Final evidence limit per query.
         regulation_ids: Optional evidence search scope, independent of the
             regulation used for requirement extraction.
-        batch_size: Pairs per reranker batch.
 
     Returns:
         Shared requirements, document-specific origins and per-query evidence
@@ -151,8 +144,8 @@ def retrieve_compliance_evidence(
     unique = assign_query_ids(merge_queries(queries))
     outcomes = multi_query_retrieve(
         unique, semantic_k, keyword_k, top_k,
-        batch_size=batch_size, regulation_ids=regulation_ids,
-        index=resources.index, session=resources.session, model=resources.model,
+        regulation_ids=regulation_ids,
+        index=resources.index, session=resources.session,
         keyword_pool=resources.keyword_pool,
     )
     for outcome in outcomes:

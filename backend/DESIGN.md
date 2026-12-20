@@ -58,8 +58,10 @@ keeps negation and obligation terms. Restricted searches score selected
 positions with the same corpus statistics. Only positive matches contribute.
 
 Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a
-chunk. The hybrid stage deduplicates by chunk ID. Qwen3 scores each
-query-passage pair with the original instruction and sigmoid activation.
+chunk. The hybrid stage deduplicates by chunk ID. Each nonempty query sends
+its query-passage pairs to hosted Qwen3 in one ordered `dataframe_records`
+batch. The endpoint owns the prompt and activation. The client requires one
+probability in [0, 1] per candidate and maps predictions by input position.
 Descending reranker score determines final Top-K, with chunk ID breaking
 ties. The original fusion rank remains available as `rank`.
 
@@ -83,8 +85,8 @@ or compliance verdict is generated.
 
 ## Resource lifecycle
 
-Each FastAPI worker opens a shared embedding session and Azure credential,
-builds BM25 and loads the reranker. Structured LLM initialization is lazy.
+Each FastAPI worker shares one HTTP session for embeddings and reranking,
+opens an Azure credential and builds BM25. Structured LLM initialization is lazy.
 Python opens a read-only PostgreSQL pool before building BM25. Each worker
 keeps one connection ready, grows to five and waits up to ten seconds for
 a checkout. Extra idle connections expire after five minutes and connections

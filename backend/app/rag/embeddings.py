@@ -10,6 +10,7 @@ import math
 from typing import TYPE_CHECKING
 
 from ..infrastructure.config import EMBEDDING_TIMEOUT_SECONDS, get_embedding_settings
+from ..infrastructure.databricks import invoke_endpoint
 
 if TYPE_CHECKING:
     import requests
@@ -36,24 +37,13 @@ def embed_query(query: str, *, session: requests.Session | None = None) -> list[
         RuntimeError: If the endpoint is unreachable or returns an HTTP error.
         ValueError: If the response is malformed or the vector is invalid.
     """
-    import requests
-
     settings = get_embedding_settings()
-    post = session.post if session is not None else requests.post
+    response = invoke_endpoint(
+        settings, {"input": [EMBEDDING_QUERY_INSTRUCTION + query]},
+        session=session, timeout=EMBEDDING_TIMEOUT_SECONDS, operation="Embedding",
+    )
     try:
-        response = post(
-            f"https://{settings.host}/serving-endpoints/{settings.endpoint}/invocations",
-            headers={"Authorization": f"Bearer {settings.token}"},
-            json={"input": [EMBEDDING_QUERY_INSTRUCTION + query]},
-            timeout=EMBEDDING_TIMEOUT_SECONDS,
-        )
-    except requests.RequestException:
-        raise RuntimeError("Embedding endpoint could not be reached") from None
-    if not response.ok:
-        raise RuntimeError(f"Embedding endpoint returned HTTP {response.status_code}")
-
-    try:
-        vector = response.json()["data"][0]["embedding"]
+        vector = response["data"][0]["embedding"]
     except (ValueError, KeyError, IndexError, TypeError):
         raise ValueError("Invalid embedding response structure") from None
     if not isinstance(vector, list):

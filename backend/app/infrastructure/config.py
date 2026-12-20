@@ -16,9 +16,8 @@ from .errors import ConfigurationError
 # final reranking limits remain explicit arguments as in the notebook.
 DEFAULT_SEARCH_TOP_K = 5
 DEFAULT_RRF_K = 60
-RERANKER_MODEL = "Qwen/Qwen3-Reranker-0.6B"
-DEFAULT_RERANKER_DEVICE = "cpu"
-DEFAULT_RERANKER_BATCH_SIZE = 4
+DEFAULT_RERANKER_ENDPOINT = "tibyan-qwen3-reranker"
+RERANKER_TIMEOUT_SECONDS = (10, 300)  # Connect, then allow a cold start.
 EMBEDDING_TIMEOUT_SECONDS = 60
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REQUIREMENTS_CACHE_DIR = BACKEND_DIR / ".cache" / "requirements"
@@ -59,12 +58,18 @@ class DatabaseSettings:
 
 
 @dataclass(frozen=True, repr=False)
-class EmbeddingSettings:
-    """Databricks host, token, serving endpoint and expected vector size."""
+class ServingSettings:
+    """Connection details for a Databricks model serving endpoint."""
 
     host: str
     token: str = field(repr=False)
     endpoint: str
+
+
+@dataclass(frozen=True, repr=False)
+class EmbeddingSettings(ServingSettings):
+    """Databricks serving settings and expected vector size."""
+
     dimensions: int
 
 
@@ -137,6 +142,23 @@ def get_database_settings() -> DatabaseSettings:
     )
 
 
+def _serving_settings(endpoint: str) -> ServingSettings:
+    """Resolve the shared workspace and authentication for a model endpoint."""
+    return ServingSettings(
+        host=_required("DATABRICKS_HOST").removeprefix("https://").rstrip("/"),
+        token=_required("DATABRICKS_TOKEN"),
+        endpoint=endpoint,
+    )
+
+
+def get_reranker_settings() -> ServingSettings:
+    """Use the deployed Qwen3 endpoint unless explicitly overridden."""
+    endpoint = os.getenv("RERANKER_ENDPOINT", DEFAULT_RERANKER_ENDPOINT).strip()
+    if not endpoint or "/" in endpoint or "?" in endpoint or "#" in endpoint:
+        raise ConfigurationError("Invalid RERANKER_ENDPOINT name.")
+    return _serving_settings(endpoint)
+
+
 def get_embedding_settings() -> EmbeddingSettings:
     """Load query embedding endpoint settings for semantic retrieval.
 
@@ -146,10 +168,11 @@ def get_embedding_settings() -> EmbeddingSettings:
     Raises:
         ConfigurationError: If a setting is missing or dimensions are invalid.
     """
+    serving = _serving_settings(_required("EMBEDDING_ENDPOINT"))
     return EmbeddingSettings(
-        host=_required("DATABRICKS_HOST").removeprefix("https://").rstrip("/"),
-        token=_required("DATABRICKS_TOKEN"),
-        endpoint=_required("EMBEDDING_ENDPOINT"),
+        host=serving.host,
+        token=serving.token,
+        endpoint=serving.endpoint,
         dimensions=_positive_int("EMBEDDING_DIMS", _required("EMBEDDING_DIMS")),
     )
 
