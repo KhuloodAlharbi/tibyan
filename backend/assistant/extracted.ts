@@ -5,7 +5,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { readExtractedPages } from "@backend/azure/storage";
+import { readExtractedPages, readExtractedPagesWithPath } from "@backend/azure/storage";
 import { toPlainText } from "@backend/qa/plain-text";
 import { z } from "zod";
 
@@ -47,13 +47,40 @@ const rowSchema = z.object({
 });
 
 /** Null if the pipeline hasn't processed exactly this file. */
+export async function extractedPagesWithPath(
+  requestId: string,
+  file: Buffer,
+): Promise<{
+  path: string;
+  pages: ExtractedPage[];
+} | null> {
+  const sha256 = createHash("sha256")
+    .update(file)
+    .digest("hex");
+
+  const result = await readExtractedPagesWithPath(
+    requestId,
+    sha256,
+  );
+
+  if (!result) return null;
+
+  return {
+    path: result.path,
+    pages: parsePages(result.jsonl),
+  };
+}
+
 export async function extractedPages(
   requestId: string,
   file: Buffer,
 ): Promise<ExtractedPage[] | null> {
-  const sha256 = createHash("sha256").update(file).digest("hex");
-  const jsonl = await readExtractedPages(requestId, sha256);
-  return jsonl === null ? null : parsePages(jsonl);
+  const result = await extractedPagesWithPath(
+    requestId,
+    file,
+  );
+
+  return result?.pages ?? null;
 }
 
 /** Throws if a page is malformed or didn't pass the pipeline's checks. */

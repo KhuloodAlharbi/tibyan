@@ -58,7 +58,7 @@ function client() {
     const { account, container } = settings();
 
     const service = new BlobServiceClient(
-      `https://${account}.blob.core.windows.net`,
+      `https\://${account}.blob.core.windows.net`,
       new DefaultAzureCredential(),
     );
 
@@ -288,7 +288,10 @@ export async function readBlob(path: string) {
  * The pages.jsonl the pipeline made from a file with this hash, or null:
  * {requestId}/validated/{document}/{sha256}/{run}/pages.jsonl, newest run.
  */
-export async function readExtractedPages(requestId: string, sha256: string) {
+export async function findExtractedPagesPath(
+  requestId: string,
+  sha256: string,
+): Promise<string | null> {
   assertRequestId(requestId);
   let newest: { name: string; at: number } | null = null;
 
@@ -301,11 +304,40 @@ export async function readExtractedPages(requestId: string, sha256: string) {
     if (!newest || at > newest.at) newest = { name: item.name, at };
   }
 
-  if (!newest) return null;
+  return newest?.name ?? null;
+}
+
+export async function readExtractedPagesWithPath(
+  requestId: string,
+  sha256: string,
+): Promise<{ path: string; jsonl: string } | null> {
+  const path = await findExtractedPagesPath(
+    requestId,
+    sha256,
+  );
+
+  if (!path) return null;
+
   const bytes = await client()
-    .container.getBlobClient(newest.name)
+    .container.getBlobClient(path)
     .downloadToBuffer();
-  return bytes.toString("utf8");
+
+  return {
+    path,
+    jsonl: bytes.toString("utf8"),
+  };
+}
+
+export async function readExtractedPages(
+  requestId: string,
+  sha256: string,
+) {
+  const result = await readExtractedPagesWithPath(
+    requestId,
+    sha256,
+  );
+
+  return result?.jsonl ?? null;
 }
 
 /** Deletes a supporting document, not a request JSON record. */
