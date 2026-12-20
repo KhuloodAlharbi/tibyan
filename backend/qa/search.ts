@@ -1,4 +1,6 @@
-// Single-query Python retrieval. PDF resolution and continuation handling stay here.
+// Regulation search. The Python service (backend/app) ranks the passages; if it
+// isn't running, the same table is searched from here instead. PDF resolution
+// and continuation handling stay here.
 import "server-only";
 
 import { query } from "@backend/db";
@@ -6,6 +8,8 @@ import { z } from "zod";
 
 import { logEvent } from "../logs";
 import { qaConfig } from "./config";
+import { embedQueries } from "./embed";
+import { rewriteQuestion } from "./rewrite";
 
 /** Where a chunk is in its PDF: one entry per page. */
 export interface PdfRegion {
@@ -91,36 +95,49 @@ const evidence = z.object({
 
 const retrievalResponse = z.object({ hits: z.array(evidence) });
 
-/** Candidates per retrieval method before Python fusion. */
+/** Candidates per retrieval method before fusion */
 const POOL = 30;
+/** Reciprocal Rank Fusion constant, the same as the Python service */
+const RRF_K = 60;
 
-export async function searchRegulations(
+interface Scores {
+  final_rank: number;
+  rrf_score: number | null;
+  similarity_score?: number | null;
+}
+type Passage = Row & Scores;
+
+interface SearchOptions {
+  topK: number;
+  regulationIds: string[] | null;
+  signal?: AbortSignal;
+}
+
+/** Passages from the Python service, or null if it can't be reached. */
+async function searchService(
   question: string,
-  {
-    topK = qaConfig.topK,
-    regulationIds = null,
-    signal,
-  }: {
-    topK?: number;
-    regulationIds?: string[] | null;
-    signal?: AbortSignal;
-  } = {},
-): Promise<RegulationHit[]> {
+  { topK, regulationIds, signal }: SearchOptions,
+): Promise<Passage[] | null> {
   const base = process.env.TIBYAN_RETRIEVAL_URL || "http://127.0.0.1:8000";
-  const retrievalStart = performance.now();
-  const response = await fetch(`${base.replace(/\/+$/, "")}/retrieve`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      question,
-      top_k: topK,
-      semantic_k: POOL,
-      keyword_k: POOL,
-      regulation_ids: regulationIds,
-    }),
-    cache: "no-store",
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${base.replace(/\/+$/, "")}/retrieve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question,
+        top_k: topK,
+        semantic_k: POOL,
+        keyword_k: POOL,
+        regulation_ids: regulationIds,
+      }),
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
   if (!response.ok) {
     throw new Error(`Retrieval returned HTTP ${response.status}`);
   }
@@ -130,17 +147,105 @@ export async function searchRegulations(
   );
   if (!parsed.success) throw new Error("Invalid retrieval response");
 
-  const ranked = parsed.data.hits.sort((a, b) => a.final_rank - b.final_rank);
-  const passages = ranked.map(({ metadata, ...hit }) => ({
-    ...hit,
-    source_blob_path: metadata?.source_blob_path ?? null,
-    source_file: metadata?.source_file ?? null,
-    block_refs: metadata?.block_refs ?? metadata?.block_refs_json,
-    document_id: metadata?.document_id ?? null,
-    chunk_index: metadata?.chunk_index ?? null,
-  }));
+  return parsed.data.hits
+    .sort((a, b) => a.final_rank - b.final_rank)
+    .map(({ metadata, ...hit }) => ({
+      ...hit,
+      source_blob_path: metadata?.source_blob_path ?? null,
+      source_file: metadata?.source_file ?? null,
+      block_refs: metadata?.block_refs ?? metadata?.block_refs_json,
+      document_id: metadata?.document_id ?? null,
+      chunk_index: metadata?.chunk_index ?? null,
+    }));
+}
+
+const ELIGIBLE = `version_status = 'current'
+  AND metadata ->> 'indexable' = 'true'
+  AND ($3::text[] IS NULL OR regulation_id = ANY($3::text[]))`;
+
+/**
+ * Without the Python service: cosine search for the question and its rewrites,
+ * plus PostgreSQL full-text search, fused with Reciprocal Rank Fusion.
+ */
+async function searchDatabase(
+  question: string,
+  { topK, regulationIds, signal }: SearchOptions,
+): Promise<Passage[]> {
+  type Scored = Row & { score: number };
+  const queries = [question, ...(await rewriteQuestion(question, signal))];
+  const vectors = (await embedQueries(queries, signal)).map(
+    (v) => `[${v.join(",")}]`,
+  );
+
+  // Values always go in as params, never inside the SQL text.
+  const semantic = vectors.map((vector) =>
+    query<Scored>(
+      `SELECT ${COLUMNS}, 1 - (embedding <=> $1::vector) AS score
+       FROM rag.regulation_chunks
+       WHERE ${ELIGIBLE}
+       ORDER BY embedding <=> $1::vector, chunk_id
+       LIMIT $2`,
+      [vector, POOL, regulationIds],
+    ).then((rows) =>
+      rows.filter((row) => Number(row.score) >= qaConfig.minScore),
+    ),
+  );
+
+  // Any of the words, ranked by how often and how close together they are.
+  const keyword = query<Scored>(
+    `WITH q AS (
+       SELECT to_tsquery('arabic',
+         replace(plainto_tsquery('arabic', $4)::text, ' & ', ' | ')) AS terms
+     )
+     SELECT ${COLUMNS}, 1 - (embedding <=> $1::vector) AS score
+     FROM rag.regulation_chunks, q
+     WHERE ${ELIGIBLE}
+       AND to_tsvector('arabic', chunk_text) @@ q.terms
+     ORDER BY ts_rank_cd(to_tsvector('arabic', chunk_text), q.terms) DESC, chunk_id
+     LIMIT $2`,
+    [vectors[0], POOL, regulationIds, queries.join(" ")],
+  );
+
+  const fused = new Map<string, { row: Row; rrf: number; score: number }>();
+  for (const rows of await Promise.all([...semantic, keyword])) {
+    rows.forEach(({ score, ...row }, i) => {
+      const entry = fused.get(row.chunk_id) ?? { row, rrf: 0, score: 0 };
+      entry.rrf += 1 / (RRF_K + i + 1);
+      entry.score = Math.max(entry.score, Number(score));
+      fused.set(row.chunk_id, entry);
+    });
+  }
+
+  return [...fused.values()]
+    .sort(
+      (a, b) => b.rrf - a.rrf || a.row.chunk_id.localeCompare(b.row.chunk_id),
+    )
+    .slice(0, topK)
+    .map(({ row, rrf, score }, i) => ({
+      ...row,
+      final_rank: i + 1,
+      rrf_score: rrf,
+      similarity_score: score,
+    }));
+}
+
+export async function searchRegulations(
+  question: string,
+  {
+    topK = qaConfig.topK,
+    regulationIds = null,
+    signal,
+  }: Partial<SearchOptions> = {},
+): Promise<RegulationHit[]> {
+  const retrievalStart = performance.now();
+  const options = { topK, regulationIds, signal };
+  let ranked = await searchService(question, options);
+  if (!ranked) {
+    console.warn("[qa] Python search isn't running: using the built-in search");
+    ranked = await searchDatabase(question, options);
+  }
   const followingStart = performance.now();
-  const rows = await withFollowingChunks(passages);
+  const rows = await withFollowingChunks(ranked);
   void logEvent("rag", "chatbot.passages", {
     retrieval_ms: Math.round(followingStart - retrievalStart),
     following_chunks_ms: Math.round(performance.now() - followingStart),
@@ -195,7 +300,7 @@ const MAX_FOLLOWING = 2;
  * next chunks of the same document added, so the list it introduces is
  * there for the model and the reader. Their boxes are added too.
  */
-async function withFollowingChunks(rows: Row[]): Promise<Row[]> {
+async function withFollowingChunks(rows: Passage[]): Promise<Passage[]> {
   const cut = rows.filter(
     (row) =>
       ENDS_WITH_LEAD_IN.test(row.chunk_text) &&
