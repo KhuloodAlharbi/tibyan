@@ -1,6 +1,5 @@
 import { type ChatMessage, writeAnswer } from "@backend/qa/answer";
 import { toPlainText } from "@backend/qa/plain-text";
-import { rewriteQuestion } from "@backend/qa/rewrite";
 import { type RegulationHit, searchRegulations } from "@backend/qa/search";
 import { z } from "zod";
 
@@ -89,12 +88,12 @@ export async function POST(request: Request) {
 }
 
 async function answer(ask: Ask, signal: AbortSignal) {
-  const extraQueries = await rewriteQuestion(ask.question, signal);
+  const start = performance.now();
   const hits = await searchRegulations(ask.question, {
     regulationIds: ask.regulation_ids?.length ? ask.regulation_ids : null,
-    extraQueries,
     signal,
   });
+  const answerStart = performance.now();
   const result = await writeAnswer(ask.question, hits, {
     history: ask.history as ChatMessage[],
     language: ask.language,
@@ -103,19 +102,14 @@ async function answer(ask: Ask, signal: AbortSignal) {
 
   // Shown in the `npm run dev` terminal, so "not found" can be explained.
   if (process.env.NODE_ENV !== "production") {
-    const top = hits
-      .map((hit) => `${hit.chunk_id} ${hit.score.toFixed(2)}`)
-      .join(", ");
-    console.info(`[qa] queries: ${JSON.stringify(extraQueries)}`);
+    const end = performance.now();
     console.info(
-      `[qa] passages=${hits.length} (${top || "none"})\n     ` +
+      `[qa] answer_generation=${(end - answerStart).toFixed(1)}ms ` +
+        `total=${(end - start).toFixed(1)}ms passages=${hits.length} ` +
         `cited=${result.sources.length}` +
         (result.dropped ? ` dropped=${result.dropped}` : "") +
         (result.reason ? ` reason=${result.reason}` : ""),
     );
-    if (result.reason && result.raw) {
-      console.info(`[qa] model reply: ${result.raw.slice(0, 600)}`);
-    }
   }
   return result;
 }
@@ -133,7 +127,9 @@ function toSource(hit: RegulationHit) {
     official_source_url: hit.official_source_url,
     chunk_text: toPlainText(hit.chunk_text),
     // Extra fields, ignored by the page for now: where to highlight.
-    similarity: hit.score,
+    final_rank: hit.final_rank,
+    reranker_score: hit.reranker_score,
+    similarity: hit.similarity_score ?? null,
     file: hit.file,
     regions: hit.regions,
     issuer: issuerOf(hit),

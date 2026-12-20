@@ -3,8 +3,8 @@ import type { NextRequest } from "next/server";
 
 /**
  * Test the regulation search on its own:
- * GET /api/qa/search?q=...&k=6&min=0.5
- * Returns the chunks found, best first, with their scores and PDF boxes.
+ * GET /api/qa/search?q=...&k=6
+ * Returns chunks in final_rank order, with reranker scores and PDF boxes.
  */
 export async function GET(request: NextRequest) {
   // A developer tool: not served in production.
@@ -18,11 +18,10 @@ export async function GET(request: NextRequest) {
   }
 
   const topK = clamp(Number(params.get("k") ?? 6), 1, 20);
-  const min = params.get("min");
   try {
     const hits = await searchRegulations(question, {
       topK,
-      ...(min !== null && { minScore: clamp(Number(min), 0, 1) }),
+      signal: request.signal,
     });
     return Response.json({ question, count: hits.length, hits });
   } catch (error) {
