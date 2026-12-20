@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from .infrastructure.config import load_runtime_environment
 from .infrastructure.dependencies import open_dependencies
 from .infrastructure.errors import TibyanError
+from .infrastructure.events import event, open_logs
 from .routes import router
 from .schemas import ErrorResponse
 
@@ -31,13 +32,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     Raises:
         Exception: Resource initialization errors prevent startup.
     """
-    load_runtime_environment()
-    with open_dependencies() as resources:
-        application.state.resources = resources
-        try:
-            yield
-        finally:
-            del application.state.resources
+    with open_logs():
+        event("rag", "startup")
+        load_runtime_environment()
+        with open_dependencies() as resources:
+            application.state.resources = resources
+            event("rag", "ready", bm25_chunks=len(resources.index.chunks))
+            try:
+                yield
+            finally:
+                del application.state.resources
+                event("rag", "shutdown")
 
 
 async def safe_error(request: Request, exc: Exception) -> JSONResponse:
@@ -58,6 +63,7 @@ async def safe_error(request: Request, exc: Exception) -> JSONResponse:
         status, detail = 502, "Retrieval operation failed."
     else:
         status, detail = 500, "Internal retrieval failure."
+    event("rag", "request.failed", status=status, error=type(exc).__name__)
     return JSONResponse(status_code=status, content=ErrorResponse(detail=detail).model_dump())
 
 

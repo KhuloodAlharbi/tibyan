@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 from pydantic import BaseModel
 
+from ..infrastructure.events import operation
 from ..infrastructure.config import get_llm_settings
 
 if TYPE_CHECKING:
@@ -59,15 +60,16 @@ def ask(
         ConfigurationError: If default client settings are missing.
         RuntimeError: If the provider or structured response parser fails.
     """
-    if client is None:
-        client = get_llm_client()
-    try:
-        result = client.with_structured_output(schema).invoke(
-            [("system", system), ("user", user)]
-        )
-    except Exception:
-        # Provider and validation diagnostics can contain submitted text.
-        raise RuntimeError("Structured LLM request failed.") from None
-    if not isinstance(result, schema):
-        raise RuntimeError("LLM response did not match the requested schema.")
-    return result
+    with operation("llm", "structured", schema=schema.__name__) as details:
+        if client is None:
+            client = get_llm_client()
+        try:
+            result = client.with_structured_output(schema).invoke(
+                [("system", system), ("user", user)]
+            )
+        except Exception:
+            raise RuntimeError("Structured LLM request failed.") from None
+        if not isinstance(result, schema):
+            raise RuntimeError("LLM response did not match the requested schema.")
+        details["output"] = result.model_dump(mode="json")
+        return result

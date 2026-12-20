@@ -1,7 +1,12 @@
-import { FileText } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+"use client";
+
+import type { AssistantSource } from "@backend/assistant/types";
+import { useTranslations } from "next-intl";
+import { Fragment, type ReactNode, useState } from "react";
 
 import { cn } from "@/lib/utils";
+
+import { CitationMarker } from "./citation-marker";
 
 /** What a [1] or [D1] marker in an answer points to. */
 export type Marker = { kind: "source" | "highlight"; index: number };
@@ -86,23 +91,115 @@ function parse(lines: string[]): Block[] {
   return blocks;
 }
 
+/** A long answer shows this many list items; the rest are one click away. */
+const ITEM_LIMIT = 7;
+const MORE = { type: "more" } as const;
+
+/**
+ * The blocks to show while the answer is collapsed: the first ITEM_LIMIT
+ * list items (a heading stays only with items under it), then a "show more"
+ * marker where the rest begins. Text outside lists is always kept.
+ */
+function collapse(blocks: Block[]) {
+  const total = blocks.reduce(
+    (n, block) => (block.type === "list" ? n + block.items.length : n),
+    0,
+  );
+  // Hiding one item isn't worth a button.
+  if (total - ITEM_LIMIT < 2) return { shown: blocks, hidden: 0 };
+
+  const shown: (Block | typeof MORE)[] = [];
+  let left = ITEM_LIMIT;
+  let cut = false;
+  for (const block of blocks) {
+    if (block.type === "list") {
+      if (left >= block.items.length) {
+        left -= block.items.length;
+        shown.push(block);
+        continue;
+      }
+      if (left > 0) {
+        shown.push({ ...block, items: block.items.slice(0, left) });
+        left = 0;
+      }
+      if (!cut) shown.push(MORE);
+      cut = true;
+    } else if (block.type === "heading" && left === 0) {
+      if (!cut) shown.push(MORE);
+      cut = true;
+    } else {
+      shown.push(block);
+    }
+  }
+  return { shown, hidden: total - ITEM_LIMIT };
+}
+
+const MARKER_GROUP = String.raw`\[D?\d+(?:,\s*D?\d+)*\]`;
+// A marker group followed by closing punctuation: "… الخدمة [1]."
+const BEFORE_PUNCTUATION = new RegExp(
+  String.raw`\s*(${MARKER_GROUP})\s*([.!?؟،;:])`,
+  "g",
+);
+// A marker group that ends the text (after punctuationFirst has run).
+const TRAILING_GROUP = new RegExp(String.raw`\s*(${MARKER_GROUP})\s*$`);
+
+/**
+ * Punctuation comes before the marker: "… الخدمة [1]." becomes
+ * "… الخدمة. [1]". In right-to-left text the marker then sits at the line's
+ * end instead of splitting the sentence from its full stop.
+ */
+function punctuationFirst(text: string) {
+  return text.replace(BEFORE_PUNCTUATION, "$2 $1");
+}
+
+/** "[1, 2]" -> markers. Indexes are 0-based, like the arrays they point to. */
+function parseMarkers(group: string): Marker[] {
+  return group
+    .slice(1, -1)
+    .split(",")
+    .map((raw): Marker => {
+      const id = raw.trim();
+      return {
+        kind: id.startsWith("D") ? "highlight" : "source",
+        index: Number(id.replace("D", "")) - 1,
+      };
+    });
+}
+
 /** An answer from the API. Text only: HTML in it is never run. */
 export function AnswerText({
   text,
   counts,
+  sources,
   selected,
   markerLabel,
   onSelect,
 }: {
   text: string;
+  /** The passages [1], [2], … point to: shown in each marker's preview card */
+  sources: AssistantSource[];
   /** How many sources and highlights exist; other markers stay as text */
   counts: Record<Marker["kind"], number>;
   selected: Marker | null;
   markerLabel: (marker: Marker) => string;
   onSelect: (marker: Marker) => void;
 }) {
+  const t = useTranslations("assistant.answer");
+  const [expanded, setExpanded] = useState(false);
+
+  // Markers that point at nothing stay as plain text.
+  const isValid = (markers: Marker[]) =>
+    markers.every((m) => m.index >= 0 && m.index < counts[m.kind]);
+
+  /** The marker group that ends an item, if it will be drawn as buttons. */
+  function endMarker(text: string): string | null {
+    const group = TRAILING_GROUP.exec(text)?.[1];
+    if (!group || !isValid(parseMarkers(group))) return null;
+    return group.replace(/\s/g, "");
+  }
+
   function inline(content: string): ReactNode[] {
-    return content
+    return punctuationFirst(content)
       .split(/(\*\*[^*]+\*\*|\[D?\d+(?:,\s*D?\d+)*\])/)
       .map((part, i) => {
         if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
@@ -113,19 +210,8 @@ export function AnswerText({
           );
         }
         if (!/^\[D?\d/.test(part)) return part;
-        const markers = part
-          .slice(1, -1)
-          .split(",")
-          .map((raw): Marker => {
-            const id = raw.trim();
-            return {
-              kind: id.startsWith("D") ? "highlight" : "source",
-              index: Number(id.replace("D", "")) - 1,
-            };
-          });
-        if (markers.some((m) => m.index < 0 || m.index >= counts[m.kind])) {
-          return part;
-        }
+        const markers = parseMarkers(part);
+        if (!isValid(markers)) return part;
         return (
           <Fragment key={i}>
             {markers.map((marker) => {
@@ -133,24 +219,18 @@ export function AnswerText({
                 selected?.kind === marker.kind &&
                 selected.index === marker.index;
               return (
-                <button
+                <CitationMarker
                   key={`${marker.kind}${marker.index}`}
-                  type="button"
-                  aria-label={markerLabel(marker)}
-                  aria-pressed={on}
-                  onClick={() => onSelect(marker)}
-                  className={cn(
-                    "focus-visible:ring-ring/40 ms-1 inline-flex h-5 min-w-5 cursor-pointer items-center justify-center gap-0.5 rounded-full px-1.5 align-text-top text-xs font-semibold transition-colors outline-none focus-visible:ring-[3px]",
-                    on
-                      ? "bg-brand-navy text-white"
-                      : "bg-compliant-tint text-compliant-foreground hover:bg-brand-teal hover:text-brand-navy",
-                  )}
-                >
-                  {marker.kind === "highlight" && (
-                    <FileText className="size-3" aria-hidden />
-                  )}
-                  {marker.index + 1}
-                </button>
+                  marker={marker}
+                  label={markerLabel(marker)}
+                  active={on}
+                  source={
+                    marker.kind === "source"
+                      ? (sources[marker.index] ?? null)
+                      : null
+                  }
+                  onSelect={onSelect}
+                />
               );
             })}
           </Fragment>
@@ -158,46 +238,99 @@ export function AnswerText({
       });
   }
 
-  function render(blocks: Block[]): ReactNode[] {
-    return blocks.map((block, i) => {
-      if (block.type === "heading") {
-        return (
-          <h4 key={i} className="pt-1 text-[17px] font-semibold">
-            {inline(block.text)}
-          </h4>
-        );
-      }
-      if (block.type === "paragraph") {
-        return <p key={i}>{inline(block.text)}</p>;
-      }
-      const List = block.ordered ? "ol" : "ul";
-      return (
-        <List
-          key={i}
-          start={block.ordered ? block.start : undefined}
-          className={cn(
-            "marker:text-muted-foreground flex flex-col gap-2 ps-6",
-            block.ordered ? "list-decimal" : "list-disc",
-          )}
-        >
-          {block.items.map((item, j) => (
-            <li key={j} className="ps-1">
-              {inline(item.text)}
-              {item.children.length > 0 && (
-                <div className="mt-2 flex flex-col gap-2">
-                  {render(item.children)}
-                </div>
-              )}
-            </li>
-          ))}
-        </List>
-      );
-    });
+  /**
+   * Items in a row that cite the same sources show the marker once, after
+   * the last of them: an item drops its marker when the next item ends with
+   * the same one. Items with nested lists are left alone.
+   */
+  function withoutSharedMarker(items: ListItem[], j: number): string {
+    const text = punctuationFirst(items[j].text);
+    const next = items[j + 1];
+    if (items[j].children.length > 0 || !next || next.children.length > 0) {
+      return text;
+    }
+    const mine = endMarker(text);
+    if (mine && mine === endMarker(punctuationFirst(next.text))) {
+      return text.replace(TRAILING_GROUP, "");
+    }
+    return text;
   }
+
+  function renderBlock(block: Block, i: number): ReactNode {
+    if (block.type === "heading") {
+      return (
+        <h4
+          key={i}
+          className="text-compliant-foreground pt-2 text-[15px] font-semibold"
+        >
+          {inline(block.text)}
+        </h4>
+      );
+    }
+    if (block.type === "paragraph") {
+      return <p key={i}>{inline(block.text)}</p>;
+    }
+    const List = block.ordered ? "ol" : "ul";
+    return (
+      <List
+        key={i}
+        start={block.ordered ? block.start : undefined}
+        className={cn(
+          "marker:text-muted-foreground flex flex-col gap-2 ps-6",
+          block.ordered ? "list-decimal" : "list-disc",
+        )}
+      >
+        {block.items.map((item, j) => (
+          <li key={j} className="ps-1">
+            {inline(withoutSharedMarker(block.items, j))}
+            {item.children.length > 0 && (
+              <div className="mt-2 flex flex-col gap-2">
+                {render(item.children)}
+              </div>
+            )}
+          </li>
+        ))}
+      </List>
+    );
+  }
+
+  function render(blocks: Block[]): ReactNode[] {
+    return blocks.map(renderBlock);
+  }
+
+  const blocks = parse(text.split("\n"));
+  const { shown, hidden } = collapse(blocks);
 
   return (
     <div dir="auto" className="flex flex-col gap-3 text-base leading-7">
-      {render(parse(text.split("\n")))}
+      {expanded || hidden === 0
+        ? render(blocks)
+        : shown.map((block, i) =>
+            block.type === "more" ? (
+              <ShowMore
+                key="more"
+                label={t("showMore", { count: hidden })}
+                onClick={() => setExpanded(true)}
+              />
+            ) : (
+              renderBlock(block, i)
+            ),
+          )}
+      {expanded && hidden > 0 && (
+        <ShowMore label={t("showLess")} onClick={() => setExpanded(false)} />
+      )}
     </div>
+  );
+}
+
+function ShowMore({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="text-compliant-foreground focus-visible:ring-ring/40 cursor-pointer self-start rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
+    >
+      {label}
+    </button>
   );
 }

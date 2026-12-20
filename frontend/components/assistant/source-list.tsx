@@ -117,7 +117,7 @@ export function SourceList({
   );
 }
 
-function SourcePlace({ source }: { source: AssistantSource }) {
+export function SourcePlace({ source }: { source: AssistantSource }) {
   const t = useTranslations("assistant.sources");
   const { page_start: start, page_end: end } = source;
   const article =
@@ -138,7 +138,13 @@ function SourcePlace({ source }: { source: AssistantSource }) {
   );
 }
 
-function Passage({ text, quote }: { text: string; quote?: string | null }) {
+export function Passage({
+  text,
+  quote,
+}: {
+  text: string;
+  quote?: string | null;
+}) {
   const start = quote ? text.indexOf(quote) : -1;
   if (!quote || start < 0) return text;
   return (

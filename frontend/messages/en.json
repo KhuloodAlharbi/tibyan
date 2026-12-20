@@ -230,7 +230,8 @@
     "changeRole": "Change role",
     "officerPortal": "Officer portal",
     "hideSidebar": "Hide sidebar",
-    "showSidebar": "Show sidebar"
+    "showSidebar": "Show sidebar",
+    "mainMenu": "Main menu"
   },
   "officer": {
     "requests": {
@@ -422,7 +423,26 @@
       "regulations": "Search in",
       "searchAll": "All",
       "searchSome": "Choose",
-      "upload": "Upload a regulation"
+      "upload": "Upload a regulation",
+      "search": "Search conversations",
+      "noMatches": "No matching conversations",
+      "empty": "No conversations yet",
+      "cancel": "Cancel",
+      "more": "Conversation options",
+      "groups": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "week": "Last week",
+        "older": "Older"
+      }
+    },
+    "scope": {
+      "label": "Search scope",
+      "requestLabel": "About",
+      "regulationsLabel": "Search in",
+      "allRegulations": "All regulations",
+      "someRegulations": "{count, plural, one {1 regulation} other {# regulations}}",
+      "chooseRegulations": "Choose regulations"
     },
     "composer": {
       "field": "Your question",
@@ -439,12 +459,17 @@
       "copy": "Copy",
       "copied": "Copied",
       "retry": "Ask again",
+      "viewDocument": "View document",
+      "sourcesLabel": "Sources",
+      "previewLabel": "Preview of source {number}",
       "stopped": "Stopped",
       "source": "Open regulation {number}",
       "highlight": "Show part {number} in your document",
       "failed": "The assistant didn't answer. Try again in a moment.",
       "incomplete": "The connection dropped, so this answer may be incomplete.",
-      "notConnected": "The assistant isn't connected yet, so this question wasn't sent."
+      "notConnected": "The assistant isn't connected yet, so this question wasn't sent.",
+      "showMore": "{count, plural, one {Show 1 more item} other {Show # more items}}",
+      "showLess": "Show fewer"
     },
     "sources": {
       "issuer": {
@@ -469,7 +494,16 @@
       "pdfExpand": "Expand",
       "pdfZoomIn": "Zoom in",
       "pdfZoomOut": "Zoom out",
-      "pdfClose": "Close"
+      "pdfClose": "Close",
+      "pdfTotal": "{total} pages",
+      "pdfNewTab": "Open in a new tab",
+      "partOf": "Highlighted passage {part} of {total}",
+      "partPrevious": "Previous highlighted passage",
+      "partNext": "Next highlighted passage",
+      "closePanel": "Close the document panel",
+      "noFile": "The original file isn't available for this text. This is the passage:",
+      "pickSource": "Choose a source in the answer to see it here.",
+      "pagesShort": "p. {pages}"
     },
     "document": {
       "none": "Attach a document to see it here with the important parts highlighted.",

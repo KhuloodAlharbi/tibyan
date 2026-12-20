@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from ...infrastructure.config import RERANKER_TIMEOUT_SECONDS, get_reranker_settings
 from ...infrastructure.databricks import invoke_endpoint
+from ...infrastructure.events import event
 from ..models import HybridResult, RerankedResult
 
 if TYPE_CHECKING:
@@ -75,11 +76,17 @@ def rerank(
     if top_k < 1:
         raise ValueError("top_k must be at least 1")
     if not candidates:
+        event("rag", "rerank.skipped", reason="no_candidates")
         logger.info("[retrieval] reranking skipped (no candidates)")
         return []
 
     start = perf_counter()
-    scores = _predict(query, candidates, session)
+    event("rag", "rerank.start", candidates=len(candidates), top_k=top_k, min_score=min_score)
+    try:
+        scores = _predict(query, candidates, session)
+    except Exception as exc:
+        event("rag", "rerank.failed", error=type(exc).__name__)
+        raise
     scored = list(zip(candidates, scores, strict=True))
     scored.sort(key=lambda pair: (-pair[1], pair[0].chunk_id))
     if min_score is not None:
@@ -95,6 +102,11 @@ def rerank(
         )
         for position, (candidate, score) in enumerate(scored[:top_k], start=1)
     ]
+    event(
+        "rag", "rerank.done", ms=round((perf_counter() - start) * 1000, 1),
+        hits=[{"chunk_id": hit.chunk_id, "final_rank": hit.final_rank,
+               "reranker_score": hit.reranker_score} for hit in results],
+    )
     logger.info(
         "[retrieval] reranking=%.1fms candidates=%d returned=%d",
         (perf_counter() - start) * 1000, len(candidates), len(results),

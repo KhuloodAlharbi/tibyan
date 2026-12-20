@@ -2,12 +2,14 @@
 
 import type { ChatSummary } from "@backend/assistant/chat-schema";
 import type { RegulationOption } from "@backend/assistant/types";
-import { PanelLeft, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Notice } from "@/components/auth/auth-ui";
 import { CheckCite, DataPattern } from "@/components/brand/elements";
+import { useSidebarSlots } from "@/components/portal/sidebar-slot";
 import { Button } from "@/components/ui/button";
 import Glow from "@/components/ui/glow";
 import type { Locale } from "@/i18n/routing";
@@ -21,7 +23,9 @@ import {
   type RequestOption,
 } from "./conversation-sidebar";
 import { DocumentView } from "./document-view";
-import { SourceList } from "./source-list";
+import { RegulationViewer } from "./regulation-viewer";
+import { ScopeChips } from "./scope-chips";
+import { Passage } from "./source-list";
 import { TurnView } from "./turn-view";
 
 interface Props {
@@ -33,8 +37,9 @@ interface Props {
 }
 
 /**
- * Three panels: conversations and search settings, the chat, and the
- * evidence. Narrow screens show the chat, with the other two a tap away.
+ * The chat, with the document panel beside it when a source is open. The
+ * conversations list is not drawn here: it goes into the portal sidebar's
+ * slot, in place of the main menu.
  */
 export function AssistantWorkspace({
   connected,
@@ -46,9 +51,9 @@ export function AssistantWorkspace({
   const locale = useLocale() as Locale;
   const chat = useConversations(chats, locale);
   const { active, turns, busy, file } = chat;
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  // Narrow screens only: which of the two is on show.
-  const [view, setView] = useState<"chat" | "evidence">("chat");
+  const sidebar = useSidebarSlots();
+  // Closed until the user opens a source or a highlighted part.
+  const [panelOpen, setPanelOpen] = useState(false);
   const [tab, setTab] = useState<"sources" | "document">("sources");
   const [opened, setOpened] = useState<{
     turnId: string;
@@ -62,10 +67,9 @@ export function AssistantWorkspace({
   const shown = turns.find((x) => x.id === opened?.turnId) ?? last;
   const marker = shown?.id === opened?.turnId ? (opened?.marker ?? null) : null;
   const sources = shown?.sources ?? [];
-  const openSource =
-    marker?.kind === "source"
-      ? (sources[marker.index]?.chunk_id ?? null)
-      : null;
+  // The regulation on show: the one picked, or the answer's first.
+  const viewSource =
+    sources[marker?.kind === "source" ? marker.index : 0] ?? null;
   // Highlights only fit the document they were made for.
   const highlights =
     shown && file && shown.fileName === file.name ? shown.highlights : [];
@@ -80,110 +84,42 @@ export function AssistantWorkspace({
     setOpened({ turnId, marker: next });
     if (!next) return;
     setTab(next.kind === "source" ? "sources" : "document");
-    setView("evidence");
+    setPanelOpen(true);
   }
-
-  function openSourceById(chunkId: string | null) {
-    if (chunkId === null) {
-      if (shown) setOpened({ turnId: shown.id, marker: null });
-      return;
-    }
-    const owner = [shown, ...turns].find((x) =>
-      x?.sources.some((s) => s.chunk_id === chunkId),
-    );
-    if (!owner) return;
-    show(owner.id, {
-      kind: "source",
-      index: owner.sources.findIndex((s) => s.chunk_id === chunkId),
-    });
-  }
-
-  useEffect(() => {
-    if (openSource) {
-      document
-        .getElementById(`source-${openSource}`)
-        ?.scrollIntoView({ block: "nearest" });
-    }
-  }, [openSource]);
 
   function ask(run: () => void) {
     followRef.current = true;
     setOpened(null);
-    setView("chat");
+    setPanelOpen(false);
     setTab(file ? "document" : "sources");
     run();
   }
 
+  const conversations = (
+    <ConversationSidebar
+      chat={chat}
+      onPick={() => {
+        sidebar?.closeMenu();
+        setOpened(null);
+        setPanelOpen(false);
+        followRef.current = true;
+      }}
+    />
+  );
+
   return (
     <div className="@container">
+      {sidebar?.slots.map((slot, i) =>
+        createPortal(conversations, slot, `c${i}`),
+      )}
       <div className="bg-background relative flex h-[calc(100svh-4rem)] overflow-hidden">
-        {sidebarOpen && (
-          <div
-            aria-hidden
-            onClick={() => setSidebarOpen(false)}
-            className="bg-primary/40 absolute inset-0 z-10 @6xl:hidden"
-          />
-        )}
-        <aside
-          aria-label={t("sidebar.label")}
-          className={cn(
-            "bg-card w-72 shrink-0 overflow-y-auto border-e @6xl:static @6xl:block @6xl:w-60",
-            sidebarOpen
-              ? "absolute inset-y-0 start-0 z-20 shadow-xl @6xl:shadow-none"
-              : "hidden",
-          )}
-        >
-          <Button
-            variant="ghost"
-            className="m-2 mb-0 @6xl:hidden"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X aria-hidden />
-            {t("sidebar.close")}
-          </Button>
-          <ConversationSidebar
-            chat={chat}
-            requests={requests}
-            regulations={regulations}
-            onPick={() => {
-              setSidebarOpen(false);
-              setOpened(null);
-              setView("chat");
-              followRef.current = true;
-            }}
-          />
-        </aside>
-
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b px-3 py-2 @6xl:hidden">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-10"
-              aria-expanded={sidebarOpen}
-              onClick={() => setSidebarOpen(true)}
-            >
-              <PanelLeft className="rtl:rotate-180" aria-hidden />
-              {t("sidebar.conversations")}
-            </Button>
-            <Segments
-              className="ms-auto @3xl:hidden"
-              label={t("viewLabel")}
-              value={view}
-              onChange={setView}
-              options={[
-                { value: "chat", label: t("chat") },
-                { value: "evidence", label: t("evidence") },
-              ]}
-            />
-          </div>
-
           <div className="flex min-h-0 flex-1">
             <section
               aria-label={t("chat")}
               className={cn(
-                "relative min-w-0 flex-1 flex-col @3xl:flex",
-                view === "chat" ? "flex" : "hidden",
+                "relative min-w-0 flex-1 flex-col",
+                panelOpen ? "hidden @3xl:flex" : "flex",
               )}
             >
               <div
@@ -254,7 +190,12 @@ export function AssistantWorkspace({
                 {last?.status === "done" ? t("answer.ready") : ""}
               </p>
               <div className="relative px-4 pb-4 @3xl:px-6">
-                <div className="mx-auto max-w-2xl">
+                <div className="mx-auto flex max-w-2xl flex-col gap-2">
+                  <ScopeChips
+                    chat={chat}
+                    requests={requests}
+                    regulations={regulations}
+                  />
                   <Composer
                     key={active.id}
                     busy={busy}
@@ -271,63 +212,89 @@ export function AssistantWorkspace({
               </div>
             </section>
 
-            <aside
-              aria-label={t("evidence")}
-              className={cn(
-                "bg-card w-full shrink-0 flex-col @3xl:flex @3xl:w-80 @3xl:border-s @5xl:w-96",
-                view === "evidence" ? "flex" : "hidden",
-              )}
-            >
-              <div className="border-b p-3">
-                <Segments
-                  className="w-full"
-                  label={t("evidence")}
-                  value={tab}
-                  onChange={setTab}
-                  options={[
-                    { value: "sources", label: t("tabs.sources") },
-                    { value: "document", label: t("tabs.document") },
-                  ]}
-                />
-              </div>
-              <div className="flex-1 overflow-y-auto p-4">
-                {tab === "sources" ? (
-                  sources.length > 0 ? (
-                    <SourceList
-                      sources={sources}
-                      selected={openSource}
-                      onSelect={openSourceById}
-                    />
-                  ) : (
-                    <p className="text-muted-foreground text-sm">
-                      {t("noSources")}
-                    </p>
-                  )
-                ) : file ? (
-                  <DocumentView
-                    key={`${file.name}-${file.lastModified}-${file.size}`}
-                    file={file}
-                    highlights={highlights}
-                    selected={
-                      marker?.kind === "highlight"
-                        ? marker.index
-                        : highlights.length > 0
-                          ? 0
-                          : null
-                    }
-                    onSelect={(index) =>
-                      shown && show(shown.id, { kind: "highlight", index })
-                    }
+            {panelOpen && (
+              <aside
+                aria-label={t("evidence")}
+                className="bg-card flex w-full shrink-0 flex-col @3xl:w-[24rem] @3xl:border-s @5xl:w-[28rem] @7xl:w-[34rem]"
+              >
+                <div className="flex items-center gap-2 border-b p-3">
+                  <Segments
+                    className="flex-1"
+                    label={t("evidence")}
+                    value={tab}
+                    onChange={setTab}
+                    options={[
+                      { value: "sources", label: t("tabs.sources") },
+                      { value: "document", label: t("tabs.document") },
+                    ]}
                   />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-9 shrink-0"
+                    aria-label={t("sources.closePanel")}
+                    onClick={() => setPanelOpen(false)}
+                  >
+                    <X aria-hidden />
+                  </Button>
+                </div>
+                {tab === "sources" ? (
+                  <div className="min-h-0 flex-1 overflow-hidden">
+                    {!viewSource ? (
+                      <p className="text-muted-foreground p-4 text-sm">
+                        {t("noSources")}
+                      </p>
+                    ) : viewSource.file ? (
+                      <RegulationViewer
+                        key={viewSource.file}
+                        source={viewSource}
+                      />
+                    ) : (
+                      <div className="flex flex-col gap-3 p-4 text-sm">
+                        <p className="text-muted-foreground">
+                          {t("sources.noFile")}
+                        </p>
+                        <p
+                          dir="auto"
+                          className="bg-background rounded-lg border px-4 py-3 leading-7 whitespace-pre-line"
+                        >
+                          <Passage
+                            text={viewSource.chunk_text}
+                            quote={viewSource.quote}
+                          />
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 ) : (
-                  <p className="text-muted-foreground text-sm">
-                    {shown?.fileName
-                      ? t("document.attachAgain", { name: shown.fileName })
-                      : t("document.none")}
-                  </p>
+                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                    {file ? (
+                      <DocumentView
+                        key={`${file.name}-${file.lastModified}-${file.size}`}
+                        file={file}
+                        highlights={highlights}
+                        selected={
+                          marker?.kind === "highlight"
+                            ? marker.index
+                            : highlights.length > 0
+                              ? 0
+                              : null
+                        }
+                        onSelect={(index) =>
+                          shown && show(shown.id, { kind: "highlight", index })
+                        }
+                      />
+                    ) : (
+                      <p className="text-muted-foreground text-sm">
+                        {shown?.fileName
+                          ? t("document.attachAgain", { name: shown.fileName })
+                          : t("document.none")}
+                      </p>
+                    )}
+                  </div>
                 )}
-              </div>
-            </aside>
+              </aside>
+            )}
           </div>
         </div>
       </div>

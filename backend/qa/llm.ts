@@ -2,11 +2,46 @@
 
 import "server-only";
 
+import { setTimeout as delay } from "node:timers/promises";
+
+import { logEvent } from "../logs";
 import { llmSettings } from "./config";
 
 export interface LlmMessage {
   role: "system" | "user" | "assistant";
   content: string;
+}
+
+const RETRYABLE_CONNECTION_CODES = new Set([
+  "EAI_AGAIN",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+
+const CONNECTION_CODES = new Set([
+  ...RETRYABLE_CONNECTION_CODES,
+  "ENOTFOUND",
+  "ECONNREFUSED",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "CERT_HAS_EXPIRED",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
+/** Fetch causes can contain endpoint details. Expose only known error codes. */
+function connectionCode(error: unknown): string {
+  const cause = error instanceof Error ? error.cause : null;
+  const code = cause && typeof cause === "object" && "code" in cause
+    ? cause.code
+    : null;
+  return typeof code === "string" && CONNECTION_CODES.has(code)
+    ? code
+    : "UNKNOWN";
 }
 
 /** The model's reply, as text (JSON expected) */
@@ -17,7 +52,8 @@ export async function chatJson(
   schema?: { name: string; schema: object },
 ): Promise<string> {
   const { baseUrl, apiKey, model } = llmSettings();
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const requestSignal = signal ?? AbortSignal.timeout(90_000);
+  const request: RequestInit = {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -31,9 +67,30 @@ export async function chatJson(
         : { type: "json_object" },
       messages,
     }),
-    signal: signal ?? AbortSignal.timeout(90_000),
+    signal: requestSignal,
     cache: "no-store",
-  });
+  };
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/chat/completions`, request);
+  } catch (error) {
+    requestSignal.throwIfAborted();
+    const code = connectionCode(error);
+    if (!RETRYABLE_CONNECTION_CODES.has(code)) {
+      void logEvent("llm", "chatbot.connection.failed", { code });
+      throw new Error(`Chat model connection failed (${code})`);
+    }
+    void logEvent("llm", "chatbot.connection.retry", { code });
+    await delay(250, undefined, { signal: requestSignal });
+    try {
+      response = await fetch(`${baseUrl}/chat/completions`, request);
+    } catch (retryError) {
+      requestSignal.throwIfAborted();
+      const retryCode = connectionCode(retryError);
+      void logEvent("llm", "chatbot.connection.failed", { code: retryCode });
+      throw new Error(`Chat model connection failed (${retryCode})`);
+    }
+  }
   if (!response.ok) {
     throw new Error(`Chat model returned HTTP ${response.status}`);
   }

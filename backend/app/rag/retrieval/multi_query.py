@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter
 from typing import TYPE_CHECKING
 
+from ...infrastructure.events import event
 from ..models import QueryRetrieval
 from ..understanding.models import SearchQuery
 from .hybrid import hybrid_search
@@ -50,6 +51,7 @@ def multi_query_retrieve(
     retrievals: list[QueryRetrieval] = []
     for query_id, query in queries.items():
         start = perf_counter()
+        event("rag", "compliance.query", query_id=query_id, origins=len(query.origins))
         stage = "Hybrid search"
         try:
             candidates = hybrid_search(
@@ -68,6 +70,7 @@ def multi_query_retrieve(
             error = None
         except Exception as exc:
             # Raw provider diagnostics may contain query text or credentials.
+            event("rag", "compliance.failed", query_id=query_id, stage=stage, error=type(exc).__name__)
             results = []
             error = f"{stage} failed ({type(exc).__name__})"
         retrievals.append(

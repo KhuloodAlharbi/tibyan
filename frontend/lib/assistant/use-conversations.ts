@@ -122,6 +122,7 @@ export function useConversations(
       update(chat.id, (c) => ({
         ...c,
         firstQuestion: c.firstQuestion ?? question,
+        updatedAt: new Date().toISOString(),
         turns: [...before, next],
       }));
     };

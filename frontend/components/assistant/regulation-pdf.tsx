@@ -26,7 +26,7 @@ export function regulationFileUrl(file: string) {
 // Open PDFs, kept while the page is open: going back to a source is instant.
 const opened = new Map<string, Promise<PDFDocumentProxy>>();
 
-function openPdf(url: string) {
+export function openPdf(url: string) {
   let pdf = opened.get(url);
   if (!pdf) {
     pdf = import("pdfjs-dist").then((pdfjs) => {

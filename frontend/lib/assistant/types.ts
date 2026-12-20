@@ -7,6 +7,8 @@ export interface Turn extends Omit<SavedTurn, "status"> {
 
 export interface Conversation extends ChatInfo {
   firstQuestion: string | null;
+  /** ISO time of the last change; missing for a chat started on this page */
+  updatedAt?: string;
   /** Null until opened: saved messages are loaded one chat at a time */
   turns: Turn[] | null;
 }

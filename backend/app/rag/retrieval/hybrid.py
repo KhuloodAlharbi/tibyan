@@ -14,6 +14,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 from ...infrastructure.config import DEFAULT_RRF_K
+from ...infrastructure.events import event
 from ..embeddings import embed_query
 from ..models import HybridResult, KeywordResult, SearchResult
 from .keyword import KeywordIndex, keyword_search
@@ -65,7 +66,10 @@ def hybrid_search(
         raise ValueError("semantic_k and keyword_k must be at least 1")
     if rrf_k < 0:
         raise ValueError("rrf_k must be nonnegative")
+    event("rag", "search.start", semantic_k=semantic_k, keyword_k=keyword_k,
+          filters=len(regulation_ids or []))
     if regulation_ids == []:
+        event("rag", "search.skipped", reason="empty_filter")
         return []
 
     def timed_keyword_search() -> tuple[list[KeywordResult], float]:
@@ -121,6 +125,13 @@ def hybrid_search(
     for rank, candidate in enumerate(ranked, start=1):
         candidate.rank = rank
     end = perf_counter()
+    event(
+        "rag", "search.done", semantic_hits=len(semantic), bm25_hits=len(keyword),
+        candidates=len(ranked), embedding_ms=round((semantic_start - embedding_start) * 1000, 1),
+        semantic_ms=round((semantic_end - semantic_start) * 1000, 1),
+        bm25_ms=round(keyword_ms, 1), fusion_ms=round((end - fusion_start) * 1000, 1),
+        total_ms=round((end - start) * 1000, 1),
+    )
     logger.info(
         "[retrieval] embedding=%.1fms semantic=%.1fms bm25=%.1fms "
         "parallel_wall=%.1fms rrf=%.1fms hybrid_total=%.1fms candidates=%d",

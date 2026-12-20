@@ -4,6 +4,7 @@ import "server-only";
 import { query } from "@backend/db";
 import { z } from "zod";
 
+import { logEvent } from "../logs";
 import { qaConfig } from "./config";
 
 /** Where a chunk is in its PDF: one entry per page. */
@@ -140,6 +141,12 @@ export async function searchRegulations(
   }));
   const followingStart = performance.now();
   const rows = await withFollowingChunks(passages);
+  void logEvent("rag", "chatbot.passages", {
+    retrieval_ms: Math.round(followingStart - retrievalStart),
+    following_chunks_ms: Math.round(performance.now() - followingStart),
+    hits: ranked.length,
+    passages: rows.length,
+  });
   if (process.env.NODE_ENV !== "production") {
     console.info(
       `[qa] retrieval_api=${(followingStart - retrievalStart).toFixed(1)}ms ` +

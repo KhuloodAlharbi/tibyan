@@ -17,6 +17,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool, PoolClosed, PoolTimeout, TooManyRequests
 
 from .config import DatabaseSettings, get_database_settings
+from .events import event, operation
 from .errors import DatabaseConnectionError, DatabaseQueryError
 
 
@@ -89,6 +90,20 @@ def open_database_pool() -> Iterator[ConnectionPool]:
     global _pool
     if _pool is not None:
         raise DatabaseConnectionError("Database pool is already active.")
+    with operation("db", "pool.initialize") as details:
+        pool = _start_pool()
+        details.update(min_size=pool.min_size, max_size=pool.max_size)
+    _pool = pool
+    try:
+        yield pool
+    finally:
+        _pool = None
+        pool.close()
+        event("db", "pool.closed")
+
+
+def _start_pool() -> ConnectionPool:
+    """Open a pool and release it on failed initialization."""
     settings = get_database_settings()
     pool = ConnectionPool(
         connection_class=_ReadOnlyConnection,
@@ -105,11 +120,10 @@ def open_database_pool() -> Iterator[ConnectionPool]:
             pool.open(wait=True, timeout=settings.pool_timeout)
         except (psycopg.Error, OSError):
             raise DatabaseConnectionError("Could not initialize the database pool.") from None
-        _pool = pool
-        yield pool
-    finally:
-        _pool = None
+        return pool
+    except BaseException:
         pool.close()
+        raise
 
 
 def get_connection() -> psycopg.Connection:
@@ -146,6 +160,16 @@ def fetch_all(
         DatabaseConnectionError: If connection setup fails.
         DatabaseQueryError: If execution, fetching or transaction cleanup fails.
     """
+    with operation("db", "read", pooled=_pool is not None) as details:
+        rows = _read(query, params)
+        details["rows"] = len(rows)
+        return rows
+
+
+def _read(
+    query: str, params: Mapping[str, Any] | Sequence[Any] | None,
+) -> list[dict[str, Any]]:
+    """Run a read with safe connection and query errors."""
     pool = _pool
     try:
         # Both contexts commit on success and roll back on failure. Only a

@@ -230,7 +230,8 @@
     "changeRole": "تغيير الدور",
     "officerPortal": "بوابة مسؤول الالتزام",
     "hideSidebar": "إخفاء القائمة الجانبية",
-    "showSidebar": "إظهار القائمة الجانبية"
+    "showSidebar": "إظهار القائمة الجانبية",
+    "mainMenu": "القائمة الرئيسية"
   },
   "officer": {
     "requests": {
@@ -422,7 +423,26 @@
       "regulations": "البحث في",
       "searchAll": "الكل",
       "searchSome": "تحديد",
-      "upload": "رفع نص نظامي"
+      "upload": "رفع نص نظامي",
+      "search": "ابحث في المحادثات",
+      "noMatches": "لا توجد محادثات مطابقة",
+      "empty": "لا توجد محادثات بعد",
+      "cancel": "إلغاء",
+      "more": "خيارات المحادثة",
+      "groups": {
+        "today": "اليوم",
+        "yesterday": "أمس",
+        "week": "الأسبوع الماضي",
+        "older": "أقدم"
+      }
+    },
+    "scope": {
+      "label": "نطاق البحث",
+      "requestLabel": "بخصوص",
+      "regulationsLabel": "البحث في",
+      "allRegulations": "كل الأنظمة",
+      "someRegulations": "{count, plural, one {نظام واحد} two {نظامان} few {# أنظمة} many {# نظاماً} other {# نظام}}",
+      "chooseRegulations": "اختر الأنظمة"
     },
     "composer": {
       "field": "سؤالك",
@@ -439,12 +459,17 @@
       "copy": "نسخ",
       "copied": "تم النسخ",
       "retry": "إعادة السؤال",
+      "viewDocument": "عرض المستند",
+      "sourcesLabel": "المصادر",
+      "previewLabel": "معاينة المصدر {number}",
       "stopped": "تم الإيقاف",
       "source": "فتح النص النظامي {number}",
       "highlight": "عرض الجزء {number} في مستندك",
       "failed": "تعذّر الحصول على إجابة. حاول مرة أخرى بعد قليل.",
       "incomplete": "انقطع الاتصال، وقد تكون هذه الإجابة غير مكتملة.",
-      "notConnected": "لم يُربط المساعد بعد، لذا لم يُرسل هذا السؤال."
+      "notConnected": "لم يُربط المساعد بعد، لذا لم يُرسل هذا السؤال.",
+      "showMore": "{count, plural, one {عرض بند آخر} two {عرض بندين آخرين} few {عرض # بنود أخرى} many {عرض # بنداً آخر} other {عرض # بند آخر}}",
+      "showLess": "عرض أقل"
     },
     "sources": {
       "issuer": {
@@ -469,7 +494,16 @@
       "pdfExpand": "عرض أكبر",
       "pdfZoomIn": "تكبير",
       "pdfZoomOut": "تصغير",
-      "pdfClose": "إغلاق"
+      "pdfClose": "إغلاق",
+      "pdfTotal": "{total} صفحة",
+      "pdfNewTab": "فتح في تبويب جديد",
+      "partOf": "المقطع المظلل {part} من {total}",
+      "partPrevious": "المقطع المظلل السابق",
+      "partNext": "المقطع المظلل التالي",
+      "closePanel": "إغلاق لوحة المستند",
+      "noFile": "الملف الأصلي غير متاح لهذا النص. هذا هو نص المقطع:",
+      "pickSource": "اختر مصدراً من الإجابة لعرضه هنا.",
+      "pagesShort": "ص {pages}"
     },
     "document": {
       "none": "أرفق مستنداً لعرضه هنا مع تمييز الأجزاء المهمة.",

@@ -1,22 +1,19 @@
 "use client";
 
-import type { RegulationOption } from "@backend/assistant/types";
-import { Check, Pencil, SquarePen, Trash2 } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
-
-import { AUTH_PRIMARY } from "@/components/auth/auth-ui";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Link } from "@/i18n/navigation";
+  Check,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useId, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { Conversation } from "@/lib/assistant/types";
 import type { useConversations } from "@/lib/assistant/use-conversations";
 import { cn } from "@/lib/utils";
@@ -26,165 +23,130 @@ export interface RequestOption {
   title: string;
 }
 
-const NO_REQUEST = "none";
+const GROUPS = ["today", "yesterday", "week", "older"] as const;
+type Group = (typeof GROUPS)[number];
 
+const DAY = 86_400_000;
+const startOfDay = (d: Date) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** Which heading a chat sits under, by the calendar day it last changed. */
+function groupOf(updatedAt: string | undefined, now: Date): Group {
+  // A chat started on this page has no date yet: it is from now.
+  const changed = updatedAt ? new Date(updatedAt) : now;
+  const days = Math.round((startOfDay(now) - startOfDay(changed)) / DAY);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return days <= 7 ? "week" : "older";
+}
+
+/** The conversations list: it takes the place of the main menu. */
 export function ConversationSidebar({
   chat,
-  requests,
-  regulations,
   onPick,
 }: {
   chat: ReturnType<typeof useConversations>;
-  requests: RequestOption[];
-  regulations: RegulationOption[];
   /** After opening a conversation (closes the panel on small screens) */
   onPick: () => void;
 }) {
   const t = useTranslations("assistant.sidebar");
   const id = useId();
   const { active } = chat;
-  const chosen = active.regulationIds;
+  const [filter, setFilter] = useState("");
+  const [now] = useState(() => new Date());
+  const needle = filter.trim().toLowerCase();
+  const titleOf = (c: Conversation) =>
+    c.name ?? c.firstQuestion ?? t("untitled");
+
+  // Only chats with a question: the empty one being typed in isn't listed.
+  const saved = chat.conversations.filter((c) => c.firstQuestion !== null);
+  const shown = saved
+    .filter((c) => !needle || titleOf(c).toLowerCase().includes(needle))
+    // Newest first; one without a date was just asked.
+    .sort((a, b) =>
+      (b.updatedAt ?? "9999").localeCompare(a.updatedAt ?? "9999"),
+    );
 
   return (
-    <div className="flex flex-col gap-7 p-4">
-      <section aria-labelledby={`${id}-chats`} className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 id={`${id}-chats`} className="font-semibold">
-            {t("conversations")}
-          </h2>
-          <Button
-            size="icon"
-            aria-label={t("new")}
-            className={AUTH_PRIMARY}
-            onClick={() => {
-              chat.create();
-              onPick();
-            }}
-          >
-            <SquarePen aria-hidden />
-          </Button>
-        </div>
-        <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-          {chat.conversations.map((conversation) => (
-            <ConversationRow
-              key={conversation.id}
-              conversation={conversation}
-              active={conversation.id === active.id}
-              locked={Boolean(
-                conversation.turns?.some((x) => x.status === "streaming"),
-              )}
-              onOpen={() => {
-                chat.open(conversation);
-                onPick();
-              }}
-              onRename={(name) => chat.rename(conversation, name)}
-              onRemove={() => chat.remove(conversation)}
-            />
-          ))}
-        </ul>
-      </section>
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <h2 id={`${id}-title`} className="px-2 text-xl font-bold">
+        {t("conversations")}
+      </h2>
 
-      <section className="flex flex-col gap-2 border-t pt-5">
-        <h2 id={`${id}-request`} className="text-sm font-semibold">
-          {t("request")}
-        </h2>
-        <Select
-          value={active.requestId ?? NO_REQUEST}
-          onValueChange={(value) =>
-            chat.setScope({ requestId: value === NO_REQUEST ? null : value })
-          }
-        >
-          <SelectTrigger aria-labelledby={`${id}-request`}>
-            <span className="truncate">
-              <SelectValue />
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_REQUEST}>{t("noRequest")}</SelectItem>
-            {requests.map((request) => (
-              <SelectItem key={request.id} value={request.id}>
-                <bdi dir="ltr">{request.id}</bdi>
-                {request.title && (
-                  <>
-                    {" · "}
-                    <bdi>{request.title}</bdi>
-                  </>
-                )}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </section>
-
-      <section
-        aria-labelledby={`${id}-regulations`}
-        className="flex flex-col gap-3 border-t pt-5"
+      <Button
+        variant="outline"
+        className="border-brand-teal text-compliant-foreground hover:bg-compliant-tint hover:text-compliant-foreground w-full"
+        onClick={() => {
+          chat.create();
+          onPick();
+        }}
       >
-        <h2 id={`${id}-regulations`} className="text-sm font-semibold">
-          {t("regulations")}
-        </h2>
-        <div
-          role="group"
-          aria-labelledby={`${id}-regulations`}
-          className="bg-secondary grid grid-cols-2 gap-1 rounded-lg p-1"
-        >
-          {[
-            { on: chosen === null, label: t("searchAll"), next: null },
-            { on: chosen !== null, label: t("searchSome"), next: chosen ?? [] },
-          ].map(({ on, label, next }) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={on}
-              disabled={regulations.length === 0}
-              onClick={() => chat.setScope({ regulationIds: next })}
-              className={cn(
-                "focus-visible:ring-ring/40 min-h-9 cursor-pointer rounded-md px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] disabled:cursor-default",
-                on
-                  ? "bg-brand-teal text-brand-navy shadow-xs"
-                  : "text-muted-foreground enabled:hover:text-foreground disabled:opacity-60",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {chosen !== null && (
-          <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-            {regulations.map((regulation) => (
-              <li key={regulation.id}>
-                <label className="hover:bg-muted flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-2 text-sm leading-5">
-                  <Checkbox
-                    className="mt-0.5"
-                    checked={chosen.includes(regulation.id)}
-                    onCheckedChange={(checked) =>
-                      chat.setScope({
-                        regulationIds:
-                          checked === true
-                            ? [...chosen, regulation.id]
-                            : chosen.filter((x) => x !== regulation.id),
-                      })
-                    }
-                  />
-                  <bdi>{regulation.title}</bdi>
-                </label>
-              </li>
-            ))}
-          </ul>
+        <Plus aria-hidden />
+        {t("new")}
+      </Button>
+
+      <div className="relative">
+        <Search
+          className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+          aria-hidden
+        />
+        <Input
+          type="search"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          aria-label={t("search")}
+          placeholder={t("search")}
+          className="h-10 ps-9"
+        />
+      </div>
+
+      <nav
+        aria-labelledby={`${id}-title`}
+        className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1"
+      >
+        {shown.length === 0 && (
+          <p className="text-muted-foreground px-2 text-sm">
+            {saved.length === 0 ? t("empty") : t("noMatches")}
+          </p>
         )}
-        <Link
-          href="/officer/regulations"
-          className="text-compliant-foreground focus-visible:ring-ring/40 self-start rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
-        >
-          {t("upload")}
-        </Link>
-      </section>
+        {GROUPS.map((group) => {
+          const rows = shown.filter((c) => groupOf(c.updatedAt, now) === group);
+          if (rows.length === 0) return null;
+          return (
+            <section key={group} className="flex flex-col gap-1">
+              <h3 className="text-muted-foreground px-2 text-xs font-medium">
+                {t(`groups.${group}`)}
+              </h3>
+              <ul className="flex flex-col gap-0.5">
+                {rows.map((conversation) => (
+                  <ConversationRow
+                    key={conversation.id}
+                    conversation={conversation}
+                    title={titleOf(conversation)}
+                    active={conversation.id === active.id}
+                    locked={Boolean(
+                      conversation.turns?.some((x) => x.status === "streaming"),
+                    )}
+                    onOpen={() => {
+                      chat.open(conversation);
+                      onPick();
+                    }}
+                    onRename={(name) => chat.rename(conversation, name)}
+                    onRemove={() => chat.remove(conversation)}
+                  />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </nav>
     </div>
   );
 }
 
 function ConversationRow({
   conversation,
+  title,
   active,
   locked,
   onOpen,
@@ -192,6 +154,7 @@ function ConversationRow({
   onRemove,
 }: {
   conversation: Conversation;
+  title: string;
   active: boolean;
   /** An answer is arriving: it can't be deleted */
   locked: boolean;
@@ -202,8 +165,8 @@ function ConversationRow({
   const t = useTranslations("assistant.sidebar");
   const [name, setName] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const title =
-    conversation.name ?? conversation.firstQuestion ?? t("untitled");
+  // A menu item was chosen: focus goes to what it opened, not back to "⋯".
+  const acted = useRef(false);
 
   if (name !== null) {
     const save = () => {
@@ -240,10 +203,37 @@ function ConversationRow({
     );
   }
 
+  if (confirming) {
+    return (
+      <li
+        className="flex items-center gap-1 rounded-lg px-1"
+        onKeyDown={(event) => event.key === "Escape" && setConfirming(false)}
+      >
+        <Button
+          autoFocus
+          variant="ghost"
+          size="sm"
+          className="bg-noncompliant-tint text-noncompliant-foreground hover:bg-noncompliant-tint hover:text-noncompliant-foreground h-9 flex-1"
+          onClick={onRemove}
+        >
+          {t("confirmDelete")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-9"
+          onClick={() => setConfirming(false)}
+        >
+          {t("cancel")}
+        </Button>
+      </li>
+    );
+  }
+
   return (
     <li
       className={cn(
-        "flex items-center rounded-lg pe-1 transition-colors",
+        "group flex items-center rounded-lg transition-colors",
         active ? "bg-secondary" : "hover:bg-muted",
       )}
     >
@@ -258,34 +248,56 @@ function ConversationRow({
       >
         <bdi>{title}</bdi>
       </button>
-      {active && !confirming && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground size-8"
-          aria-label={t("rename")}
-          onClick={() => setName(conversation.name ?? "")}
-        >
-          <Pencil aria-hidden />
-        </Button>
-      )}
-      {active && (
-        <Button
-          variant="ghost"
-          size={confirming ? "xs" : "icon"}
-          disabled={locked}
-          aria-label={confirming ? undefined : t("delete")}
-          onClick={() => (confirming ? onRemove() : setConfirming(true))}
-          onBlur={() => setConfirming(false)}
-          className={
-            confirming
-              ? "bg-noncompliant-tint text-noncompliant-foreground hover:bg-noncompliant-tint hover:text-noncompliant-foreground h-8"
-              : "text-muted-foreground size-8"
-          }
-        >
-          {confirming ? t("confirmDelete") : <Trash2 aria-hidden />}
-        </Button>
-      )}
+      <Dropdown.Root>
+        <Dropdown.Trigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("more")}
+            className={cn(
+              "text-muted-foreground size-8 shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100",
+              active && "opacity-100",
+            )}
+          >
+            <MoreHorizontal aria-hidden />
+          </Button>
+        </Dropdown.Trigger>
+        <Dropdown.Portal>
+          <Dropdown.Content
+            align="end"
+            sideOffset={4}
+            onCloseAutoFocus={(event) => {
+              if (acted.current) {
+                event.preventDefault();
+                acted.current = false;
+              }
+            }}
+            className="bg-popover text-popover-foreground z-50 min-w-40 rounded-md border p-1 shadow-md"
+          >
+            <Dropdown.Item
+              onSelect={() => {
+                acted.current = true;
+                setName(conversation.name ?? title);
+              }}
+              className="data-[highlighted]:bg-muted flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-sm outline-none"
+            >
+              <Pencil className="size-4" aria-hidden />
+              {t("rename")}
+            </Dropdown.Item>
+            <Dropdown.Item
+              disabled={locked}
+              onSelect={() => {
+                acted.current = true;
+                setConfirming(true);
+              }}
+              className="text-noncompliant-foreground data-[highlighted]:bg-noncompliant-tint flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-sm outline-none data-[disabled]:cursor-default data-[disabled]:opacity-50"
+            >
+              <Trash2 className="size-4" aria-hidden />
+              {t("delete")}
+            </Dropdown.Item>
+          </Dropdown.Content>
+        </Dropdown.Portal>
+      </Dropdown.Root>
     </li>
   );
 }

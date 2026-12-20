@@ -8,6 +8,7 @@ while keeping rankings independent for each unique question.
 from dataclasses import replace
 
 from .infrastructure.dependencies import AppDependencies
+from .infrastructure.events import event
 from .infrastructure.storage import load_submitted_document
 from .rag.models import ComplianceRetrieval, DocumentRetrieval, RerankedResult
 from .rag.retrieval.hybrid import hybrid_search
@@ -50,6 +51,7 @@ def retrieve_regulations(
         TibyanError: If configuration or database access fails.
         RuntimeError: If embedding or inference fails.
     """
+    event("rag", "chatbot.retrieve", top_k=top_k)
     candidates = hybrid_search(
         query, semantic_k, keyword_k,
         regulation_ids=regulation_ids, index=resources.index, session=resources.session,
@@ -142,6 +144,8 @@ def retrieve_compliance_evidence(
         )
 
     unique = assign_query_ids(merge_queries(queries))
+    event("rag", "compliance.retrieve", documents=len(documents), queries=len(queries),
+          unique_queries=len(unique), requirements=len(requirements))
     outcomes = multi_query_retrieve(
         unique, semantic_k, keyword_k, top_k,
         regulation_ids=regulation_ids,
