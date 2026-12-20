@@ -6,6 +6,19 @@ export const regulationConfig = {
   /** Folders the pipeline knows. Labels are in messages (officer.regulations). */
   groups: ["sama", "pdpl"],
   maxBytes: 100 * 1024 * 1024,
+  /**
+   * The original regulations, which can't be deleted from the app. Names
+   * without the pipeline's hash; matched however the file is named in storage.
+   */
+  protectedFiles: [
+    "sama/مبادئ_الالتزام_للبنوك_والمصارف_التجارية.pdf",
+    "sama/ادارة_المخاطر_السيبرانية.pdf",
+    "sama/مبادئ_وقواعد_حماية_عملاء_المؤسسات_المالية.pdf",
+    "sama/المستندات_المطلوبة_لاسناد_المهام_الى_طرف_ثالث.pdf",
+    "sama/تعليمات_اسناد_المهام_لطرف_ثالث.pdf",
+    "pdpl/اللائحة_التنفيذية_لنظام_حماية_البيانات_الشخصية.pdf",
+    "pdpl/نظام_حماية_البيانات_الشخصية_سدايا.pdf",
+  ],
 } as const;
 
 export type RegulationGroup = (typeof regulationConfig.groups)[number];
@@ -20,6 +33,19 @@ export const UPLOAD_PROBLEMS = [
 ] as const;
 export type UploadProblem = (typeof UPLOAD_PROBLEMS)[number];
 
+export const UPDATE_PROBLEMS = [
+  "type",
+  "size",
+  "duplicate",
+  "missing",
+  "protected",
+  "storage",
+] as const;
+export type UpdateProblem = (typeof UPDATE_PROBLEMS)[number];
+
+export const DELETE_PROBLEMS = ["missing", "protected", "storage"] as const;
+export type DeleteProblem = (typeof DELETE_PROBLEMS)[number];
+
 export interface RegulationFile {
   path: string;
   group: RegulationGroup;
@@ -28,6 +54,8 @@ export interface RegulationFile {
   uploadedAt: string;
   /** Regulations the assistant can search from this file. 0: not processed. */
   regulations: number;
+  /** False for the original regulations (protectedFiles): no update or delete. */
+  deletable: boolean;
 }
 
 export function isGroup(value: unknown): value is RegulationGroup {
