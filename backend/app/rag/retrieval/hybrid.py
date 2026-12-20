@@ -1,7 +1,7 @@
 """Fuse semantic and Arabic BM25 candidates for one regulatory query.
 
 Part 4 of notebooks/01_core_retrieval.ipynb combines ranks using Reciprocal
-Rank Fusion (RRF) and retains every unique chunk for subsequent reranking.
+Rank Fusion (RRF) and retains every unique chunk in fusion order.
 """
 
 from __future__ import annotations

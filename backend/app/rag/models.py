@@ -1,4 +1,4 @@
-"""Carry regulatory evidence through retrieval, fusion and reranking.
+"""Carry regulatory evidence through retrieval and rank fusion.
 
 Based on Parts 3–5 and 7 of notebooks/01_core_retrieval.ipynb. All stages retain
 the original chunk and its citation metadata for downstream PDF highlighting.
@@ -54,16 +54,10 @@ class HybridResult(SearchResult):
     rrf_score: float = 0.0
 
 
-@dataclass
-class RerankedResult(HybridResult):
-    """Evidence scored by the cross-encoder for final Top-K selection.
-
-    final_rank records the reranker position while rank retains the fused
-    position for comparison. Both refer to the same query.
-    """
-
-    reranker_score: float | None = None
-    final_rank: int | None = None
+    @property
+    def final_rank(self) -> int:
+        """The final order is the reciprocal rank fusion order."""
+        return self.rank
 
 
 @dataclass
@@ -76,7 +70,7 @@ class QueryRetrieval:
 
     query_id: str
     query: SearchQuery
-    results: list[RerankedResult]
+    results: list[HybridResult]
     seconds: float
     error: str | None = None
 

@@ -128,7 +128,7 @@ function toSource(hit: RegulationHit) {
     chunk_text: toPlainText(hit.chunk_text),
     // Extra fields, ignored by the page for now: where to highlight.
     final_rank: hit.final_rank,
-    reranker_score: hit.reranker_score,
+    rrf_score: hit.rrf_score,
     similarity: hit.similarity_score ?? null,
     file: hit.file,
     regions: hit.regions,

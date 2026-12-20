@@ -13,11 +13,9 @@ from .errors import ConfigurationError
 
 
 # Standalone searches default to five hits. Hybrid candidate limits and
-# final reranking limits remain explicit arguments as in the notebook.
+# final result limits remain explicit arguments.
 DEFAULT_SEARCH_TOP_K = 5
 DEFAULT_RRF_K = 60
-DEFAULT_RERANKER_ENDPOINT = "tibyan-qwen3-reranker"
-RERANKER_TIMEOUT_SECONDS = (10, 300)  # Connect, then allow a cold start.
 EMBEDDING_TIMEOUT_SECONDS = 60
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REQUIREMENTS_CACHE_DIR = BACKEND_DIR / ".cache" / "requirements"
@@ -149,14 +147,6 @@ def _serving_settings(endpoint: str) -> ServingSettings:
         token=_required("DATABRICKS_TOKEN"),
         endpoint=endpoint,
     )
-
-
-def get_reranker_settings() -> ServingSettings:
-    """Use the deployed Qwen3 endpoint unless explicitly overridden."""
-    endpoint = os.getenv("RERANKER_ENDPOINT", DEFAULT_RERANKER_ENDPOINT).strip()
-    if not endpoint or "/" in endpoint or "?" in endpoint or "#" in endpoint:
-        raise ConfigurationError("Invalid RERANKER_ENDPOINT name.")
-    return _serving_settings(endpoint)
 
 
 def get_embedding_settings() -> EmbeddingSettings:

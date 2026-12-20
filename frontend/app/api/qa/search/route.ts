@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 /**
  * Test the regulation search on its own:
  * GET /api/qa/search?q=...&k=6
- * Returns chunks in final_rank order, with reranker scores and PDF boxes.
+ * Returns chunks in final_rank order, with fusion scores and PDF boxes.
  */
 export async function GET(request: NextRequest) {
   // A developer tool: not served in production.

@@ -1,7 +1,6 @@
 """Retrieve independent evidence lists for generated compliance queries.
 
-Part 7 of notebooks/01_core_retrieval.ipynb runs hybrid retrieval and
-reranking sequentially, retaining each query's timing and failure status.
+Retrieve hybrid evidence for each query, retaining its timing and failure status.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from ..models import QueryRetrieval
 from ..understanding.models import SearchQuery
 from .hybrid import hybrid_search
 from .keyword import KeywordIndex
-from .reranker import rerank
 
 if TYPE_CHECKING:
     import requests
@@ -32,7 +30,7 @@ def multi_query_retrieve(
     session: requests.Session | None = None,
     keyword_pool: ThreadPoolExecutor | None = None,
 ) -> list[QueryRetrieval]:
-    """Run hybrid search and reranking separately for every supplied query.
+    """Run hybrid search separately for every supplied query.
 
     Args:
         queries: Queries keyed by their previously assigned IDs.
@@ -52,8 +50,9 @@ def multi_query_retrieve(
     for query_id, query in queries.items():
         start = perf_counter()
         event("rag", "compliance.query", query_id=query_id, origins=len(query.origins))
-        stage = "Hybrid search"
         try:
+            if top_k < 1:
+                raise ValueError("top_k must be at least 1")
             candidates = hybrid_search(
                 query.query,
                 semantic_k=semantic_k,
@@ -63,16 +62,17 @@ def multi_query_retrieve(
                 session=session,
                 keyword_pool=keyword_pool,
             )
-            stage = "Reranking"
-            results = rerank(
-                query.query, candidates, top_k=top_k, session=session
-            )
+            results = candidates[:top_k]
+            event("rag", "compliance.results", query_id=query_id, hits=[
+                {"chunk_id": hit.chunk_id, "final_rank": hit.final_rank, "rrf_score": hit.rrf_score}
+                for hit in results
+            ])
             error = None
         except Exception as exc:
             # Raw provider diagnostics may contain query text or credentials.
-            event("rag", "compliance.failed", query_id=query_id, stage=stage, error=type(exc).__name__)
+            event("rag", "compliance.failed", query_id=query_id, stage="Hybrid search", error=type(exc).__name__)
             results = []
-            error = f"{stage} failed ({type(exc).__name__})"
+            error = f"Hybrid search failed ({type(exc).__name__})"
         retrievals.append(
             QueryRetrieval(query_id, query, results, perf_counter() - start, error)
         )

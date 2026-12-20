@@ -28,7 +28,7 @@ export interface RegulationHit {
   official_source_url: string | null;
   chunk_text: string;
   final_rank: number;
-  reranker_score: number;
+  rrf_score: number | null;
   similarity_score?: number | null;
   /** raw/regulations/{regulator}/<file>.pdf, as the pipeline recorded it */
   source_blob_path: string | null;
@@ -73,7 +73,7 @@ const evidence = z.object({
   official_source_url: z.string().nullable(),
   chunk_text: z.string(),
   final_rank: z.number().int().positive(),
-  reranker_score: z.number(),
+  rrf_score: z.number().nullable(),
   similarity_score: z.number().nullish(),
   metadata: z
     .object({
@@ -91,7 +91,7 @@ const evidence = z.object({
 
 const retrievalResponse = z.object({ hits: z.array(evidence) });
 
-/** Candidates per retrieval method before Python fusion and reranking. */
+/** Candidates per retrieval method before Python fusion. */
 const POOL = 30;
 
 export async function searchRegulations(
@@ -164,7 +164,7 @@ export async function searchRegulations(
     official_source_url: row.official_source_url,
     chunk_text: row.chunk_text,
     final_rank: ranked[i].final_rank,
-    reranker_score: ranked[i].reranker_score,
+    rrf_score: ranked[i].rrf_score,
     similarity_score: ranked[i].similarity_score ?? null,
     source_blob_path: row.source_blob_path,
     file: storedFile(row),

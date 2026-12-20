@@ -62,8 +62,7 @@ export async function logEvent(
     const line = [stamp, "[" + level + "]", "[" + category.toUpperCase() + "]",
       messages[event] ?? event].join(" ") + details(fields) + "\n";
     await mkdir(directory, { recursive: true, mode: 0o700 });
-    const files = level === "INFO" ? [category] : [category, level.toLowerCase()];
-    await Promise.all(files.map((file) => appendFile(resolve(directory, file + ".log"), line, "utf8")));
+    await appendFile(resolve(directory, category + ".log"), line, "utf8");
   } catch {
     console.warn("[tibyan] Could not append application log");
   }

@@ -10,10 +10,9 @@ from dataclasses import replace
 from .infrastructure.dependencies import AppDependencies
 from .infrastructure.events import event
 from .infrastructure.storage import load_submitted_document
-from .rag.models import ComplianceRetrieval, DocumentRetrieval, RerankedResult
+from .rag.models import ComplianceRetrieval, DocumentRetrieval, HybridResult
 from .rag.retrieval.hybrid import hybrid_search
 from .rag.retrieval.multi_query import multi_query_retrieve
-from .rag.retrieval.reranker import rerank
 from .rag.understanding.clauses import extract_clauses
 from .rag.understanding.models import SearchQuery, SubmittedDocument
 from .rag.understanding.query_builder import (
@@ -32,7 +31,7 @@ def retrieve_regulations(
     keyword_k: int,
     top_k: int,
     regulation_ids: list[str] | None = None,
-) -> list[RerankedResult]:
+) -> list[HybridResult]:
     """Retrieve chatbot evidence for one question.
 
     Args:
@@ -44,20 +43,27 @@ def retrieve_regulations(
         regulation_ids: Optional restriction for both candidate lists.
 
     Returns:
-        Evidence ordered by final reranker score.
+        Evidence ordered by reciprocal rank fusion.
 
     Raises:
         ValueError: If retrieval limits or the embedding are invalid.
         TibyanError: If configuration or database access fails.
-        RuntimeError: If embedding or inference fails.
+        RuntimeError: If embedding inference fails.
     """
+    if top_k < 1:
+        raise ValueError("top_k must be at least 1")
     event("rag", "chatbot.retrieve", top_k=top_k)
     candidates = hybrid_search(
         query, semantic_k, keyword_k,
         regulation_ids=regulation_ids, index=resources.index, session=resources.session,
         keyword_pool=resources.keyword_pool,
     )
-    return rerank(query, candidates, top_k, session=resources.session)
+    results = candidates[:top_k]
+    event("rag", "chatbot.results", hits=[
+        {"chunk_id": hit.chunk_id, "final_rank": hit.final_rank, "rrf_score": hit.rrf_score}
+        for hit in results
+    ])
+    return results
 
 
 def load_outsourcing_documents(

@@ -15,8 +15,8 @@ not submit compliance requests.
   font files in `frontend/app/fonts/thmanyah/`.
 - Read access to the existing PostgreSQL database with pgvector and populated
   `rag.regulation_chunks` and enough memory for the BM25 corpus.
-- Permission to invoke both Databricks serving endpoints for query embeddings
-  and Qwen3 reranking. The Python service needs no local model download.
+- Permission to invoke the Databricks serving endpoint for query embeddings.
+  The Python service needs no local model download.
 
 ## Configuration
 
@@ -30,7 +30,6 @@ Never commit secrets.
 |---|---|---|
 | Both | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | Regulatory reads and TypeScript following-chunk lookups. Python requires a password and verified TLS. Port defaults to 5432. |
 | Python | `DATABRICKS_HOST`, `DATABRICKS_TOKEN`, `EMBEDDING_ENDPOINT`, `EMBEDDING_DIMS` | Query embeddings compatible with the indexed chunks |
-| Python | `RERANKER_ENDPOINT` | Optional endpoint name, defaults to `tibyan-qwen3-reranker` in the same workspace with the same authentication |
 | Both | `LLM_API_KEY`, `LLM_MODEL` | Next.js answer generation and Python compliance extraction and query generation |
 | Next.js | `LLM_BASE_URL` | Optional OpenAI-compatible answer endpoint |
 | Both | `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER` | PDF access and processed pages. Use the appropriate container for each process. |
@@ -62,8 +61,7 @@ Set-Location .\backend
 
 Wait for application startup to complete. The worker loads eligible chunks
 and builds BM25. Keep this terminal open. The first search with candidates
-may wait for a Databricks cold start. The reranker uses a 10-second connect
-timeout and a 300-second read timeout.
+may wait for a Databricks embedding cold start.
 Check [health](http://127.0.0.1:8000/health) or [interactive API docs](http://127.0.0.1:8000/docs).
 
 ## Terminal 2 — Next.js
@@ -96,6 +94,8 @@ For the full answer and citation path, send the same question as JSON to
 `POST http://localhost:3000/api/qa`. For retrieval with PDF regions alone,
 use the development-only `GET /api/qa/search?q=...&k=6`. The old cosine
 threshold argument and `QA_MIN_SCORE` no longer control chatbot ranking.
+Both retrieval workflows select Top-K by reciprocal rank fusion of semantic
+and BM25 candidates.
 
 For `POST /compliance/retrieve`, replace these example paths with four distinct
 processed blobs relative to the configured container. The inputs are validated

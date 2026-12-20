@@ -13,7 +13,7 @@ from typing import Literal
 from .config import BACKEND_DIR
 
 Category = Literal["db", "rag", "llm"]
-_loggers = {name: logging.getLogger(f"tibyan.files.{name}") for name in ("db", "rag", "llm", "warning", "error")}
+_loggers = {name: logging.getLogger(f"tibyan.files.{name}") for name in ("db", "rag", "llm")}
 _sensitive = re.compile(
     r"(?i)\b(?:bearer|authorization|password|api[_ -]?key|access[_ -]?token|"
     r"secret|[a-z0-9_]+_(?:token|key|password))\b|sk-[\w-]{12,}|dapi[\da-f]{16,}|[?&]sig="
@@ -48,16 +48,14 @@ _messages = {
     "read.done": "Database read completed",
     "read.failed": "Database read failed",
     "chatbot.retrieve": "Starting chatbot retrieval",
+    "chatbot.results": "Chatbot hybrid results selected",
     "compliance.retrieve": "Starting compliance retrieval",
     "compliance.query": "Processing compliance query",
+    "compliance.results": "Compliance hybrid results selected",
     "compliance.failed": "Compliance query failed",
     "search.start": "Starting hybrid search",
     "search.done": "Hybrid search completed",
     "search.skipped": "Hybrid search skipped",
-    "rerank.start": "Starting reranking",
-    "rerank.done": "Reranking completed",
-    "rerank.failed": "Reranking failed",
-    "rerank.skipped": "Reranking skipped",
     "structured.start": "Requesting structured output",
     "structured.done": "Structured output received",
     "structured.failed": "Structured request failed",
@@ -93,7 +91,7 @@ def _display(key: str, value: object) -> str:
 
 
 def event(category: Category, name: str, **fields: object) -> None:
-    """Keep severity copies alongside the chronological category logs."""
+    """Write events of every severity to the chronological category log."""
     logger = _loggers[category]
     if not logger.handlers:
         return
@@ -118,8 +116,6 @@ def event(category: Category, name: str, **fields: object) -> None:
     severity = logging.getLevelName(level)
     line = f"{stamp} [{severity}] [{category.upper()}] {message}"
     logger.log(level, "%s", line)
-    if level >= logging.WARNING:
-        _loggers[severity.lower()].log(level, "%s", line)
 
 
 @contextmanager

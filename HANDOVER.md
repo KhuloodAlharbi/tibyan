@@ -49,7 +49,7 @@ Paths below are relative to `backend/app/` unless otherwise indicated.
 | 05 | Filtered cosine search and exact article lookup | `rag/retrieval/semantic.py`, `article.py` |
 | 06 | Arabic tokenization, stop words, stemming and reusable BM25 | `rag/retrieval/keyword.py` |
 | 07 | Hybrid retrieval and reciprocal rank fusion (RRF) | `rag/retrieval/hybrid.py` |
-| 08 | Qwen3 reranking, now hosted on Databricks | `rag/retrieval/reranker.py` |
+| 08 | Qwen3 reranking removed after retrieval evaluation | Hybrid retrieval supplies the final ranking |
 | 09 | Structured LLM calls, prompts, processed page loading, `Page` and `SubmittedDocument` | `llm/`, `infrastructure/storage.py`, `rag/understanding/models.py` |
 | 10 | Clause and regulatory requirement extraction, text normalization and source validation | `rag/understanding/clauses.py`, `requirements.py`, `normalize()` in `query_builder.py` |
 | 11 | Clause and requirement queries, origins and independent per-query retrieval | `rag/understanding/query_builder.py`, `rag/retrieval/multi_query.py` |
@@ -66,7 +66,7 @@ Paths below are relative to `backend/app/` unless otherwise indicated.
    expansion. Conversation history remains available for answer generation.
 2. The TypeScript adapter requests 30 candidates per method and normally 10 final
    hits. Direct Python API defaults are 10 semantic, 10 keyword and 5 final hits.
-3. TypeScript follows ascending `final_rank` and retains `reranker_score`.
+3. TypeScript follows ascending `final_rank` and retains `rrf_score`.
    `similarity_score` is optional cosine metadata. Keyword-only hits can win.
 4. For a passage ending in a colon, the adapter may attach up to two following
    chunks from the same document. Preserve source resolution, page dimensions,
@@ -85,7 +85,7 @@ Paths below are relative to `backend/app/` unless otherwise indicated.
    document types. Keep the outsourcing-specific prompts.
 3. Merge only identical whitespace-normalized queries. Each `QueryOrigin` retains
    the document ID, path label and corresponding clause or requirement ID.
-4. Run hybrid search and reranking once per unique query. Reuse evidence in all
+4. Run hybrid search once per unique query. Reuse evidence in all
    originating documents while keeping local origins. Never introduce semantic
    deduplication or global cross-query ranking without discussing it first.
 5. Inspect document issues and individual query errors even after HTTP 200.
@@ -102,16 +102,10 @@ Paths below are relative to `backend/app/` unless otherwise indicated.
   negation and obligation terms. Restricted BM25 scoring keeps corpus statistics.
   Exact article lookup is separate.
 - Deduplicate by chunk ID and sum `1 / (60 + rank)` per contributing list.
-  Preserve the fusion position as `rank`. Qwen3 determines the final order by
-  descending score with chunk ID breaking ties. Apply inclusive `min_score` when
-  supplied internally, then Top-K and one-based `final_rank`.
-- Both model calls reuse the worker HTTP session and Databricks host and bearer
-  authentication. `RERANKER_ENDPOINT` defaults to `tibyan-qwen3-reranker`.
-  Send one ordered `dataframe_records` batch of query/passage pairs per nonempty
-  candidate list to `/serving-endpoints/{RERANKER_ENDPOINT}/invocations`.
-  Require one numeric prediction in [0, 1] per input, in input order. The endpoint
-  owns the prompt and activation. Connect/read timeouts are 10/300 seconds.
-  Local CrossEncoder initialization and backend Torch dependencies were removed.
+  Sort by descending RRF score, with chunk ID breaking ties, and select Top-K.
+  The one-based `rank` and `final_rank` are the same in both workflows.
+- Query embeddings reuse the worker HTTP session and Databricks host and bearer
+  authentication. Both workflows use hybrid retrieval for their final ranking.
 
 ## Resource lifetime and logs
 
@@ -130,7 +124,7 @@ Paths below are relative to `backend/app/` unless otherwise indicated.
 - FastAPI startup creates or appends to Git-ignored `backend/logs/`. Read
   `db.log` for pool activity and timings, `rag.log` for search stages and ranks,
   and `llm.log` for structured outputs, final answers, citations and fallback
-  reasons. `warning.log` and `error.log` collect severity copies across categories.
+  reasons. Each category log includes its own INFO, WARNING and ERROR events.
   New entries use UTC and readable severity labels. Earlier JSON lines may remain.
   Outputs can contain confidential document text. Keep logs local and avoid
   sharing raw contents. Hidden reasoning is not recorded.
@@ -187,7 +181,7 @@ Pop-Location
    its origins, and a second request reuses cached requirements. Use an uncached
    test regulation for a cold run if available. Do not delete a valid cache to test.
 4. Compare first and subsequent request timings for embedding, semantic search,
-   BM25, fusion, hosted reranking, following chunks and answer generation. Record
+   BM25, fusion, following chunks and answer generation. Record
    evidence before recommending changes. Live latency improvements remain unmeasured.
 5. Discuss later work separately — authentication and authorization, automatic
    BM25 and requirement refresh, broader request types, chatbot rewriting and

@@ -34,8 +34,10 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         for i, row in enumerate(rows):
             self.assertIn(f"UTC [INFO] [RAG] Starting hybrid search | Index {i}", row)
-        self.assertEqual(self.records("warning"), [])
-        self.assertEqual(self.records("error"), [])
+        self.assertEqual(
+            {path.name for path in self.directory.iterdir()},
+            {"db.log", "rag.log", "llm.log"},
+        )
         self.assertEqual(self.records("db"), [])
         self.assertEqual(self.records("llm"), [])
 
@@ -80,15 +82,20 @@ class LoggingTests(unittest.TestCase):
                 self.fail("unexpected pool")
         rows = self.records("db")
         self.assertIn("[ERROR] [DB] Database pool initialization failed", rows[-1])
-        self.assertEqual(self.records("error"), [rows[-1]])
-        self.assertFalse(self.records("warning"))
+        self.assertFalse((self.directory / "error.log").exists())
+        self.assertFalse((self.directory / "warning.log").exists())
         self.assertNotIn("excluded", str(rows))
 
-    def test_warning(self) -> None:
-        """Keep warnings in their category and in the warning file only."""
+    def test_category_severities(self) -> None:
+        """Keep info, warnings and errors together in their category."""
         with open_logs(self.directory):
-            event("rag", "rerank.skipped", reason="no_candidates")
+            event("rag", "search.start")
+            event("rag", "search.skipped", reason="no_candidates")
+            event("rag", "compliance.failed")
         rows = self.records("rag")
-        self.assertIn("[WARNING] [RAG] Reranking skipped | Reason no candidates", rows[0])
-        self.assertEqual(self.records("warning"), rows)
-        self.assertFalse(self.records("error"))
+        self.assertEqual(len(rows), 3)
+        self.assertIn("[INFO] [RAG] Starting hybrid search", rows[0])
+        self.assertIn("[WARNING] [RAG] Hybrid search skipped | Reason no candidates", rows[1])
+        self.assertIn("[ERROR] [RAG] Compliance query failed", rows[2])
+        self.assertFalse((self.directory / "warning.log").exists())
+        self.assertFalse((self.directory / "error.log").exists())

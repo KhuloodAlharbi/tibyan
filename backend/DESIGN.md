@@ -14,7 +14,7 @@ stay outside application startup.
 | `app/infrastructure/` | Settings, database reads, Azure storage and shared resources |
 | `app/llm/` | Structured calls and the four original notebook prompts |
 | `app/rag/` | Internal evidence models, repository SQL and query embeddings |
-| `app/rag/retrieval/` | Semantic, article, keyword, hybrid and multi-query retrieval, plus reranking |
+| `app/rag/retrieval/` | Semantic, article, keyword, hybrid and multi-query retrieval |
 | `app/rag/understanding/` | Clause and requirement extraction, persistent requirements and query origins |
 | `qa/search.ts` | FastAPI adapter, following chunks and PDF regions |
 | `qa/answer.ts` | Answer generation and citation validation |
@@ -28,13 +28,13 @@ stay outside application startup.
    30 candidates per method and the requested final limit (normally 10).
    The incoming abort signal is forwarded. A failed retrieval surfaces an
    error without falling back to the old search.
-3. Python returns ranked passages. The adapter validates the response and
-   follows ascending `final_rank`. It retains `reranker_score` and optional
+3. Python returns passages in reciprocal rank fusion order. The adapter validates the response and
+   follows ascending `final_rank`. It retains `rrf_score` and optional
    `similarity_score` separately. A keyword-only hit can rank first.
 4. TypeScript reads the original metadata. For a passage ending in a colon,
    it may append up to two subsequent chunks of the same document, updating
    page end and block references. This PostgreSQL read preserves list context
-   after ranking. It does not select or rerank candidates.
+   after ranking.
 5. `storedFile()` resolves the original PDF name in the source blob folder.
    `toRegions()` handles array or JSON-string block references, groups boxes by
    page and preserves PDF point dimensions. The adapter accepts both
@@ -58,12 +58,11 @@ keeps negation and obligation terms. Restricted searches score selected
 positions with the same corpus statistics. Only positive matches contribute.
 
 Reciprocal Rank Fusion adds `1 / (60 + rank)` for each list containing a
-chunk. The hybrid stage deduplicates by chunk ID. Each nonempty query sends
-its query-passage pairs to hosted Qwen3 in one ordered `dataframe_records`
-batch. The endpoint owns the prompt and activation. The client requires one
-probability in [0, 1] per candidate and maps predictions by input position.
-Descending reranker score determines final Top-K, with chunk ID breaking
-ties. The original fusion rank remains available as `rank`.
+chunk. The hybrid stage deduplicates by chunk ID and sorts by descending
+fusion score with chunk ID breaking ties. Both workflows select the first
+Top-K results in this order, with identical `rank` and `final_rank` values.
+The `rrf_score` is a fusion score, so the source view presents citation order
+without a relevance percentage.
 
 ## Outsourcing compliance
 
@@ -78,14 +77,14 @@ Invalid existing files raise an error. There is no automatic refresh.
 Each submission produces clause queries and queries for applicable
 requirements. Origins preserve document ID, path and the corresponding
 clause or requirement ID. Only identical whitespace-normalized questions
-merge across documents. Each unique query gets one hybrid search and
-reranking pass. Document views share evidence and retain local origins.
+merge across documents. Each unique query gets one hybrid search.
+Document views share evidence and retain local origins.
 Failures and timings belong to individual queries. No cross-query ranking
 or compliance verdict is generated.
 
 ## Resource lifecycle
 
-Each FastAPI worker shares one HTTP session for embeddings and reranking,
+Each FastAPI worker shares one HTTP session for query embeddings,
 opens an Azure credential and builds BM25. Structured LLM initialization is lazy.
 Python opens a read-only PostgreSQL pool before building BM25. Each worker
 keeps one connection ready, grows to five and waits up to ten seconds for

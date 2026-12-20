@@ -108,7 +108,6 @@ class Evidence(BaseModel):
     metadata: dict[str, Any] | None
     rank: int = Field(description="Position after reciprocal rank fusion")
     final_rank: int
-    reranker_score: float
     similarity_score: float | None = None
     keyword_score: float | None = None
     rrf_score: float | None = None
@@ -117,7 +116,7 @@ class Evidence(BaseModel):
 
 
 class ChatbotResponse(BaseModel):
-    """Reranked evidence for the requested question in final order."""
+    """Hybrid evidence for the requested question in final order."""
 
     hits: list[Evidence]
 
