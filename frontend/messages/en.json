@@ -300,7 +300,6 @@
       "change": "Select to choose another file",
       "upload": "Upload regulation",
       "uploading": "Uploading…",
-      "permanent": "You can't remove a file here after uploading it.",
       "saved": "<file></file> is uploaded. The assistant can use it once it's processed.",
       "problems": {
         "group": "Choose who issued the regulation.",
@@ -317,7 +316,32 @@
       "size": "{size} MB",
       "regulations": "{count, plural, one {{n} regulation} other {{n} regulations}}",
       "ready": "Ready for the assistant",
-      "waiting": "Waiting to be processed"
+      "waiting": "Waiting to be processed",
+      "update": {
+        "label": "Upload an updated version",
+        "uploading": "Uploading the new version…",
+        "problems": {
+          "type": "This isn't a PDF file. Choose a PDF.",
+          "size": "This file is empty or larger than {size} MB.",
+          "duplicate": "This exact version is already uploaded.",
+          "missing": "This file is no longer there. Refresh the page.",
+          "protected": "This is one of the original regulations and can't be updated here.",
+          "storage": "The new version couldn't be saved. Try again."
+        }
+      },
+      "delete": {
+        "button": "Delete",
+        "title": "Delete this regulation?",
+        "body": "<file></file> will be removed from storage, and the assistant will stop using it in answers. This can't be undone.",
+        "cancel": "Cancel",
+        "confirm": "Delete file",
+        "deleting": "Deleting…",
+        "problems": {
+          "missing": "This file is no longer there. Refresh the page.",
+          "protected": "This is one of the original regulations and can't be deleted.",
+          "storage": "The file couldn't be deleted. Try again."
+        }
+      }
     },
     "decision": {
       "title": "Your decision",

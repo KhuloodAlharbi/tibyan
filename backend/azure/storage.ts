@@ -5,7 +5,9 @@
 // - Request JSON files are stored under raw/requests/{requestId}.json.
 // - Supporting documents are stored under
 //   raw/requests/submitted_documents/{requestId}/.
-// - New regulation PDFs are added under raw/regulations/{group}/.
+// - New regulation PDFs are added under raw/regulations/{group}/, and
+//   uploaded ones can be replaced by a new version or deleted (not the
+//   original regulations).
 // - Never log SAS URLs or tokens. Log error codes only (see `storageError`).
 
 import "server-only";
@@ -376,18 +378,7 @@ export async function writeNewRegulation(
   body: Buffer,
   sha256: string,
 ) {
-  const [group, name, ...rest] = path
-    .slice(regulationConfig.root.length)
-    .split("/");
-
-  if (
-    !path.startsWith(regulationConfig.root) ||
-    !regulationConfig.groups.some((g) => g === group) ||
-    !/^[^\\]+\.pdf$/.test(name ?? "") ||
-    rest.length > 0
-  ) {
-    throw new Error("Invalid regulation path.");
-  }
+  assertRegulationPath(path);
 
   try {
     await client()
@@ -401,6 +392,58 @@ export async function writeNewRegulation(
   } catch (error) {
     if (statusOf(error) === 409 || statusOf(error) === 412) return false;
     throw error;
+  }
+}
+
+/**
+ * Deletes one regulation PDF (raw/regulations/{group}/<name>.pdf). Nothing
+ * else: not a folder, not a file outside raw/regulations/.
+ */
+export async function deleteRegulationBlob(path: string) {
+  assertRegulationPath(path);
+  await client().container.getBlockBlobClient(path).deleteIfExists();
+}
+
+/**
+ * Saves a new version of a regulation PDF at the same path, so the pipeline
+ * treats it as the next version of that file. Only replaces a file that is
+ * there: false if it's gone.
+ */
+export async function replaceRegulation(
+  path: string,
+  body: Buffer,
+  sha256: string,
+) {
+  assertRegulationPath(path);
+
+  try {
+    await client()
+      .container.getBlockBlobClient(path)
+      .uploadData(body, {
+        blobHTTPHeaders: { blobContentType: "application/pdf" },
+        metadata: { sha256 },
+        conditions: { ifMatch: "*" },
+      });
+    return true;
+  } catch (error) {
+    if (statusOf(error) === 404 || statusOf(error) === 412) return false;
+    throw error;
+  }
+}
+
+/** Throws unless the path is raw/regulations/{group}/<name>.pdf. */
+function assertRegulationPath(path: string) {
+  const [group, name, ...rest] = path
+    .slice(regulationConfig.root.length)
+    .split("/");
+
+  if (
+    !path.startsWith(regulationConfig.root) ||
+    !regulationConfig.groups.some((g) => g === group) ||
+    !/^[^\\]+\.pdf$/i.test(name ?? "") ||
+    rest.length > 0
+  ) {
+    throw new Error("Invalid regulation path.");
   }
 }
 
