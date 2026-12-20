@@ -215,6 +215,29 @@ export function recordDecision({ requestId, decision, note }: DecisionInput) {
   });
 }
 
+/** The request's documents, without their storage paths. */
+export async function listDocuments(id: string) {
+  return (await storedDocuments(id)).map(({ slot, sizeBytes }) => ({
+    slot,
+    sizeBytes,
+  }));
+}
+
+/** What the request says about itself, or null. */
+export async function requestFacts(id: string) {
+  const [row] = await query<{
+    title: string;
+    provider: string;
+    description: string;
+  }>(
+    `SELECT request_title AS title, third_party_name AS provider,
+            request_description AS description
+     FROM requests WHERE request_id = $1`,
+    [id],
+  );
+  return row ?? null;
+}
+
 /** Where one submitted document is stored, or null. Server use only. */
 export async function documentBlob(id: string, slot: string) {
   const doc = (await storedDocuments(id)).find((d) => d.slot === slot);

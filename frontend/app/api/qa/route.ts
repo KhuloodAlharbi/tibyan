@@ -1,6 +1,19 @@
+import { type DocumentText, readDocuments } from "@backend/assistant/documents";
+import { documentRefSchema } from "@backend/assistant/types";
+import { requestConfig } from "@backend/config/requests";
 import { type ChatMessage, writeAnswer } from "@backend/qa/answer";
+import { findClauses } from "@backend/qa/clauses";
 import { toPlainText } from "@backend/qa/plain-text";
-import { type RegulationHit, searchRegulations } from "@backend/qa/search";
+import { checkQuestion, type QuestionKind } from "@backend/qa/question";
+import { documentQueries } from "@backend/qa/rewrite";
+import {
+  type RegulationHit,
+  searchForDocuments,
+  searchRegulations,
+} from "@backend/qa/search";
+import { TOPICS } from "@backend/qa/topics";
+import { requestFacts } from "@backend/requests/store";
+import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 
 /**
@@ -27,6 +40,12 @@ const askSchema = z.object({
     .default([]),
   language: z.enum(["en", "ar"]).default("ar"),
   regulation_ids: z.array(z.string().max(200)).max(100).nullish(),
+  request_id: z
+    .string()
+    .regex(/^REQ-\d{1,9}$/)
+    .nullish()
+    .catch(null),
+  documents: z.array(documentRefSchema).max(4).default([]),
 });
 type Ask = z.infer<typeof askSchema>;
 
@@ -56,7 +75,16 @@ export async function POST(request: Request) {
   // The chat page: a form, answered with one JSON event per line.
   const form = await request.formData().catch(() => null);
   const ask = askSchema.safeParse(parseJson(form?.get("ask")));
-  if (!ask.success) return new Response(null, { status: 400 });
+  const upload = form?.get("file");
+  const file = upload instanceof File ? upload : null;
+  if (
+    !ask.success ||
+    (file && file.size > requestConfig.files.maxBytes) ||
+    // Documents are only read for the request the question is about.
+    ask.data.documents.some((ref) => !ref.startsWith(`${ask.data.request_id}/`))
+  ) {
+    return new Response(null, { status: 400 });
+  }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -64,9 +92,37 @@ export async function POST(request: Request) {
       const send = (event: object) =>
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       try {
-        const { text, sources } = await answer(ask.data, request.signal);
+        // The message alone is checked first. Nothing is read until it is clear.
+        const { kind, question } = await checkQuestion(ask.data.question, {
+          history: ask.data.history,
+          hasDocuments: ask.data.documents.length > 0 || file !== null,
+          signal: request.signal,
+        });
+        if (kind !== "clear") {
+          send({ type: "text", text: await askAgain(kind, ask.data.language) });
+          send({ type: "done" });
+          controller.close();
+          return;
+        }
+        const documents = await readDocuments(ask.data.documents, file);
+        const { text, sources, highlights, reason } = await answer(
+          { ...ask.data, question },
+          request.signal,
+          documents,
+        );
+        const notes = await documentNotes(documents, ask.data.language);
         send({ type: "sources", sources: sources.map(toSource) });
-        send({ type: "text", text: text ?? NOT_FOUND[ask.data.language] });
+        if (highlights.length) send({ type: "highlights", highlights });
+        send({
+          type: "text",
+          text: [
+            text ??
+              (reason === "documents_unread"
+                ? await nothingRead(ask.data.language)
+                : NOT_FOUND[ask.data.language]),
+            ...notes,
+          ].join("\n\n"),
+        });
         send({ type: "done" });
       } catch (error) {
         if (!request.signal.aborted) {
@@ -87,16 +143,77 @@ export async function POST(request: Request) {
   });
 }
 
-async function answer(ask: Ask, signal: AbortSignal) {
+async function answer(
+  ask: Ask,
+  signal: AbortSignal,
+  documents: DocumentText[] = [],
+) {
   const start = performance.now();
-  const hits = await searchRegulations(ask.question, {
+  const scope = {
     regulationIds: ask.regulation_ids?.length ? ask.regulation_ids : null,
     signal,
-  });
+  };
+  // "Check this contract" doesn't say which rules apply: the contract does.
+  const excerpt = documents
+    .map(({ pages }) => pages.map(({ text }) => text).join("\n"))
+    .filter(Boolean)
+    .map((text) => text.slice(0, 4000))
+    .join("\n\n---\n\n");
+  const plan = excerpt
+    ? await documentQueries(ask.question, excerpt, signal)
+    : null;
+  // A question about the regulations alone isn't mixed with the contract.
+  const aboutDocuments = plan?.kind !== "regulations";
+  const review = plan?.kind === "review";
+  const [facts, clauses, found, rules] = await Promise.all([
+    ask.request_id && aboutDocuments ? requestFacts(ask.request_id) : null,
+    plan && aboutDocuments
+      ? findClauses(
+          {
+            question: ask.question,
+            review,
+            lookingFor: plan.lookingFor,
+            earlier: ask.history
+              .filter(({ role }) => role === "user")
+              .slice(-2)
+              .map(({ content }) => content),
+          },
+          documents,
+          signal,
+        )
+      : [],
+    review
+      ? null
+      : plan && aboutDocuments
+        ? searchForDocuments([ask.question, ...plan.queries], scope)
+        : searchRegulations(ask.question, scope),
+    review
+      ? Promise.all(
+          TOPICS.map(
+            async (topic) =>
+              [
+                topic,
+                await searchRegulations(topic.query, { ...scope, topK: 4 }),
+              ] as const,
+          ),
+        ).then((rules) => new Map(rules))
+      : null,
+  ]);
+  const hits = found ?? [
+    ...new Map(
+      [...rules!.values()].flat().map((hit) => [hit.chunk_id, hit]),
+    ).values(),
+  ];
   const answerStart = performance.now();
   const result = await writeAnswer(ask.question, hits, {
     history: ask.history as ChatMessage[],
     language: ask.language,
+    request: {
+      facts,
+      documents: aboutDocuments ? documents : [],
+      clauses,
+      rules,
+    },
     signal,
   });
 
@@ -112,6 +229,42 @@ async function answer(ask: Ask, signal: AbortSignal) {
     );
   }
   return result;
+}
+
+async function askAgain(
+  kind: Exclude<QuestionKind, "clear">,
+  locale: Ask["language"],
+) {
+  const t = await getTranslations({ locale, namespace: "assistant" });
+  return t(kind === "unclear" ? "unclearQuestion" : "unrelatedQuestion");
+}
+
+async function nothingRead(locale: Ask["language"]) {
+  const t = await getTranslations({ locale, namespace: "assistant.unread" });
+  return t("nothing");
+}
+
+/** Says which documents weren't read, or not to the end. */
+async function documentNotes(
+  documents: DocumentText[],
+  locale: Ask["language"],
+) {
+  if (!documents.some((doc) => doc.problem || doc.cut)) return [];
+  const t = await getTranslations({ locale, namespace: "assistant.unread" });
+  const labels = await getTranslations({
+    locale,
+    namespace: "requests.form.documents",
+  });
+  return documents.flatMap(({ ref, problem, cut, pages }) => {
+    const slot = ref?.split("/")[1];
+    const key = requestConfig.requiredDocuments.find(
+      (k) => requestConfig.storage.blobNames[k] === slot,
+    );
+    const name = key ? labels(key) : t("attached");
+    if (problem === "no-text") return [t("noText", { name })];
+    if (problem === "failed") return [t("failed", { name })];
+    return cut ? [t("cut", { name, page: pages.at(-1)!.page })] : [];
+  });
 }
 
 /** A source for the chat page (backend/assistant/types.ts), plus PDF boxes. */

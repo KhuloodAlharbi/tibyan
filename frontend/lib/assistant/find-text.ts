@@ -1,62 +1,10 @@
+import { clean, findWords, rightToLeft } from "@backend/assistant/page-text";
 import type { PDFPageProxy } from "pdfjs-dist";
 
 /** [left, top, right, bottom], each from 0 to 1 of the page */
 export type Box = [number, number, number, number];
 
-/** Spaces, diacritics, tatweel and letter variants differ between sources. */
-const clean = (text: string) =>
-  text
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\s\u0300-\u036f\u0640\u064b-\u065f\u0670]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/[ىی]/g, "ي")
-    .replace(/ک/g, "ك")
-    .replace(/[ھہ]/g, "ه");
-
 type Content = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
-
-/**
- * Many PDFs store Arabic letter by letter from the left edge of the line.
- * This puts each line back in reading order, right to left, keeping numbers
- * and Latin words as they are.
- */
-function rightToLeft(items: Content["items"]): number[] {
-  const lines: number[][] = [];
-  let baseline = 0;
-  items.forEach((item, index) => {
-    if (!("str" in item) || !item.str) return;
-    const y = item.transform[5];
-    const height = item.height || Math.abs(item.transform[3]);
-    if (lines.length === 0 || Math.abs(y - baseline) > height / 2) {
-      lines.push([]);
-      baseline = y;
-    }
-    lines[lines.length - 1].push(index);
-  });
-
-  const left = (index: number) => {
-    const item = items[index];
-    return "str" in item ? item.transform[4] : 0;
-  };
-  const isLatin = (index: number) => {
-    const item = items[index];
-    return "str" in item && item.dir !== "rtl" && item.str.trim() !== "";
-  };
-  return lines.flatMap((line) => {
-    const ordered: number[] = [];
-    let latin: number[] = [];
-    for (const index of line.sort((a, b) => left(b) - left(a))) {
-      if (isLatin(index)) {
-        latin.unshift(index);
-      } else {
-        ordered.push(...latin, index);
-        latin = [];
-      }
-    }
-    return [...ordered, ...latin];
-  });
-}
 
 /** Where each letter of the match came from, reading items in this order. */
 function search(items: Content["items"], order: number[], needle: string) {
@@ -79,7 +27,7 @@ function search(items: Content["items"], order: number[], needle: string) {
     });
   }
 
-  const start = haystack.indexOf(needle);
+  const start = findWords(haystack, needle);
   return start < 0 ? null : origin.slice(start, start + needle.length);
 }
 
@@ -94,7 +42,7 @@ export async function findText(
   const view = page.getViewport({ scale: 1 });
   const match =
     search(items, [...items.keys()], needle) ??
-    search(items, rightToLeft(items), needle);
+    search(items, rightToLeft(items).flat(), needle);
   if (!match) return [];
 
   // One box per run of text, covering only the matched part of it.

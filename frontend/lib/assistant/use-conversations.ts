@@ -20,15 +20,23 @@ const newConversation = (): Conversation => ({
   name: null,
   requestId: null,
   regulationIds: null,
+  documents: [],
   firstQuestion: null,
   turns: [],
 });
 
-const info = ({ id, name, requestId, regulationIds }: Conversation) => ({
+const info = ({
   id,
   name,
   requestId,
   regulationIds,
+  documents,
+}: Conversation) => ({
+  id,
+  name,
+  requestId,
+  regulationIds,
+  documents,
 });
 
 function applyEvent(turn: Turn, event: AssistantEvent): Turn {
@@ -112,6 +120,7 @@ export function useConversations(
       question,
       askedAt: new Date(),
       fileName: file?.name ?? null,
+      documents: chat.documents,
       status: "streaming",
       error: null,
       text: "",
@@ -143,6 +152,7 @@ export function useConversations(
       language,
       request_id: chat.requestId,
       regulation_ids: chat.regulationIds,
+      documents: chat.documents,
     };
     const form = new FormData();
     form.set("ask", JSON.stringify(body));
@@ -221,6 +231,23 @@ export function useConversations(
     },
     setScope: (
       scope: Partial<Pick<Conversation, "requestId" | "regulationIds">>,
-    ) => change({ ...active, ...scope }),
+    ) =>
+      change({
+        ...active,
+        ...scope,
+        // The documents belong to the request: another one starts without any.
+        documents:
+          scope.requestId === undefined || scope.requestId === active.requestId
+            ? active.documents
+            : [],
+      }),
+    /** Puts one of the request's documents in the chat, or takes it out. */
+    setDocument: (ref: string, use: boolean) =>
+      change({
+        ...active,
+        documents: use
+          ? [...new Set([...active.documents, ref])]
+          : active.documents.filter((x) => x !== ref),
+      }),
   };
 }

@@ -278,6 +278,33 @@ export async function searchRegulations(
 }
 
 /**
+ * Several searches at once. The first query is the officer's question: its
+ * passages always stay, then come the best of the others.
+ */
+export async function searchForDocuments(
+  queries: string[],
+  options: Partial<SearchOptions> = {},
+): Promise<RegulationHit[]> {
+  const lists = await Promise.all(
+    queries.map((text, i) =>
+      searchRegulations(text, { ...options, topK: i === 0 ? 8 : 5 }),
+    ),
+  );
+  const fused = new Map<string, { hit: RegulationHit; rrf: number }>();
+  for (const hit of lists.slice(1).flat()) {
+    const entry = fused.get(hit.chunk_id) ?? { hit, rrf: 0 };
+    entry.rrf += 1 / (RRF_K + hit.final_rank);
+    fused.set(hit.chunk_id, entry);
+  }
+  const own = lists[0];
+  const others = [...fused.values()]
+    .sort((x, y) => y.rrf - x.rrf)
+    .map(({ hit }) => hit)
+    .filter((hit) => !own.some((x) => x.chunk_id === hit.chunk_id));
+  return [...own, ...others.slice(0, 8)];
+}
+
+/**
  * The pipeline records source_blob_path with a hash added to the name
  * (<name>_92cc8c22.pdf), but the PDF is stored under its original name
  * (source_file) in that folder.

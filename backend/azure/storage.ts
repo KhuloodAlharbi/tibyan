@@ -24,6 +24,8 @@ import { regulationConfig } from "@backend/regulations/config";
 
 const ROOT = requestConfig.storage.root;
 const DOCUMENTS_ROOT = `${ROOT}submitted_documents/`;
+/** Written by the Databricks pipeline. The app only reads it. */
+const EXTRACTED_ROOT = "processed/requests/submitted_documents/";
 
 function settings() {
   const account = process.env.AZURE_STORAGE_ACCOUNT;
@@ -275,6 +277,35 @@ export async function blobSize(path: string) {
 export async function blobHead(path: string, bytes: number) {
   assertInsideDocumentsRoot(path);
   return blob(path).downloadToBuffer(0, bytes);
+}
+
+export async function readBlob(path: string) {
+  assertInsideDocumentsRoot(path);
+  return blob(path).downloadToBuffer();
+}
+
+/**
+ * The pages.jsonl the pipeline made from a file with this hash, or null:
+ * {requestId}/validated/{document}/{sha256}/{run}/pages.jsonl, newest run.
+ */
+export async function readExtractedPages(requestId: string, sha256: string) {
+  assertRequestId(requestId);
+  let newest: { name: string; at: number } | null = null;
+
+  for await (const item of client().container.listBlobsFlat({
+    prefix: `${EXTRACTED_ROOT}${requestId}/validated/`,
+  })) {
+    const [, hash, , file] = item.name.split("/").slice(5);
+    const at = item.properties.lastModified.getTime();
+    if (hash !== sha256 || file !== "pages.jsonl") continue;
+    if (!newest || at > newest.at) newest = { name: item.name, at };
+  }
+
+  if (!newest) return null;
+  const bytes = await client()
+    .container.getBlobClient(newest.name)
+    .downloadToBuffer();
+  return bytes.toString("utf8");
 }
 
 /** Deletes a supporting document, not a request JSON record. */

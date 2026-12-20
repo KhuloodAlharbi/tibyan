@@ -32,11 +32,17 @@ const TONE = {
 /** The document the user sent, with the parts the answer is about marked. */
 export function DocumentView({
   file,
+  name = file.name,
+  documentRef = null,
   highlights,
   selected,
   onSelect,
 }: {
   file: File;
+  name?: string;
+  /** Which request document this is, or null for the attached file */
+  documentRef?: string | null;
+  /** All of the answer's; only this document's are shown */
   highlights: DocumentHighlight[];
   selected: number | null;
   onSelect: (index: number) => void;
@@ -50,7 +56,10 @@ export function DocumentView({
 
   // Opening a highlight turns to its page.
   const [shown, setShown] = useState<DocumentHighlight | null>(null);
-  const open = selected === null ? null : (highlights[selected] ?? null);
+  const isHere = (highlight: DocumentHighlight) =>
+    (highlight.document ?? null) === documentRef;
+  const chosen = selected === null ? undefined : highlights[selected];
+  const open = chosen && isHere(chosen) ? chosen : null;
   if (open !== shown) {
     setShown(open);
     if (open) setPage(open.page_number);
@@ -68,7 +77,7 @@ export function DocumentView({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <bdi className="truncate text-sm font-semibold">{file.name}</bdi>
+        <bdi className="truncate text-sm font-semibold">{name}</bdi>
         {pageCount > 1 && (
           <div className="flex shrink-0 items-center gap-1 text-sm">
             <Button
@@ -104,6 +113,8 @@ export function DocumentView({
 
       <DocumentPage
         file={file}
+        name={name}
+        documentRef={documentRef}
         page={safePage}
         highlights={highlights}
         onPageCount={setPageCount}
@@ -134,9 +145,10 @@ export function DocumentView({
         )}
       </DocumentPage>
 
-      {highlights.length > 0 ? (
+      {highlights.some(isHere) ? (
         <ol className="divide-border flex flex-col divide-y">
           {highlights.map((highlight, i) => {
+            if (!isHere(highlight)) return null;
             const tone = highlight.status && TONE[highlight.status];
             return (
               <li key={i}>
@@ -191,12 +203,21 @@ async function openPdf(file: File) {
     "pdfjs-dist/build/pdf.worker.min.mjs",
     import.meta.url,
   ).toString();
-  return pdfjs.getDocument({ data: await file.arrayBuffer() });
+  // Without wasm/ some scanned pages stay blank (scripts/copy-pdfjs.mjs).
+  return pdfjs.getDocument({
+    data: await file.arrayBuffer(),
+    wasmUrl: "/pdfjs/wasm/",
+    standardFontDataUrl: "/pdfjs/standard_fonts/",
+    cMapUrl: "/pdfjs/cmaps/",
+    iccUrl: "/pdfjs/iccs/",
+  });
 }
 
 /** One page of a PDF, or an image, with marks placed on top of it. */
 function DocumentPage({
   file,
+  name,
+  documentRef,
   page,
   highlights,
   onPageCount,
@@ -204,6 +225,8 @@ function DocumentPage({
   children,
 }: {
   file: File;
+  name: string;
+  documentRef: string | null;
   page: number;
   highlights: DocumentHighlight[];
   onPageCount: (count: number) => void;
@@ -278,9 +301,15 @@ function DocumentPage({
       const current = pdf && (await pdf.getPage(page));
       const boxes = await Promise.all(
         highlights.map(async (highlight): Promise<Box[]> => {
-          if (highlight.page_number !== page) return [];
-          if (highlight.boxes?.length) return highlight.boxes;
-          return current ? findText(current, highlight.text) : [];
+          if (
+            highlight.page_number !== page ||
+            (highlight.document ?? null) !== documentRef
+          ) {
+            return [];
+          }
+          // Boxes mark whole paragraphs, so the exact words come first.
+          const words = current ? await findText(current, highlight.text) : [];
+          return words.length ? words : (highlight.boxes ?? []);
         }),
       );
       if (!cancelled) onFound({ page, boxes });
@@ -289,7 +318,7 @@ function DocumentPage({
     return () => {
       cancelled = true;
     };
-  }, [pdf, isPdf, page, highlights, onFound]);
+  }, [pdf, isPdf, page, highlights, documentRef, onFound]);
 
   if (failed) return <Notice tone="error">{t("cantOpen")}</Notice>;
   return (
@@ -301,7 +330,7 @@ function DocumentPage({
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label={t("pageImage", { name: file.name, page })}
+        aria-label={t("pageImage", { name, page })}
         className="block h-auto w-full"
       />
       {children}

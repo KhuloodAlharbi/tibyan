@@ -38,16 +38,25 @@ export const sourceSchema = z.object({
 });
 export type AssistantSource = z.infer<typeof sourceSchema>;
 
+/** One submitted document: "REQ-035/contract" */
+export const documentRefSchema = z
+  .string()
+  .regex(
+    /^REQ-\d{1,9}\/(contract|risk_assessment|commercial_registration|practice_license)$/,
+  );
+
 const unit = z.number().min(0).max(1);
 
 export const highlightSchema = z.object({
+  /** The request document it is in, or null for the attached file */
+  document: documentRefSchema.nullish(),
   /** 1 = first page */
   page_number: z.number().int().min(1),
   /** The words as written in the document (the notebook's Clause.text) */
   text: z.string(),
   /**
    * Where it is on the page: [left, top, right, bottom], each from 0 to 1.
-   * Without boxes the page looks for `text` itself.
+   * Used when the page can't find `text` in the file, as in a scan.
    */
   boxes: z.array(z.tuple([unit, unit, unit, unit])).nullish(),
   status: z
@@ -95,8 +104,15 @@ export const askSchema = z.object({
   request_id: z.string().max(50).nullable(),
   /** Search only these regulations, or null for all of them */
   regulation_ids: z.array(z.string().max(200)).max(100).nullable(),
+  /** The request's documents the officer put in the chat */
+  documents: z.array(documentRefSchema).max(4).default([]),
 });
 export type AskRequest = z.infer<typeof askSchema>;
+
+export interface DocumentOption {
+  slot: string;
+  sizeBytes: number;
+}
 
 export interface RegulationOption {
   id: string;
