@@ -12,17 +12,31 @@ import {
 import { requestConfig } from "@backend/config/requests";
 import { query, transaction } from "@backend/db";
 
+import type { Decision, DecisionInput } from "./decision";
 import type { RequestRecord } from "./record";
 import { EMPTY_REQUEST, type RequestFormValues } from "./schema";
 import type {
   AppLocale,
   DocumentKind,
   ExpectedBlob,
-  RequestState,
+  RequestStage,
   RequestSummary,
   StoredRequest,
   SubmittedRequest,
 } from "./types";
+
+/** Decision -> request_status in the database. */
+const DB_STATUS: Record<Decision, string> = {
+  "needs-review": "Needs Adjustment",
+  compliant: "Approved",
+  "non-compliant": "Rejected",
+};
+
+/** request_status -> the status the pages show. */
+export function toStage(requestStatus: string): RequestStage {
+  const found = Object.entries(DB_STATUS).find(([, s]) => s === requestStatus);
+  return found ? (found[0] as Decision) : "submitted";
+}
 
 interface DraftRow {
   request_id: string;
@@ -80,12 +94,13 @@ export async function listRequests(): Promise<RequestSummary[]> {
     request_title: string;
     third_party_name: string;
     request_description: string;
+    request_status: string;
     form_values: RequestFormValues | null;
     submitted_at: Date | null;
     updated_at: Date;
   }>(
     `SELECT request_id, request_title, third_party_name, request_description,
-            form_values, submitted_at, updated_at
+            request_status, form_values, submitted_at, updated_at
      FROM requests`,
   );
 
@@ -97,7 +112,7 @@ export async function listRequests(): Promise<RequestSummary[]> {
     ...submitted.map((r) => ({
       summary: toSummary(
         r.request_id,
-        "submitted",
+        toStage(r.request_status),
         // Requests from before this form have other fields in form_values.
         {
           ...EMPTY_REQUEST,
@@ -132,10 +147,18 @@ export async function getSubmitted(
     request_status: string;
     request_date: string;
     submitted_at: Date | null;
+    note: string | null;
+    decided_at: Date | null;
   }>(
     `SELECT request_id, request_title, third_party_name, request_description,
-            request_status, request_date::text AS request_date, submitted_at
-     FROM requests WHERE request_id = $1`,
+            request_status, request_date::text AS request_date, submitted_at,
+            d.note, d.decided_at
+     FROM requests r
+     LEFT JOIN LATERAL (
+       SELECT note, decided_at FROM request_decisions
+       WHERE request_id = r.request_id ORDER BY decided_at DESC LIMIT 1
+     ) d ON true
+     WHERE request_id = $1`,
     [id],
   );
   if (!r) return null;
@@ -147,7 +170,11 @@ export async function getSubmitted(
     requestTitle: r.request_title,
     providerName: r.third_party_name,
     requestDescription: r.request_description,
-    requestStatus: r.request_status,
+    status: toStage(r.request_status),
+    decision: r.decided_at && {
+      note: r.note ?? "",
+      decidedAt: r.decided_at.toISOString(),
+    },
     requestDate: r.request_date,
     submittedAt: r.submitted_at?.toISOString() ?? null,
     // No storage paths for the page.
@@ -157,6 +184,35 @@ export async function getSubmitted(
       sizeBytes,
     })),
   };
+}
+
+/**
+ * Saves a decision and the new status together. An approved or rejected
+ * request is closed. The row is locked, so of two officers deciding at once
+ * the second one sees the first decision.
+ */
+export function recordDecision({ requestId, decision, note }: DecisionInput) {
+  return transaction(async (run) => {
+    const [row] = await run<{ request_status: string }>(
+      `SELECT request_status FROM requests WHERE request_id = $1 FOR UPDATE`,
+      [requestId],
+    );
+    if (!row) return "not-found";
+    const stage = toStage(row.request_status);
+    if (stage === "compliant" || stage === "non-compliant") return "closed";
+
+    await run(
+      `INSERT INTO request_decisions (request_id, decision, note)
+       VALUES ($1, $2, $3)`,
+      [requestId, DB_STATUS[decision], note],
+    );
+    await run(
+      `UPDATE requests SET request_status = $2, updated_at = now()
+       WHERE request_id = $1`,
+      [requestId, DB_STATUS[decision]],
+    );
+    return "saved";
+  });
 }
 
 /** Where one submitted document is stored, or null. Server use only. */
@@ -307,7 +363,7 @@ export async function markSubmitted(
 
 function toSummary(
   id: string,
-  status: RequestState,
+  status: RequestStage,
   v: RequestFormValues,
   submittedAt: string | null,
 ): RequestSummary {

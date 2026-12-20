@@ -1,6 +1,6 @@
 import { useLocale, useTranslations } from "next-intl";
 
-import { LogoNavy } from "@/components/brand/elements";
+import { Wordmark } from "@/components/brand/elements";
 import {
   Footer as FooterLayout,
   FooterBottom,
@@ -45,12 +45,8 @@ export function Footer({ className }: { className?: string }) {
         <FooterLayout>
           <FooterContent>
             <FooterColumn className="col-span-2 sm:col-span-3 md:col-span-1">
-              <Link
-                href="/"
-                aria-label={common("homeLink")}
-                className="-ms-2 w-fit"
-              >
-                <LogoNavy className="h-16 w-auto" alt={common("brand")} />
+              <Link href="/" aria-label={common("homeLink")} className="w-fit">
+                <Wordmark className="h-18 w-auto" label={null} />
               </Link>
               <p className="text-muted-foreground max-w-[240px] text-sm">
                 {t("tagline")}

@@ -63,7 +63,8 @@
 /* ------------------------------------------------------------------ */
 /* shadcn tokens                                                        */
 /* ------------------------------------------------------------------ */
-:root {
+:root,
+.section-light {
   --radius: 0.75rem;
 
   --background: var(--tb-white);
@@ -177,6 +178,11 @@
   color: var(--foreground);
 }
 
+/* A light card inside .section-navy: gets the normal tokens back */
+.section-light {
+  color: var(--foreground);
+}
+
 /* ------------------------------------------------------------------ */
 /* Tailwind v4 theme mapping                                            */
 /* ------------------------------------------------------------------ */
@@ -269,6 +275,10 @@
   --shadow-xl: 0 20px 25px -5px var(--shadow), 0 8px 10px -6px var(--shadow);
   --shadow-2xl: 0 25px 50px -12px var(--shadow);
   --shadow-mockup: -12px 16px 48px var(--shadow-strong);
+  /* 3D card on navy: a solid bottom edge, then a deep soft shadow */
+  --shadow-raised:
+    0 6px 0 0 #b9c8d8, 0 14px 16px -4px rgb(0 0 0 / 0.35),
+    0 36px 56px -12px rgb(0 0 0 / 0.55);
 
   /* Launch UI animations */
   --animate-accordion-down: accordion-down 0.2s ease-out;
@@ -497,6 +507,59 @@
 }
 .tb-assess [data-a="plus"] {
   animation: tb-twinkle 5s ease-in-out infinite;
+}
+
+/* Portal header drawings: parts marked data-m move inside .tb-live only */
+.tb-live [data-m] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.tb-live [data-m="float"] {
+  animation: tb-float 4s ease-in-out infinite;
+}
+.tb-live [data-m="pulse"] {
+  animation: tb-breathe 2s ease-in-out infinite;
+}
+.tb-live [data-m="badge"] {
+  animation: tb-heartbeat 2.2s 1s ease-in-out infinite;
+}
+.tb-live [data-m="nudge"] {
+  animation: tb-nudge 1.8s ease-in-out infinite;
+}
+.tb-live [data-m="scan"] {
+  animation: tb-scan-page 4s ease-in-out infinite;
+}
+.tb-live [data-m="turn"] {
+  transform-box: view-box;
+  transform-origin: 146px 111px;
+  animation: tb-turn 5s linear infinite;
+}
+
+@keyframes tb-nudge {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateX(7px);
+  }
+}
+@keyframes tb-scan-page {
+  0%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(28px);
+  }
+  70% {
+    transform: translateY(-46px);
+  }
+}
+@keyframes tb-turn {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes tb-rise {

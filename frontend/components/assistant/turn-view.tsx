@@ -1,13 +1,14 @@
 "use client";
 
 import { Check, Copy, FileText, RotateCcw } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Notice } from "@/components/auth/auth-ui";
 import { ReviewRunning } from "@/components/brand/elements";
 import { Button } from "@/components/ui/button";
 import type { Turn } from "@/lib/assistant/types";
+import { formatDate } from "@/lib/format";
 
 import { AnswerText, type Marker } from "./answer-text";
 
@@ -24,6 +25,7 @@ export function TurnView({
   onRetry?: () => void;
 }) {
   const t = useTranslations("assistant.answer");
+  const locale = useLocale();
   const [copied, setCopied] = useState(false);
   const streaming = turn.status === "streaming";
 
@@ -40,7 +42,7 @@ export function TurnView({
   return (
     <article className="flex flex-col gap-4">
       {/* The question sits on the right in both languages, as in chat apps. */}
-      <div className="bg-info-tint ml-auto flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-sm px-4 py-3">
+      <div className="section-light bg-info-tint ml-auto flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-sm px-4 py-3">
         <h3 dir="auto" className="font-medium whitespace-pre-line">
           {turn.question}
         </h3>
@@ -50,12 +52,21 @@ export function TurnView({
             <bdi className="truncate">{turn.fileName}</bdi>
           </p>
         )}
+        <time
+          dateTime={turn.askedAt.toISOString()}
+          className="text-muted-foreground text-xs"
+        >
+          {formatDate(locale, turn.askedAt, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </time>
       </div>
 
       {(turn.text || streaming) && (
         <div
           aria-busy={streaming}
-          className="bg-card rounded-2xl border px-5 py-5 shadow-sm"
+          className="section-light bg-card rounded-2xl border px-5 py-5 shadow-sm"
         >
           {turn.text ? (
             <AnswerText

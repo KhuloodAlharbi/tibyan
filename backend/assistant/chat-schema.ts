@@ -16,6 +16,9 @@ export const savedTurnSchema = z.object({
 });
 export type SavedTurn = z.infer<typeof savedTurnSchema>;
 
+/** A saved turn as it is read back. The database sets the time. */
+export type LoadedTurn = SavedTurn & { askedAt: Date };
+
 export const chatInfoSchema = z.object({
   id: z.uuid(),
   /** Set by the officer; otherwise the first question is shown */

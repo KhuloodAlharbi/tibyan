@@ -110,6 +110,7 @@ export function useConversations(
     let turn: Turn = {
       id: crypto.randomUUID(),
       question,
+      askedAt: new Date(),
       fileName: file?.name ?? null,
       status: "streaming",
       error: null,

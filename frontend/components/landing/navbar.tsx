@@ -1,7 +1,6 @@
 "use client";
 
 import { Menu, X } from "lucide-react";
-import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import {
   useCallback,
@@ -12,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { Wordmark } from "@/components/brand/elements";
 import { siteConfig } from "@/config/site";
 import { useScrollSpy } from "@/hooks/use-scroll-spy";
 import { Link } from "@/i18n/navigation";
@@ -143,7 +143,7 @@ export function Navbar({
       <div
         className={cn(
           "mx-auto flex w-full max-w-[1200px] items-center justify-between px-6 transition-all duration-300 lg:px-8",
-          scrolled ? "h-16" : "h-20",
+          scrolled ? "h-16" : "h-20 lg:h-24",
         )}
       >
         <a
@@ -153,15 +153,12 @@ export function Navbar({
           className="animate-nav-reveal transition-smooth focus-visible:ring-brand-teal rounded-md hover:opacity-90 focus-visible:ring-2 focus-visible:outline-none"
           style={{ animationDelay: "0ms" }}
         >
-          <Image
-            src="/brand/tibyan-logo-white.png"
-            alt={common("brand")}
-            width={234}
-            height={132}
-            loading="eager"
+          <Wordmark
+            tone="navy"
+            label={null}
             className={cn(
               "w-auto transition-all duration-300",
-              scrolled ? "h-10" : "h-12",
+              scrolled ? "h-13" : "h-15 lg:h-18",
             )}
           />
         </a>

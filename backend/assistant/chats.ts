@@ -2,7 +2,12 @@ import "server-only";
 
 import { query, transaction } from "@backend/db";
 
-import type { ChatInfo, ChatSummary, SavedTurn } from "./chat-schema";
+import type {
+  ChatInfo,
+  ChatSummary,
+  LoadedTurn,
+  SavedTurn,
+} from "./chat-schema";
 
 /** The latest chats, newest first, without their messages. */
 export async function listChats(): Promise<ChatSummary[]> {
@@ -18,10 +23,10 @@ export async function listChats(): Promise<ChatSummary[]> {
   );
 }
 
-export async function getTurns(chatId: string): Promise<SavedTurn[]> {
-  return query<SavedTurn>(
+export async function getTurns(chatId: string): Promise<LoadedTurn[]> {
+  return query<LoadedTurn>(
     `SELECT id, question, file_name AS "fileName", answer AS text,
-            sources, highlights, status, error
+            sources, highlights, status, error, created_at AS "askedAt"
      FROM chat_messages
      WHERE conversation_id = $1
      ORDER BY created_at`,

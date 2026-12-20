@@ -1,3 +1,4 @@
+import type { Decision } from "./decision";
 import type { RequestFormValues } from "./schema";
 
 /**
@@ -6,10 +7,13 @@ import type { RequestFormValues } from "./schema";
  *   request.json isn't written yet, so the pipeline doesn't see it.
  *   It can be continued from My requests.
  * - submitted: documents checked and request.json written with
- *   request_status "Pending Review". The review sets the later statuses
- *   (Needs Adjustment, Approved, Rejected) in storage.
+ *   request_status "Pending Review". The officer's decision changes it in
+ *   PostgreSQL only; request.json stays as it was submitted.
  */
 export type RequestState = "draft" | "uploading" | "submitted";
+
+/** Where a request stands: not sent, waiting for review, or decided. */
+export type RequestStage = RequestState | Decision;
 
 export type AppLocale = "en" | "ar";
 
@@ -41,7 +45,7 @@ export interface StoredRequest {
 /** What the pages show. Never the whole stored record. */
 export interface RequestSummary {
   id: string;
-  status: RequestState;
+  status: RequestStage;
   requestTitle: string;
   providerName: string;
   requestDescription: string;
@@ -66,8 +70,9 @@ export interface SubmittedRequest {
   requestTitle: string;
   providerName: string;
   requestDescription: string;
-  /** request_status, e.g. "Pending Review" */
-  requestStatus: string;
+  status: RequestStage;
+  /** The officer's latest decision */
+  decision: { note: string; decidedAt: string } | null;
   /** request_date, YYYY-MM-DD (Riyadh) */
   requestDate: string;
   /** ISO date-time */

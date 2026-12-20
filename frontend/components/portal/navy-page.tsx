@@ -1,0 +1,54 @@
+import { DataPattern } from "@/components/brand/elements";
+import Glow from "@/components/ui/glow";
+import { cn } from "@/lib/utils";
+
+/** A portal page on the navy pattern: title, picture, then its cards. */
+export function NavyPage({
+  title,
+  description,
+  picture,
+  className,
+  children,
+}: {
+  title: string;
+  description: string;
+  /** Decorative; hidden on phones */
+  picture: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="relative min-h-full">
+      <div
+        aria-hidden
+        className="section-navy pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <DataPattern
+          tone="navy"
+          background
+          className="absolute inset-0 h-full w-full"
+        />
+        <Glow variant="center" />
+      </div>
+      <header className="section-navy relative bg-transparent!">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 py-10 sm:px-8">
+          <div className="flex flex-col gap-2">
+            <h1 className="tb-headline text-3xl font-semibold sm:text-4xl">
+              {title}
+            </h1>
+            <p className="text-muted-foreground max-w-md">{description}</p>
+          </div>
+          <div className="tb-live hidden shrink-0 sm:block">{picture}</div>
+        </div>
+      </header>
+      <div
+        className={cn(
+          "relative mx-auto flex max-w-6xl flex-col gap-6 px-4 pb-20 sm:px-8",
+          className,
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

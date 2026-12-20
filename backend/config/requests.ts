@@ -28,7 +28,7 @@ export const requestConfig = {
    */
   firstRequestNumber: 11,
 
-  /** Where the app writes in the storage container. It writes nowhere else. */
+  /** Where the app writes requests. Regulations: regulations/config.ts. */
   storage: {
     /** Records at {root}{REQ}.json, documents at {root}submitted_documents/{REQ}/ */
     root: "raw/requests/",

@@ -182,15 +182,16 @@ export function AssistantWorkspace({
             <section
               aria-label={t("chat")}
               className={cn(
-                "relative min-w-0 flex-1 flex-col @3xl:flex",
+                "section-navy relative min-w-0 flex-1 flex-col @3xl:flex",
                 view === "chat" ? "flex" : "hidden",
               )}
             >
               <div
                 aria-hidden
-                className="bg-background pointer-events-none absolute inset-0 overflow-hidden"
+                className="pointer-events-none absolute inset-0 overflow-hidden"
               >
                 <DataPattern
+                  tone="navy"
                   background
                   className="absolute inset-0 h-full w-full"
                 />
@@ -203,7 +204,7 @@ export function AssistantWorkspace({
                   followRef.current =
                     el.scrollHeight - el.scrollTop - el.clientHeight < 80;
                 }}
-                className="relative flex-1 overflow-y-auto px-4 py-6 @3xl:px-6"
+                className="relative flex-1 [scrollbar-color:rgb(255_255_255/0.3)_transparent] overflow-y-auto px-4 py-6 @3xl:px-6"
               >
                 <div className="mx-auto flex min-h-full max-w-2xl flex-col gap-8">
                   {!connected && (
@@ -224,7 +225,11 @@ export function AssistantWorkspace({
                     )
                   ) : turns.length === 0 ? (
                     <div className="m-auto flex flex-col items-center gap-4 py-8 text-center">
-                      <CheckCite className="h-auto w-56" label={null} />
+                      <CheckCite
+                        tone="navy"
+                        className="h-auto w-56"
+                        label={null}
+                      />
                       <h1 className="tb-headline text-3xl font-semibold tracking-tight text-balance">
                         {t("title")}
                       </h1>

@@ -243,11 +243,98 @@
     },
     "dashboard": {
       "title": "Dashboard",
-      "body": "We're still building this page."
+      "description": "What needs your review, and how the work is going.",
+      "today": "Today",
+      "approvalRate": "Approval rate",
+      "approvalRateNote": "Of requests approved or rejected",
+      "decisionTime": "Average time to a decision",
+      "decisionTimeNote": "From submitting to the first decision",
+      "longestWait": "Longest wait",
+      "waiting": "Review next",
+      "waitingEmpty": "No requests are waiting for review.",
+      "decisions": "Latest decisions",
+      "decisionsEmpty": "No decisions yet. They appear here after you review a request.",
+      "activity": "Activity",
+      "period": "Period",
+      "table": "Show as a table",
+      "day": "Day",
+      "flow": "Requests and decisions",
+      "flowNote": "Per day",
+      "received": "Requests received",
+      "decided": "Decisions made",
+      "chat": "Questions to Ask TIBYAN",
+      "chatNote": "{count} in this period",
+      "questions": "Questions",
+      "regulations": "Most cited regulations",
+      "regulationsNote": "Number of answers that cite each one in this period",
+      "regulationsEmpty": "No answers cite a regulation in this period.",
+      "regulation": "Regulation",
+      "answers": "Answers",
+      "wait": "How long requests have waited",
+      "waitNote": "Requests pending review now, whatever the period",
+      "waitColumn": "Waiting time",
+      "requests": "Requests",
+      "waits": {
+        "upTo2": "Up to 2 days",
+        "upTo5": "3 to 5 days",
+        "upTo10": "6 to 10 days",
+        "over10": "More than 10 days"
+      }
     },
     "regulations": {
       "title": "Upload regulations",
-      "body": "We're still building this page. Officers will add regulations here for the assistant to search."
+      "body": "Add regulations for the assistant to search.",
+      "group": "Who issued it?",
+      "groups": {
+        "sama": {
+          "name": "SAMA",
+          "body": "Saudi Central Bank regulations"
+        },
+        "pdpl": {
+          "name": "SDAIA",
+          "body": "Personal data protection law and rules"
+        }
+      },
+      "drop": "Drag a PDF here, or choose one",
+      "hint": "PDF only, up to {size} MB",
+      "change": "Select to choose another file",
+      "upload": "Upload regulation",
+      "uploading": "Uploading…",
+      "permanent": "You can't remove a file here after uploading it.",
+      "saved": "<file></file> is uploaded. The assistant can use it once it's processed.",
+      "problems": {
+        "group": "Choose who issued the regulation.",
+        "missing": "Choose a PDF file.",
+        "type": "This isn't a PDF file. Choose a PDF.",
+        "size": "This file is empty or larger than {size} MB.",
+        "exists": "A regulation with this name is already there. If this is a new version, add its year to the file name.",
+        "duplicate": "This exact file is already uploaded.",
+        "storage": "The file couldn't be saved. Try again."
+      },
+      "list": "Regulation files",
+      "empty": "No regulation files yet.",
+      "cantList": "The regulation files couldn't be loaded. Refresh the page.",
+      "size": "{size} MB",
+      "regulations": "{count, plural, one {{n} regulation} other {{n} regulations}}",
+      "ready": "Ready for the assistant",
+      "waiting": "Waiting to be processed"
+    },
+    "decision": {
+      "title": "Your decision",
+      "options": {
+        "approve": "Approve",
+        "adjust": "Ask for changes",
+        "reject": "Reject"
+      },
+      "note": "Note to the employee",
+      "noteOptional": "Note to the employee (optional)",
+      "noteHint": "The employee sees this note with your decision.",
+      "noteMissing": "Write what needs to change or why the request is rejected.",
+      "save": "Save decision",
+      "saving": "Saving…",
+      "final": "You can't change this decision after saving it.",
+      "closed": "This request already has a final decision. Reload the page to see it.",
+      "failed": "The decision couldn't be saved. Try again in a moment."
     }
   },
   "requests": {
@@ -387,7 +474,8 @@
       "openNewTab": "Open in new tab",
       "noDocuments": "No documents found for this request.",
       "loading": "Loading request…",
-      "loadingDocument": "Loading document…"
+      "loadingDocument": "Loading document…",
+      "decision": "Compliance officer's decision"
     }
   },
   "assistant": {
