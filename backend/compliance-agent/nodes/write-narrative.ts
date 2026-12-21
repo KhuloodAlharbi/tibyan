@@ -31,6 +31,7 @@ import {
   withoutIds,
 } from "../schemas";
 import type { ComplianceAgentState, ComplianceAgentUpdate } from "../state";
+import { givesAdvice, hasAdvice } from "./narrative-advice";
 
 /** The largest request sent. Findings are never dropped to fit it. */
 const MAX_INPUT_CHARS = 120_000;
@@ -198,7 +199,10 @@ Rules:
   using phrases such as "all requirements are satisfied". Do not make a
   general compliance claim, even for a group containing only met findings.
 - Never describe the submission as compliant overall unless every item is met.
-- Never recommend, say what should be done, approve or reject.
+- Never recommend, say what should be done, approve or reject. If a supplied
+  item says that a document itself recommends or decides something, translate
+  it faithfully. When you mention it elsewhere, credit that document in the
+  same sentence, as in "The risk assessment recommends ...", and never adopt it.
 - No invented counts or page numbers. Never write item ids in a text.
   Name an article only if the supplied data names it.
 - Plain professional business language, no system or technical terms.
@@ -210,9 +214,18 @@ Rules:
 const OVERALL_CLAIM = /(?<!غير |ليس |لا يعني أنه )ملتزم(?:ة)? (?:بالكامل|بشكل كامل)|(?:جميع|كافة|كل) (?:المتطلبات|العناصر|البنود|الشروط).*?(?:مستوفاة|متوافقة|مستوفى|تم (?:الوفاء|استيفاء)|قد تم استيفاؤها)|(?:تم|قد تم) (?:استيفاء|الوفاء بـ?) (?:جميع|كافة|كل)|(?<!not )\bfully compliant\b|\ball (?:requirements|items|conditions).{0,80}(?:met|satisfied|compliant)\b/i;
 // Upload status is displayed by code. The writer is not allowed to infer it
 // from a check, even if a requirement mentions a second document.
-const UPLOAD_CLAIM = /(?:لم (?:يتم |يجر )?(?:تقديم|إرفاق|رفع|تسليم)|لم (?:يقدم|يرفق|يسلم|يرفع)|عدم (?:تقديم|إرفاق|رفع|تسليم))[^.\n]{0,80}(?:ترخيص|رخصة|سجل تجاري|السجل التجاري|العقد|تقييم المخاطر|المستند|الوثيق)|(?:الترخيص|الرخصة|السجل التجاري|العقد|تقييم المخاطر|المستندات|الوثائق)[^.\n]{0,30}(?:غير مرفق|غير مقدم|لم يقدم|لم يرفق)|\b(?:not (?:submitted|uploaded|provided|attached)|missing (?:document|licen[cs]e|commercial registration)|documents? (?:were|was|are|is) missing)\b/i;
-/** Advice to the reader. What a regulation requires may still say "should". */
-const ADVICE = /نوصي|ننصح|يُ?وصى|\brecommend|\bwe (?:advise|suggest)\b/i;
+// Match claims about submission of a FILE, not the absence of a provision,
+// signature or other evidence within a file. The inventory owns file status.
+const AR_FILE = "(?:الترخيص|ترخيص(?: (?:النشاط|مزاولة النشاط))?|الرخصة|رخصة(?: (?:النشاط|مزاولة النشاط))?|(?:ال)?سجل (?:ال)?تجاري|(?:ال)?عقد|(?:ال)?اتفاقية|تقييم المخاطر|(?:ال)?مستند(?:ات)?|(?:ال)?وثيق(?:ة|ات))";
+const EN_FILE = "(?:practice licen[cs]e|activity licen[cs]e|licen[cs]e|commercial registration|contract|agreement|risk assessment|documents?|files?)";
+const UPLOAD_CLAIM = new RegExp([
+  `(?:لم (?:يتم |يجر )?(?:تقديم|إرفاق|رفع|تسليم)|لم (?:يقدم|يرفق|يسلم|يرفع)|عدم (?:تقديم|إرفاق|رفع|تسليم))\\s+(?:نسخة من |صورة من )?${AR_FILE}(?=\\s|[.،؛,:]|$)`,
+  `${AR_FILE}\\s+(?:غير مرفق(?:ة)?|غير مقدم(?:ة)?|لم يقدم|لم يرفق|غير موجود(?:ة)?)(?=\\s|[.،؛,:]|$)`,
+  `(?:لا يوجد|لم يقدم|لم يتم تقديم)\\s+(?:دليل|إثبات)\\s+على (?:وجود|تقديم|إرفاق)\\s+${AR_FILE}(?=\\s|[.،؛,:]|$)`,
+  `\\b${EN_FILE}\\s+(?:(?:was|were|is|are|has been|have been)\\s+)?(?:not (?:submitted|uploaded|provided|attached)|missing)\\b`,
+  `\\b(?:missing|no evidence of (?:submission of |existence of )?)\\s*(?:the |a )?${EN_FILE}\\b`,
+  `\\b(?:not (?:submitted|uploaded|provided|attached))\\s+(?:the |a |copies of )?${EN_FILE}\\b`,
+].join("|"), "i");
 const MARKERS = /\[\s*(D?[\d\u0660-\u0669]+(?:\s*[,،]\s*D?[\d\u0660-\u0669]+)*)\s*\]/g;
 
 /** Writes [١، D٢] as [1, D2], the only form the page turns into links. */
@@ -244,14 +257,6 @@ class Unusable extends Error {
     super(code);
   }
 }
-const HINTS: Record<string, string> = {
-  SUMMARY_UNSUPPORTED_NUMBER: "it contains a number that is not in the data",
-  SUMMARY_CONTAINS_CITATION: "it contains an internal source id",
-  SUMMARY_CONTAINS_RECOMMENDATION: "it recommends or says what should be done",
-  SUMMARY_CONTAINS_DECISION: "it approves or rejects the request",
-  SUMMARY_CONTAINS_CODE: "it contains an internal code instead of plain words",
-  SUMMARY_WRONG_LANGUAGE: "it is not written in the requested language",
-};
 const correction = (error: unknown) =>
   `Your previous reply was rejected because ${error instanceof Unusable ? error.hint : "it was not the requested JSON object"}. Write the whole reply again, following every rule.`;
 
@@ -493,7 +498,12 @@ function fitted(data: Record<string, unknown>, passages: Collected["passages"]) 
 function assemble(all: Collected, conclusion: string, written: Written[], language: Language): FinalAssessment {
   const texts = new Map(written.flatMap((part) => part.gaps.map((entry) => [entry.item, entry])));
   const localized = Object.assign({}, ...written.map((part) => part.localized)) as Written["localized"];
-  const label = (item: Item) => oneLine(localized[item.item]?.requirement ?? item.requirement, 1_000);
+  const label = (item: Item) => {
+    const text = oneLine(localized[item.item]?.requirement ?? item.requirement, 1_000);
+    // A document's own recommendation must not read as the application's.
+    if (!item.document || item.kind === "regulatory requirement" || !hasAdvice(text)) return text;
+    return language === "ar" ? `ورد في ${item.document}: ${text}` : `Stated in the ${item.document}: ${text}`;
+  };
   const sections: NonNullable<FinalAssessment["sections"]> = [];
   const blocks = [`## ${HEADINGS.summary[language]}`, clean(conclusion, all.gaps.flatMap((gap) => gap.cites))];
   const concluded = all.met.length + all.gaps.length;
@@ -656,6 +666,7 @@ export async function writeNarrative(
       const content = JSON.stringify(input);
       void logEvent("llm", "assessment.narrative.start", { chars: content.length, items });
       const ids = [...part.gaps, ...part.met, ...part.unresolved].map((item) => item.item);
+      let askedAgain = false;
       return validatedReply(
         [{ role: "system", content: prompt(language, fields) }, { role: "user", content }],
         output(schema),
@@ -663,65 +674,111 @@ export async function writeNarrative(
         0,
         (reply) => {
           const draft = schema.parse(reply);
-          // A phrase in one paragraph (including a positive group or a
-          // translated requirement) must not discard every other paragraph.
-          // Keep code-owned statuses and item coverage, and replace only an
-          // unsafe claim before running the remaining prose checks.
-          const claimsCompliance = (value: string) => open && OVERALL_CLAIM.test(value.replace(/\p{M}/gu, ""));
-          const discarded = (field: string) => void logEvent("llm", "assessment.narrative.paragraph.replaced", {
-            reason: "NARRATIVE_CLAIMS_COMPLIANCE", field,
-          });
-          if (draft.conclusion && claimsCompliance(draft.conclusion)) {
-            discarded("conclusion");
-            draft.conclusion = language === "ar"
-              ? all.gaps.length
-                ? "أظهر التقييم مخالفات أو فجوات مؤكدة، وترد تفاصيلها ومراجعها التنظيمية أدناه."
-                : "لا يمكن تأكيد الالتزام الكامل؛ إذ توجد نتائج تستلزم مراجعة إضافية."
-              : all.gaps.length
-                ? "The assessment identified confirmed gaps, detailed below with their regulatory references."
-                : "Full compliance cannot be confirmed; some results require further review.";
-          }
-          for (const [key, entry] of Object.entries(draft.gaps ?? {})) {
-            if (!claimsCompliance(entry.title) && !claimsCompliance(entry.text)) continue;
-            discarded("gap");
-            const saved = part.gaps.find((item) => item.item === key)!;
-            entry.title = language === "ar" ? "فجوة في الالتزام" : "Compliance gap";
-            const description = saved.gap || saved.observed;
-            entry.text = claimsCompliance(description)
-              ? language === "ar" ? "أثبت التقييم وجود فجوة في هذا المتطلب." : "The assessment confirmed a gap in this requirement."
-              : description;
-          }
-          for (const field of ["met", "undecided"] as const) {
-            const groups = draft[field];
-            for (const [key, value] of Object.entries(groups ?? {})) {
-              if (!claimsCompliance(value)) continue;
-              discarded(field);
-              // The actual checked items are rendered by code below the
-              // group, so an unsafe introductory sentence is not needed.
-              groups![key] = "";
-            }
-          }
-          for (const [key, entry] of Object.entries(draft.localized ?? {})) {
-            if (!claimsCompliance(entry.requirement) && !claimsCompliance(entry.explanation)) continue;
-            discarded("localized");
-            delete draft.localized![key];
-          }
-          const prose = [
+          // Wording is judged one line (a paragraph or a bullet) at a time, so a
+          // phrase in one never discards the rest. Which items exist, their
+          // statuses and their coverage were settled by the schema above.
+          const allFields = [
             draft.conclusion ?? "",
             ...Object.values(draft.gaps ?? {}).flatMap((entry) => [entry.title, entry.text]),
             ...Object.values(draft.met ?? {}),
             ...Object.values(draft.undecided ?? {}),
             ...Object.values(draft.localized ?? {}).flatMap((item) => [item.requirement, item.explanation]),
-          ].map(normalizeMarkers).join(" ").replace(MARKERS, "");
-          // Numbers may only come from the data
-          const problem = prose.trim() ? validateSummary(prose, { ...input, language }, { articles: true, advice: true }) : null;
-          if (problem) throw new Unusable(problem, HINTS[problem] ?? "it breaks a rule");
-          if (ADVICE.test(prose)) throw new Unusable("NARRATIVE_CONTAINS_RECOMMENDATION", HINTS.SUMMARY_CONTAINS_RECOMMENDATION);
-          if ((prose.match(/\b[GMU]\d+\b/g) ?? []).some((word) => ids.includes(word))) {
-            throw new Unusable("NARRATIVE_CONTAINS_KEY", "a text mentions an item id");
+          ].join(" ");
+          const check = (text: string) => {
+            const prose = normalizeMarkers(text).replace(MARKERS, "");
+            return prose.trim() ? validateSummary(prose, { ...input, language }, { articles: true, advice: true }) : null;
+          };
+          // Judged on the whole reply: one line may be all names. Worth asking
+          // again for once; after that only the lines concerned are dropped.
+          const wrongLanguage = check(allFields) === "SUMMARY_WRONG_LANGUAGE";
+          if (wrongLanguage && !askedAgain) {
+            askedAgain = true;
+            throw new Unusable("SUMMARY_WRONG_LANGUAGE", "it is not written in the requested language");
           }
-          if (UPLOAD_CLAIM.test(prose.replace(/\p{M}/gu, ""))) {
-            throw new Unusable("NARRATIVE_UPLOAD_CLAIM", "it asserts a missing upload; only the saved document inventory establishes submission status");
+
+          /** Claims about compliance or uploads that only code may make */
+          const claimIssue = (value: string) => {
+            const normalized = value.replace(/\p{M}/gu, "");
+            if (open && OVERALL_CLAIM.test(normalized)) return "NARRATIVE_CLAIMS_COMPLIANCE";
+            if (UPLOAD_CLAIM.test(normalized)) return "NARRATIVE_UPLOAD_CLAIM";
+            return null;
+          };
+          const lineIssue = (value: string, advises: (line: string) => boolean) => {
+            const claim = claimIssue(value);
+            if (claim) return claim;
+            if (advises(value)) return "NARRATIVE_CONTAINS_RECOMMENDATION";
+            if ((value.match(/\b[GMU]\d+\b/g) ?? []).some((word) => ids.includes(word))) return "NARRATIVE_CONTAINS_KEY";
+            const problem = check(value);
+            // Decisions were judged above, where a reported one is allowed.
+            if (problem === "SUMMARY_CONTAINS_DECISION") return null;
+            return problem === "SUMMARY_WRONG_LANGUAGE" && !wrongLanguage ? null : problem;
+          };
+          const discarded = (field: string, reason: string) => void logEvent("llm", "assessment.narrative.paragraph.replaced", {
+            reason, field,
+          });
+          /** The lines that may be shown; empty if there are none. */
+          const sound = (field: string, text: string, advises: (line: string) => boolean) =>
+            text.split("\n").filter((line) => {
+              const issue = lineIssue(line, advises);
+              if (issue) discarded(field, issue);
+              return !issue;
+            }).join("\n").trim();
+          /** The writer's own prose may only report what these items say. */
+          const reporting = (...items: (Item & { gap?: string; observed?: string; explanation?: string; reviewer_comment?: string | null })[]) => {
+            const source = items.flatMap((item) =>
+              [item.requirement, item.gap, item.observed, item.explanation, item.reviewer_comment]).filter(Boolean).join("\n");
+            return (line: string) => givesAdvice(line, source);
+          };
+
+          if (draft.conclusion) {
+            draft.conclusion = sound("conclusion", draft.conclusion, reporting(...part.gaps, ...part.met, ...part.unresolved))
+              || (language === "ar"
+                ? all.gaps.length
+                  ? "أظهر التقييم مخالفات أو فجوات مؤكدة، وترد تفاصيلها ومراجعها التنظيمية أدناه."
+                  : open ? "لا يمكن تأكيد الالتزام الكامل؛ إذ توجد نتائج تستلزم مراجعة إضافية."
+                    : "ترد نتائج المتطلبات التي شملها التقييم وحالات المستندات أدناه."
+                : all.gaps.length
+                  ? "The assessment identified confirmed gaps, detailed below with their regulatory references."
+                  : open ? "Full compliance cannot be confirmed; some results require further review."
+                    : "The assessed requirements and document availability are detailed below.");
+          }
+          for (const [key, entry] of Object.entries(draft.gaps ?? {})) {
+            const saved = part.gaps.find((item) => item.item === key)!;
+            const advises = reporting(saved);
+            entry.title = sound("gap", entry.title, advises) || (language === "ar" ? "فجوة في الالتزام" : "Compliance gap");
+            // With nothing left, the validated finding is shown as it was saved.
+            const description = saved.gap || saved.observed;
+            entry.text = sound("gap", entry.text, advises) || (claimIssue(description)
+              ? language === "ar" ? "أثبت التقييم وجود فجوة في هذا المتطلب. تُعرض حالة المستند ومراجع المتطلب ضمن النتيجة."
+                : "The assessment confirmed a gap in this requirement. Refer to the document status and regulatory references."
+              : description);
+          }
+          for (const [field, items] of [["met", part.met], ["undecided", part.unresolved]] as const) {
+            const groups = draft[field];
+            for (const [key, value] of Object.entries(groups ?? {})) {
+              // The checked items are rendered by code below the group, so an
+              // unsafe introductory sentence is not needed.
+              groups![key] = sound(field, value, reporting(...items.filter((item) => groupKey(item) === key)));
+            }
+          }
+          const originals = new Map(localizeItems(part, language).map((item) => [item.item, item]));
+          for (const [key, entry] of Object.entries(draft.localized ?? {})) {
+            const original = originals.get(key)!;
+            // A translation may recommend only where its original does. Code
+            // names the document it comes from. Judged whole: part of a
+            // translation could change the meaning.
+            const translated = (field: "requirement" | "explanation") =>
+              lineIssue(entry[field], (text) => hasAdvice(text) && !hasAdvice(original[field]));
+            const requirementIssue = translated("requirement");
+            if (requirementIssue) {
+              discarded("localized", requirementIssue);
+              entry.requirement = original.requirement;
+            }
+            const explanationIssue = translated("explanation");
+            if (explanationIssue) {
+              discarded("localized", explanationIssue);
+              entry.explanation = claimIssue(original.explanation) || claimIssue(entry.explanation) ? "" : original.explanation;
+            }
           }
           return draft;
         },

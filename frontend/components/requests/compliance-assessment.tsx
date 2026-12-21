@@ -25,6 +25,16 @@ import type { Locale } from "@/i18n/routing";
 
 /** How often the results are read again */
 const POLL_MS = 5_000;
+/** A new run shows up in the results well before this */
+const START_MS = 60_000;
+
+/** The restart the officer asked for, until the results show it running */
+type Starting = { kind: "full" | "selective" | "resume"; version: number };
+
+function stillStarting({ kind, version }: Starting, { results }: ComplianceThread) {
+  const latest = results.at(-1);
+  return latest?.version === version && (kind !== "resume" || latest.interrupted);
+}
 
 /** What a citation opened beside the page */
 type Cited =
@@ -47,6 +57,7 @@ export function ComplianceAssessment({
   // Null follows the latest version; an older one stays until changed.
   const [version, setVersion] = useState<number | null>(null);
   const [retryProblem, setRetryProblem] = useState<"retryFailed" | "retryBusy" | null>(null);
+  const [starting, setStarting] = useState<Starting | null>(null);
   const [cited, setCited] = useState<Cited | null>(null);
   const [rewrites, setRewrites] = useState<Record<string, "busy" | "failed">>({});
   const router = useRouter();
@@ -63,7 +74,10 @@ export function ComplianceAssessment({
         const next = await complianceStateAction(requestId, locale).catch(() => null);
         if (stopped) return;
         setUnreadable(!next);
-        if (next) setThread(next);
+        if (next) {
+          setThread(next);
+          setStarting((now) => (now && stillStarting(now, next) ? now : null));
+        }
       }
       if (!stopped) timer = setTimeout(poll, POLL_MS);
     }
@@ -73,6 +87,16 @@ export function ComplianceAssessment({
       clearTimeout(timer);
     };
   }, [requestId, locale]);
+
+  // It was accepted but never appeared: say so, and allow another try.
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => {
+      setStarting(null);
+      setRetryProblem("retryFailed");
+    }, START_MS);
+    return () => clearTimeout(timer);
+  }, [starting]);
 
   const results = thread?.results ?? [];
   const card = results.find((item) => item.version === version) ?? results.at(-1);
@@ -138,16 +162,21 @@ export function ComplianceAssessment({
   const problemOf = (result: string) =>
     result === "started" ? null : result === "busy" ? "retryBusy" as const : "retryFailed" as const;
 
-  /** Its progress arrives with the next poll. */
-  async function resume() {
-    setRetryProblem(problemOf(await resumeAssessmentAction(requestId).catch(() => "failed")));
+  /** The buttons stay busy until a poll shows the run, or it is refused. */
+  async function start(next: Starting, action: () => Promise<string>) {
+    setRetryProblem(null);
+    setStarting(next);
+    const problem = problemOf(await action().catch(() => "failed"));
+    setRetryProblem(problem);
+    if (problem) setStarting(null);
+    else setVersion(null);
   }
 
-  async function retry(from: number, selective: boolean) {
-    const result = await retryAssessmentAction(requestId, from, selective).catch(() => "failed" as const);
-    setRetryProblem(problemOf(result));
-    if (result === "started") setVersion(null);
-  }
+  const resume = (from: number) =>
+    start({ kind: "resume", version: from }, () => resumeAssessmentAction(requestId));
+
+  const retry = (from: number, selective: boolean) =>
+    start({ kind: selective ? "selective" : "full", version: from }, () => retryAssessmentAction(requestId, from, selective));
 
   return (
     <section className="flex flex-col gap-4">
@@ -176,7 +205,6 @@ export function ComplianceAssessment({
       </div>
 
       {unreadable && <Notice tone="error">{t("unreadable")}</Notice>}
-      {retryProblem && <Notice tone="error">{t(retryProblem)}</Notice>}
       {!thread && !unreadable && <p className="text-muted-foreground text-sm">{t("thinking")}</p>}
       {thread?.processing && <ProcessingStatus processing={thread.processing} />}
 
@@ -195,7 +223,9 @@ export function ComplianceAssessment({
             : undefined}
           onShowEvidence={(highlights, index) => setCited({ kind: "document", highlights, index })}
           onShowSources={(sources, open) => setCited({ kind: "sources", sources, open })}
-          onResume={!thread!.closed && card === results.at(-1) ? resume : undefined}
+          onResume={!thread!.closed && card === results.at(-1) ? () => resume(card.version) : undefined}
+          starting={starting?.kind}
+          startProblem={retryProblem ? t(retryProblem) : undefined}
           onRetry={
             !thread!.closed && (card.status === "completed" || card.status === "failed") && card === results.at(-1)
               ? (selective) => retry(card.version, selective)

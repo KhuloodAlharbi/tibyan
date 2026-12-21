@@ -657,6 +657,17 @@
       "asking": "الأسئلة عن هذا الإصدار",
       "askingVersion": "الأسئلة عن الإصدار {version}",
       "noVersion": "تُتاح الأسئلة بعد اكتمال التقييم.",
+      "steps": {
+        "label": "مراحل التقييم",
+        "done": "مكتملة",
+        "reading_documents": "قراءة المستندات",
+        "extracting_clauses": "استخراج البنود",
+        "retrieving": "البحث في اللوائح",
+        "assessing": "التقييم",
+        "verifying": "التحقق",
+        "writing": "كتابة التحليل",
+        "complete": "اكتمل التحليل"
+      },
       "progress": {
         "starting": "جارٍ بدء التقييم",
         "reading_documents": "جارٍ قراءة المستندات المقدمة",

@@ -147,7 +147,9 @@ test("submitted registration and licence remain distinct from inconclusive check
     ar(draft, input);
     draft.conclusion = "لم يتم تقديم ترخيص النشاط.";
   }, extra);
-  assert.deepEqual(bad, { narrative_failed: true });
+  assert.ok(bad.final_assessment);
+  assert.doesNotMatch(bad.final_assessment.markdown, /لم يتم تقديم ترخيص النشاط/);
+  assert.match(bad.final_assessment.markdown, /## ترخيص النشاط\n\n\*\*حالة المستند:\*\* مرفق ومقروء/);
   const overclaim = await run((draft, input) => {
     ar(draft, input);
     draft.conclusion = "جميع المتطلبات التنظيمية والشروط قد تم الوفاء بها بشكل كامل.";
@@ -175,9 +177,6 @@ const WRONG = {
     draft.undecided = { combined: "All of these are open." };
   },
   "an invented category": (draft) => { draft.undecided.other = "Unknown."; },
-  "a recommendation": (draft) => { draft.conclusion = "We recommend adding the right."; },
-  "an invented number": (draft) => { draft.conclusion = "This leaves 9 matters."; },
-  "an item id": (draft) => { draft.conclusion = "See G1 for the audit right."; },
 };
 for (const [name, change] of Object.entries(WRONG)) {
   test(`rejected, explained to the model once, and never saved: ${name}`, async () => {
@@ -274,6 +273,149 @@ test("an overclaim in one group of a long narrative does not discard other text 
   assert.match(final.markdown, /The contract does not show enough/);
   assert.equal(final.sections.flatMap((item) => item.items).length, 74);
   assert.equal(calls.length, 4);
+});
+
+test("an upload claim in one group is removed while other groups and confirmed gaps remain", async () => {
+  const { final_assessment: final } = await run((draft) => {
+    draft.undecided.contract_insufficient = "The practice licence was not submitted.";
+    draft.gaps.G1.text = "The audit right is not provided in the contract. [1]";
+  });
+  assert.ok(final);
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(final.markdown, /practice licence was not submitted/);
+  assert.match(final.markdown, /audit right is not provided in the contract/);
+  assert.match(final.markdown, /The contract establishes this/);
+  assert.deepEqual(final.gap_finding_ids, ["F-A"]);
+  assert.deepEqual(section(final, "review"), ["F-B", "F-D", "E:none", "H:contract"]);
+});
+
+test("a statement about missing content inside an Arabic contract is retained", async () => {
+  const { final_assessment: final } = await run((draft) => {
+    draft.conclusion = "توجد فجوة مؤكدة في العقد.";
+    draft.gaps.G1.title = "حق التدقيق";
+    draft.gaps.G1.text = "لم يتم تقديم ما يثبت حق التدقيق في العقد. [1]";
+  }, only([{ ...findings[0], requirement: "حق التدقيق" }], { input: { language: "ar" } }));
+  assert.ok(final);
+  assert.equal(calls.length, 1);
+  assert.match(final.markdown, /لم يتم تقديم ما يثبت حق التدقيق في العقد/);
+});
+
+for (const [name, text] of Object.entries({
+  "its own recommendation": "We recommend adding the right.",
+  "an unattributed recommendation": "Approval is recommended.",
+  "a recommendation no document makes": "The contract recommends approval.",
+  "a decision on the request": "The request should be approved.",
+  "an invented number": "This leaves 9 matters.",
+  "an item id": "See G1 for the audit right.",
+})) {
+  test(`only the paragraph is removed, without asking again: ${name}`, async () => {
+    const { final_assessment: final } = await run((draft) => {
+      draft.conclusion = `${CONCLUSION}\n\n${text}`;
+      draft.gaps.G1.text = `- The article requires it [1].\n- ${text}\n- The contract does not state it [D1].`;
+      draft.met.contract_met = text;
+    });
+    assert.equal(calls.length, 1);
+    assert.ok(!final.markdown.includes(text));
+    assert.ok(final.markdown.includes(CONCLUSION));
+    assert.match(final.markdown, /- The article requires it \[1\]\.\n- The contract does not state it \[D1\]\./);
+    assert.match(final.markdown, /The contract does not show enough/);
+    assert.deepEqual(final.gap_finding_ids, ["F-A"]);
+    assert.deepEqual([section(final, "met"), section(final, "review")], [["F-C"], ["F-B", "F-D", "E:none", "H:contract"]]);
+  });
+}
+
+test("a gap whose whole text is advice falls back to the saved finding and its citations", async () => {
+  const { final_assessment: final } = await run((draft) => { draft.gaps.G1.text = "We recommend adding the right [1]."; });
+  assert.match(final.markdown, /No audit right \[1, D1\]/);
+  assert.doesNotMatch(final.markdown, /recommend/);
+});
+
+// The case that failed a whole analysis: the document itself recommends.
+const RECOMMENDS = finding("clause/R1", "compliant", {
+  requirement: "Conditional approval is recommended subject to six conditions", document_type: "risk_assessment",
+});
+const PLAIN = finding("clause/R2", "compliant", { requirement: "The provider keeps a register", document_type: "risk_assessment" });
+const arabic = (list, change = () => {}) => run((draft, input) => {
+  draft.conclusion = "شمل التقييم المستندات المقدمة.";
+  for (const key of Object.keys(draft.met)) draft.met[key] = "تقتصر النتيجة على ما ورد في هذا المستند.";
+  change(draft, input);
+}, only(list, { input: { language: "ar" } }));
+
+test("a document's own recommendation is translated and credited to that document", async () => {
+  const translation = "يُوصى بالموافقة المشروطة رهناً باستيفاء ستة شروط";
+  const { final_assessment: final } = await arabic([RECOMMENDS, PLAIN], (draft) => {
+    draft.localized.M1.requirement = translation;
+    draft.localized.M2.requirement = "يحتفظ مقدم الخدمة بسجل";
+  });
+  assert.equal(calls.length, 1);
+  assert.ok(final.markdown.includes(`ورد في تقييم المخاطر: ${translation}`));
+  assert.match(final.markdown, /يحتفظ مقدم الخدمة بسجل/);
+  assert.deepEqual(section(final, "met"), ["F-clause/R1", "F-clause/R2"]);
+});
+
+test("a translation cannot add a recommendation its original does not make", async () => {
+  const { final_assessment: final } = await arabic([RECOMMENDS, PLAIN], (draft) => {
+    draft.localized.M1.requirement = "يوصى بالموافقة المشروطة";
+    draft.localized.M2.requirement = "يوصى بأن يحتفظ مقدم الخدمة بسجل";
+  });
+  assert.equal(calls.length, 1);
+  assert.match(final.markdown, /يوصى بالموافقة المشروطة/);
+  assert.doesNotMatch(final.markdown, /يوصى بأن يحتفظ/);
+  assert.match(final.markdown, /The provider keeps a register/);
+});
+
+test("prose may report a document's recommendation, but not adopt it", async () => {
+  const conclusion = async (text) => (await run((draft) => { draft.conclusion = `${text}\n\nThe checks are listed below.`; },
+    only([RECOMMENDS]))).final_assessment.markdown;
+  for (const text of [
+    "The risk assessment recommends conditional approval.",
+    "According to the risk assessment, conditional approval is recommended.",
+  ]) assert.ok((await conclusion(text)).includes(text), text);
+  for (const text of [
+    "Conditional approval is recommended.",
+    "It is recommended that the contract states six conditions.",
+    "We recommend approval, according to the risk assessment.",
+  ]) {
+    const markdown = await conclusion(text);
+    assert.ok(!markdown.includes(text), text);
+    assert.match(markdown, /The checks are listed below/);
+  }
+  const inArabic = async (text) => (await arabic([RECOMMENDS], (draft) => { draft.conclusion = text; })).final_assessment.markdown;
+  assert.match(await inArabic("وفقًا لتقييم المخاطر، يُوصى بالموافقة المشروطة."), /وفقًا لتقييم المخاطر، يُوصى/);
+  assert.doesNotMatch(await inArabic("يُوصى بالموافقة المشروطة."), /يُوصى بالموافقة المشروطة\./);
+  assert.doesNotMatch(await inArabic("يوصى بأن ينص العقد على ستة شروط."), /ينص العقد/);
+});
+
+test("one bad translation in a long analysis does not discard the other parts", async () => {
+  const many = [RECOMMENDS, ...Array.from({ length: 60 }, (_, i) => finding(`clause/M${i}`, "compliant"))];
+  const { final_assessment: final } = await run((draft, input) => {
+    if (draft.conclusion) draft.conclusion = "شمل التقييم المستندات المقدمة.";
+    for (const key of Object.keys(draft.met ?? {})) draft.met[key] = "تقتصر النتيجة على الفحص المحدد.";
+    if (draft.localized?.M30) draft.localized.M30.requirement = "نوصي بقبول الطلب";
+  }, only(many, { input: { language: "ar" } }));
+  assert.equal(calls.length, 4);
+  assert.doesNotMatch(final.markdown, /نوصي/);
+  assert.equal(section(final, "met").length, 61);
+});
+
+test("a reply in the wrong language is asked for once more, then only its text is replaced", async () => {
+  const wrong = (draft) => {
+    draft.conclusion = "شمل التقييم المستندات المقدمة وتوجد فجوة مؤكدة";
+    draft.gaps.G1 = { title: "حق التدقيق", text: "لا يتضمن العقد حق التدقيق المطلوب" };
+    draft.met.contract_met = draft.undecided.contract_insufficient = "تقتصر النتيجة على الفحص المحدد في هذا المستند";
+    for (const key of Object.keys(draft.undecided)) draft.undecided[key] = "تقتصر النتيجة على الفحص المحدد في هذا المستند";
+  };
+  let attempt = 0;
+  const recovered = await run((draft) => { if (!attempt++) wrong(draft); });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1][2].content, /not written in the requested language/);
+  assert.ok(recovered.final_assessment.markdown.includes(CONCLUSION));
+
+  const { final_assessment: final } = await run(wrong);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(final.markdown, /\p{Script=Arabic}/u);
+  assert.match(final.markdown, /No audit right \[1, D1\]/);
+  assert.equal(final.sections.flatMap((item) => item.items).length, 6);
 });
 
 test("a gap cannot link to another gap's evidence", async () => {

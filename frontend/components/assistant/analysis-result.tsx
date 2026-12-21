@@ -9,7 +9,7 @@ import type {
 import { isClauseReview } from "@backend/compliance-agent/clause-review";
 import { assessmentKey, REVIEW_GROUPS, reviewGroup } from "@backend/compliance-agent/coverage";
 import type { DocumentType, Recommendation } from "@backend/compliance-agent/schemas";
-import { FileText, RotateCcw, Sparkles } from "lucide-react";
+import { FileText, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { AUTH_PRIMARY, Notice } from "@/components/auth/auth-ui";
@@ -19,6 +19,7 @@ import { useDocumentLabel } from "@/lib/document-label";
 import { formatDate } from "@/lib/format";
 
 import { AnswerText, type Marker } from "./answer-text";
+import { AssessmentSteps } from "./assessment-steps";
 import { cardHighlights, cardSources, Citations, type ShowEvidence, type ShowSources } from "./finding-evidence";
 
 const BUBBLE =
@@ -133,19 +134,33 @@ function ItemRow({
   );
 }
 
+/** Which restart was asked for and has not shown up in the results yet */
+type Starting = "full" | "selective" | "resume";
+
 /** What a running version is doing, or that nothing is working on it. */
-function Running({ card, onResume }: { card: AnalysisCard; onResume?: () => void }) {
+function Running({
+  card,
+  onResume,
+  starting,
+  startProblem,
+}: {
+  card: AnalysisCard;
+  onResume?: () => void;
+  starting?: Starting;
+  startProblem?: string;
+}) {
   const t = useTranslations("assistant.compliance");
   if (card.interrupted) {
     return (
       <div role="status" className={BUBBLE}>
         <p className="text-sm">{t("progress.interrupted")}</p>
         {onResume && (
-          <Button variant="outline" size="sm" className="self-start" onClick={onResume}>
-            <RotateCcw aria-hidden />
-            {t("progress.resume")}
+          <Button variant="outline" size="sm" className="self-start" disabled={!!starting} onClick={onResume}>
+            {starting ? <Loader2 aria-hidden className="animate-spin" /> : <RotateCcw aria-hidden />}
+            {t(starting ? "progress.starting" : "progress.resume")}
           </Button>
         )}
+        {startProblem && <Notice tone="error">{startProblem}</Notice>}
       </div>
     );
   }
@@ -154,8 +169,9 @@ function Running({ card, onResume }: { card: AnalysisCard; onResume?: () => void
     ? t("waiting")
     : t(`progress.${progress?.phase ?? "starting"}`);
   return (
-    <div aria-busy role="status" className={BUBBLE}>
-      <div className="flex items-center gap-4 text-sm">
+    <div aria-busy className={BUBBLE}>
+      <AssessmentSteps phase={progress?.phase ?? null} />
+      <div role="status" className="flex items-center gap-4 text-sm">
         <ReviewRunning className="h-auto w-24" label={null} />
         <div className="flex flex-1 flex-col gap-2">
           <p>{label}</p>
@@ -176,6 +192,8 @@ export function AnalysisResult({
   card,
   onRetry,
   onResume,
+  starting,
+  startProblem,
   requestId,
   report,
   draft,
@@ -202,13 +220,17 @@ export function AnalysisResult({
   onRetry?: (selective: boolean) => void;
   /** Continues a version that was interrupted */
   onResume?: () => void;
+  /** Keeps the restart buttons busy, so a click is seen and not repeated */
+  starting?: Starting;
+  /** Why the restart didn't start, shown beside its button */
+  startProblem?: string;
 }) {
   const t = useTranslations("assistant.compliance");
   const locale = useLocale();
   const documentLabel = useDocumentLabel();
 
   if (card.status === "running" || card.status === "waiting_for_documents") {
-    return <Running card={card} onResume={onResume} />;
+    return <Running card={card} onResume={onResume} starting={starting} startProblem={startProblem} />;
   }
 
   const failed = card.status === "failed";
@@ -315,6 +337,7 @@ export function AnalysisResult({
         </time>
       </header>
 
+      {card.summaryPending && <AssessmentSteps phase="writing" />}
       {failed && <Notice tone="error">{t(partial ? "partialBody" : "failedBody")}</Notice>}
       {failed && card.retrievalFailed && <Notice tone="error">{t("result.retrievalFailed")}</Notice>}
       {card.documentIssues.filter(({ issues }) => issues.includes("CLAUSE_EXTRACTION_FAILED")).map(({ document }) => (
@@ -471,17 +494,19 @@ export function AnalysisResult({
             </Button>
           )}
           {onRetry && card.retryTasks > 0 && (
-            <Button variant="outline" size="sm" onClick={() => onRetry(true)}>
-              <RotateCcw aria-hidden />
-              {t("retrySelective", { count: card.retryTasks })}
+            <Button variant="outline" size="sm" disabled={!!starting} onClick={() => onRetry(true)}>
+              {starting === "selective" ? <Loader2 aria-hidden className="animate-spin" /> : <RotateCcw aria-hidden />}
+              {starting === "selective" ? t("progress.starting") : t("retrySelective", { count: card.retryTasks })}
             </Button>
           )}
           {onRetry && (
-            <Button variant={card.retryTasks > 0 ? "ghost" : "outline"} size="sm" onClick={() => onRetry(false)}>
-              {t("retryFull")}
+            <Button variant={card.retryTasks > 0 ? "ghost" : "outline"} size="sm" disabled={!!starting} onClick={() => onRetry(false)}>
+              {starting === "full" && <Loader2 aria-hidden className="animate-spin" />}
+              {t(starting === "full" ? "progress.starting" : "retryFull")}
             </Button>
           )}
         </div>
+        {onRetry && startProblem && <Notice tone="error">{startProblem}</Notice>}
         {onRetry && <p className="text-muted-foreground text-xs">{t("result.paid")}</p>}
       </div>
     </article>

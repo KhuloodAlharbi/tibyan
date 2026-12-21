@@ -657,6 +657,17 @@
       "asking": "Asking about this version",
       "askingVersion": "Questions are about version {version}",
       "noVersion": "Questions open once an assessment is complete.",
+      "steps": {
+        "label": "Assessment steps",
+        "done": "done",
+        "reading_documents": "Read documents",
+        "extracting_clauses": "Extract statements",
+        "retrieving": "Search regulations",
+        "assessing": "Assess",
+        "verifying": "Verify",
+        "writing": "Write analysis",
+        "complete": "Complete"
+      },
       "progress": {
         "starting": "Starting the assessment",
         "reading_documents": "Reading the submitted documents",

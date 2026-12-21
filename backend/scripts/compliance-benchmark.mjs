@@ -49,12 +49,12 @@ const number = (requirement) => Number(requirement.split(" ").at(-1));
 function answer(name, content) {
   if (name === "final_assessment") {
     const input = JSON.parse(content);
-    const groups = (items) => Object.values(Object.groupBy(items, (item) => item.category))
-      .map((group) => ({ items: group.map((item) => item.item), text: words("The documents establish this", 40 * group.length) }));
+    const groups = (items) => Object.fromEntries(Object.entries(Object.groupBy(items, (item) => item.group_key))
+      .map(([key, group]) => [key, words("The documents establish this", 40 * group.length)]));
     return {
       conclusion: words("The contract omits audit rights", 700),
-      gaps: input.gaps.map((item) => ({ item: item.item, title: "A specific gap", text: words("The document states", 700) })),
-      met: groups(input.met), undecided: groups(input.unresolved),
+      gaps: Object.fromEntries(input.gaps.map((item) => [item.item, { title: "A specific gap", text: words("The document states", 700) }])),
+      met: groups(input.met), undecided: groups(input.unresolved), localized: {},
     };
   }
   const shared = name.endsWith("_batch");
@@ -79,8 +79,10 @@ let used;
 const tokens = (text) => Math.ceil(text.length / 3);
 globalThis.fetch = async (_url, { body }) => {
   const request = JSON.parse(body);
-  const { name } = request.response_format.json_schema;
-  const reply = JSON.stringify(answer(name, request.messages[1].content));
+  const { name, schema } = request.response_format.json_schema;
+  // Only the fields asked for: a part of a long text has no conclusion
+  const reply = JSON.stringify(Object.fromEntries(
+    Object.entries(answer(name, request.messages[1].content)).filter(([field]) => field in schema.properties)));
   const input = tokens(request.messages.map((message) => message.content).join(""));
   const output = tokens(reply);
   // About 1 s to start, 0.1 s per 1,000 input tokens, 80 output tokens a second
