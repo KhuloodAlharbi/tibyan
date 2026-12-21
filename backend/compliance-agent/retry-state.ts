@@ -7,18 +7,33 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { query } from "../db";
+import { clauseReviewId } from "./clause-review";
 import { llmSettings } from "../qa/config";
 import type { AssessmentTask } from "./assessment/planner";
-import { ASSESSMENT_OUTPUT_SCHEMA, assessmentSystemPrompt } from "./assessment/prompts";
-import { OUTPUT_SCHEMA, SYSTEM_PROMPT } from "./assessment/verifier";
-import { agentConfig } from "./config";
+import {
+  ASSESSMENT_BATCH_SCHEMA,
+  ASSESSMENT_OUTPUT_SCHEMA,
+  assessmentSystemPrompt,
+  BATCH_ITEMS,
+  CLAUSE_REVIEW_RULES,
+} from "./assessment/prompts";
+import {
+  BATCH_FINDINGS,
+  BATCH_OUTPUT_SCHEMA,
+  CLAUSE_REVIEW_CHECKS,
+  GROUNDING_OUTPUT_SCHEMA,
+  GROUNDING_PROMPT,
+  OUTPUT_SCHEMA,
+  SYSTEM_PROMPT,
+} from "./assessment/verifier";
+import { agentConfig, assessmentLimits } from "./config";
 import {
   type ComplianceRetrievalResponse,
   RegulatoryRequirementSchema,
   RetrievedClauseSchema,
   RetrievedEvidenceSchema,
 } from "./retrieval-schema";
-import { DocumentTypeSchema } from "./schemas";
+import { DocumentTypeSchema, FindingSchema } from "./schemas";
 import type { ComplianceAgentState } from "./state";
 
 /**
@@ -26,7 +41,7 @@ import type { ComplianceAgentState } from "./state";
  * evaluator, verifier or classification rules). Prompts, schemas, settings and
  * the model name are fingerprinted by themselves.
  */
-export const ASSESSMENT_LOGIC_VERSION = "2";
+export const ASSESSMENT_LOGIC_VERSION = "6";
 
 const FingerprintSchema = z.object({
   /** The four submitted files */
@@ -51,6 +66,8 @@ const TaskSchema = z.object({
   regulation_evidence: z.array(RetrievedEvidenceSchema),
   source_evidence: z.array(RetrievedEvidenceSchema),
   issues: z.array(z.string()),
+  /** Assessed already: only its review has to run again */
+  evaluated: FindingSchema.optional(),
 });
 
 export const RetryStateSchema = z.object({
@@ -75,6 +92,7 @@ export function retryState(
       const ids = queries.get(retrieval.query.query) ?? new Set<string>();
       for (const origin of retrieval.query.origins) {
         if (origin.path === "requirement") ids.add(`${origin.requirement_id}:${document.document_type}`);
+        if (origin.path === "clause" && origin.clause_id) ids.add(`${clauseReviewId(origin.clause_id)}:${document.document_type}`);
       }
       queries.set(retrieval.query.query, ids);
     }
@@ -120,6 +138,9 @@ export async function currentFingerprint(state: ComplianceAgentState): Promise<F
       assessment: sha([
         ASSESSMENT_LOGIC_VERSION, model, baseUrl, agentConfig,
         assessmentSystemPrompt(state.input.language), ASSESSMENT_OUTPUT_SCHEMA, SYSTEM_PROMPT, OUTPUT_SCHEMA,
+        GROUNDING_PROMPT, GROUNDING_OUTPUT_SCHEMA, CLAUSE_REVIEW_RULES, CLAUSE_REVIEW_CHECKS,
+        // Not how many run at once: that changes no answer.
+        assessmentLimits().batchSize, BATCH_ITEMS, ASSESSMENT_BATCH_SCHEMA, BATCH_FINDINGS, BATCH_OUTPUT_SCHEMA,
       ]),
       retrieval: health.compliance_fingerprint,
     };

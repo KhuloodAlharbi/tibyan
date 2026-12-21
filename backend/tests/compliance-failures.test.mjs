@@ -11,7 +11,7 @@ loadBackendTs({
   "../db": "export const withAnalysisOwner = () => { throw Error('unused'); }, query = () => { throw Error('unused'); };",
   "./repository": `
     export const executeAnalysis = (input, again, assess) => assess("A-1");
-    export const completedAnalysis = () => {}, hasReportPdf = () => {};`,
+    export const completedAnalysis = () => {}, hasReportPdf = () => {}, rewriteNarrative = () => {};`,
   "./nodes/load-request": "export const loadRequest = () => ({status:'loading_request'});",
   "./nodes/validate-documents":
     "export const validateDocuments = () => globalThis.fixture.documents;",
@@ -68,7 +68,7 @@ function fixture({ betaSearchError = null } = {}) {
 }
 
 const assessment = (status = "compliant") => JSON.stringify({
-  status, severity: null, observation: "Observed", gap: null,
+  grounding: "supported", status, severity: null, observation: "Observed", gap: null,
   document_evidence_ids: ["D-1"], regulation_chunk_ids: ["C"],
 });
 const verdict = (supported = true) => JSON.stringify({
@@ -85,6 +85,8 @@ function model(answer = () => undefined) {
   calls = [];
   globalThis.fetch = async (_url, { body }) => {
     const request = JSON.parse(body);
+    // The final assessment is written afterwards; its own tests cover it.
+    if (request.response_format.json_schema.name === "final_assessment") return reply("{}");
     const kind = request.response_format.json_schema.name === "finding_verification" ? "verify" : "assess";
     const requirement = request.messages[1].content.includes("BETA") ? "BETA" : "ALPHA";
     calls.push(`${kind}:${requirement}`);
@@ -106,6 +108,47 @@ function assertBetaNotAssessed(state, code) {
 
 beforeEach(() => { globalThis.fixture = fixture(); });
 
+test("the first assessment checks a contract clause against its own retrieved article", async () => {
+  const doc = globalThis.fixture.evidence.documents[0];
+  doc.clauses = [{ clause_id: "K1", text: "A yearly review exists", page_number: 1 },
+    { clause_id: "K2", text: "No passage retrieved", page_number: 2 }];
+  doc.retrievals.push({ query_id: "q-clause", seconds: 0, error: null,
+    query: { query: "review frequency", origins: [{ document_id: doc.document_id, path: "clause", clause_id: "K1" }] },
+    results: [{ ...chunk, chunk_id: "MONTHLY", article_label: "Article 8", chunk_text: "Review monthly" }] });
+  model();
+  const usual = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const input = JSON.parse(options.body);
+    if (input.messages[0].content.includes("This is a clause review.")) {
+      assert.match(input.messages[1].content, /Review monthly/);
+      return reply(JSON.stringify({ grounding: "supported", status: "non_compliant", severity: "medium", observation: "Review is yearly.",
+        gap: "The article requires monthly review.", document_evidence_ids: ["D-1"], regulation_chunk_ids: ["MONTHLY"] }));
+    }
+    return usual(url, options);
+  };
+  const state = await run();
+  assert.equal(state.status, "completed");
+  const checked = state.findings.find((f) => f.requirement_id === "clause/K1");
+  assert.equal(checked.verification.status, "verified");
+  assert.equal(checked.status, "non_compliant");
+  assert.equal(checked.document_evidence[0].page, 1);
+  assert.equal(checked.document_evidence[0].scope, "clause");
+  assert.deepEqual(checked.regulation_evidence.map((e) => e.article_label), ["Article 8"]);
+  assert.equal(state.findings.find((f) => f.requirement_id === "clause/K2").status, "insufficient_evidence");
+  const { coverageSummary, requirementResults } = await import("../compliance-agent/coverage.ts");
+  assert.equal(coverageSummary(requirementResults(state.findings, undefined, [])).applicable, 2);
+});
+
+test("failed statement extraction retains other valid findings but cannot complete or selectively retry", async () => {
+  globalThis.fixture.evidence.documents[0].issues.push("CLAUSE_EXTRACTION_FAILED");
+  model();
+  const state = await run();
+  assert.equal(state.status, "failed");
+  assert.deepEqual(state.errors, ["ASSESSMENT_INCOMPLETE"]);
+  assert.equal(state.findings.length, 2);
+  assert.equal(state.retry, null);
+});
+
 test("a working model completes, with no report or summary", async () => {
   model();
   const state = await run();
@@ -113,6 +156,45 @@ test("a working model completes, with no report or summary", async () => {
   assert.equal(state.findings.length, 2);
   assert.equal(state.report, null);
   assert.equal(calls.length, 4);
+});
+
+test("semantic statement checks cover every document, cite original pages, and cannot establish an unsupported fact", async () => {
+  const docs = globalThis.fixture.evidence.documents;
+  const text = ["Review every twelve months", "High impact and low probability", "The firm has a registered capital of 100", "The licence permits all activities"];
+  for (const [i, doc] of docs.entries()) {
+    doc.clauses = [{ clause_id: `S${i}`, text: text[i], page_number: 1, page_numbers: i === 1 ? [1, 2] : [1] }];
+    doc.retrievals.push({ query_id: `q-S${i}`, seconds: 0, error: null,
+      query: { query: `regulation for statement ${i}`, origins: [{ document_id: doc.document_id, path: "clause", clause_id: `S${i}` }] },
+      results: [{ ...chunk, chunk_id: `R${i}`, article_label: "Article 8", chunk_text: "Synthetic regulatory rule" }] });
+  }
+  const actual = globalThis.fixture.documents.document_contents;
+  actual[1].pages = [{ page: 1, text: "Impact: severe", blocks: [] }, { page: 2, text: "Likelihood: remote", blocks: [] }];
+  actual[2].pages = [{ page: 1, text: "Capital: 100 monetary units", blocks: [] }];
+  actual[3].pages = [{ page: 1, text: "Licence restricted to one activity", blocks: [] }];
+  model();
+  const usual = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const input = JSON.parse(options.body);
+    if (input.messages[0].content.includes("This is a clause review.")) {
+      const match = /clause\/S(\d)/.exec(input.messages[1].content);
+      assert.ok(match);
+      const i = Number(match[1]);
+      assert.match(input.messages[1].content, new RegExp(actual[i].pages[0].text));
+      if (i === 1) assert.match(input.messages[1].content, /Likelihood: remote/);
+      return reply(JSON.stringify({ grounding: i === 3 ? "unsupported" : "supported", status: "non_compliant", severity: "medium", observation: "Synthetic observation", gap: "Synthetic gap", document_evidence_ids: i === 1 ? ["D-1", "D-2"] : ["D-1"], regulation_chunk_ids: [`R${i}`] }));
+    }
+    return usual(url, options);
+  };
+  const state = await run();
+  assert.equal(state.status, "completed");
+  const statements = state.findings.filter((f) => f.requirement_id.startsWith("clause/"));
+  assert.equal(statements.length, 4);
+  assert.deepEqual(statements.map((f) => f.document_type), TYPES);
+  assert.deepEqual(statements[1].document_evidence.map((e) => [e.page, e.text, e.scope]), [[1, "Impact: severe", "page"], [2, "Likelihood: remote", "page"]]);
+  assert.equal(statements[0].document_evidence[0].text, "A yearly review exists");
+  assert.equal(statements[3].status, "insufficient_evidence");
+  assert.equal(statements[3].gap, null);
+  assert.match(statements[3].observation, /CLAUSE_SOURCE_UNCONFIRMED/);
 });
 
 for (const stage of ["assess", "verify"]) {

@@ -17,6 +17,8 @@ from .errors import ConfigurationError
 DEFAULT_SEARCH_TOP_K = 5
 DEFAULT_RRF_K = 60
 EMBEDDING_TIMEOUT_SECONDS = 60
+# The slowest extraction measured took 55 s. The SDK default is 10 minutes.
+LLM_TIMEOUT_SECONDS = 180
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REQUIREMENTS_CACHE_DIR = BACKEND_DIR / ".cache" / "requirements"
 
@@ -148,6 +150,34 @@ def _serving_settings(endpoint: str) -> ServingSettings:
         host=_required("DATABRICKS_HOST").removeprefix("https://").rstrip("/"),
         token=_required("DATABRICKS_TOKEN"),
         endpoint=endpoint,
+    )
+
+
+@dataclass(frozen=True)
+class SearchLimits:
+    """How many compliance searches run together, and how many share a request."""
+
+    concurrency: int
+    batch_size: int
+
+
+def get_document_concurrency() -> int:
+    """Submitted documents processed at once. Each makes its own model calls."""
+    name = "COMPLIANCE_DOCUMENT_CONCURRENCY"
+    return _positive_int(name, os.getenv(name) or "2")
+
+
+def get_search_limits() -> SearchLimits:
+    """Load compliance search limits.
+
+    Returns:
+        Limits that always leave one pooled database connection free, so a long
+        retrieval cannot block the chatbot.
+    """
+    concurrency, batch = "COMPLIANCE_SEARCH_CONCURRENCY", "COMPLIANCE_SEARCH_BATCH_SIZE"
+    return SearchLimits(
+        concurrency=min(_positive_int(concurrency, os.getenv(concurrency) or "4"), DatabaseSettings.pool_max_size - 1),
+        batch_size=_positive_int(batch, os.getenv(batch) or "16"),
     )
 
 

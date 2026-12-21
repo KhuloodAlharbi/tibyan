@@ -16,7 +16,11 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from ...infrastructure.config import REQUIREMENTS_CACHE_DIR
+from ...infrastructure.cache import digest
+from ..models import SearchResult
+from ..repository import fetch_regulation_chunks
 from .models import RegulatoryRequirement
+from .query_builder import normalize
 from .requirements import extract_requirements
 
 if TYPE_CHECKING:
@@ -28,20 +32,37 @@ class _CacheEntry(BaseModel):
 
     regulation_id: str
     requirements: list[RegulatoryRequirement] = Field(min_length=1)
+    # The passages they were extracted from. Older files do not have it.
+    source_digest: str | None = None
 
 
 _creation_lock = Lock()
 
 
-def _read_entry(path: Path, regulation_id: str) -> list[RegulatoryRequirement]:
-    """Validate stored requirements without fetching regulatory chunks.
+def _source_digest(chunks: list[SearchResult]) -> str:
+    """Identify the exact regulation text requirements were extracted from."""
+    return digest(*(part for chunk in chunks for part in (chunk.chunk_id, chunk.chunk_text)))
+
+
+def _still_supported(entry: _CacheEntry, chunks: list[SearchResult]) -> bool:
+    """Whether every citation of an entry saved without a digest still holds."""
+    texts = {chunk.chunk_id: normalize(chunk.chunk_text) for chunk in chunks}
+    return all(
+        all(chunk_id in texts for chunk_id in item.source_chunk_ids)
+        and normalize(item.source_text) in " ".join(texts[chunk_id] for chunk_id in item.source_chunk_ids)
+        for item in entry.requirements
+    )
+
+
+def _read_entry(path: Path, regulation_id: str) -> _CacheEntry:
+    """Validate a stored entry.
 
     Args:
         path: JSON file for the selected regulation.
         regulation_id: Expected owner of this entry.
 
     Returns:
-        The original ordered requirements with citation fields intact.
+        The entry, with requirements in their original order.
 
     Raises:
         OSError: If the file is missing or unreadable.
@@ -53,7 +74,7 @@ def _read_entry(path: Path, regulation_id: str) -> list[RegulatoryRequirement]:
         raise ValueError("Invalid requirements cache. Check the stored JSON.") from None
     if entry.regulation_id != regulation_id:
         raise ValueError("Requirements cache belongs to another regulation.")
-    return entry.requirements
+    return entry
 
 
 def _write_entry(path: Path, entry: _CacheEntry) -> None:
@@ -88,7 +109,7 @@ def get_requirements(
     cache_dir: Path = REQUIREMENTS_CACHE_DIR,
     client: ChatOpenAI | None = None,
 ) -> tuple[list[RegulatoryRequirement], list[str]]:
-    """Reuse stored requirements or extract once on a cache miss.
+    """Reuse stored requirements while the regulation's text is unchanged.
 
     Args:
         regulation_id: Exact regulation ID, hashed only for a safe filename.
@@ -106,18 +127,22 @@ def get_requirements(
         RuntimeError: If extraction fails.
     """
     path = cache_dir / (sha256(regulation_id.encode("utf-8")).hexdigest() + ".json")
-    try:
-        return _read_entry(path, regulation_id), []
-    except FileNotFoundError:
-        pass
-
-    # A concurrent request in this worker may have populated the missing file.
+    chunks = fetch_regulation_chunks(regulation_id)
+    current = _source_digest(chunks)
+    # One extraction at a time: a waiting request then finds the new file.
     with _creation_lock:
         try:
-            return _read_entry(path, regulation_id), []
+            entry = _read_entry(path, regulation_id)
         except FileNotFoundError:
-            requirements, issues = extract_requirements(regulation_id, client=client)
-        if requirements and not issues:
-            entry = _CacheEntry(regulation_id=regulation_id, requirements=requirements)
+            entry = None
+        if entry is not None and entry.source_digest is None and _still_supported(entry, chunks):
+            entry.source_digest = current
             _write_entry(path, entry)
+        if entry is not None and entry.source_digest == current:
+            return entry.requirements, []
+        requirements, issues = extract_requirements(regulation_id, client=client, chunks=chunks)
+        if requirements and not issues:
+            _write_entry(path, _CacheEntry(
+                regulation_id=regulation_id, requirements=requirements, source_digest=current,
+            ))
         return requirements, issues

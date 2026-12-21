@@ -20,7 +20,7 @@ export const submissionSchema = z.object({
   reviewedPlan: z
     .object({
       summary: z.string().trim().min(1),
-      recommendations: z.array(RecommendationSchema).min(1),
+      recommendations: z.array(RecommendationSchema),
     })
     .optional(),
   attachment: z
@@ -54,6 +54,7 @@ function planPdf(row: Analysis, plan: RemediationPlan) {
     findings: row.findings,
     recommendations: [],
     limitations: context?.limitations ?? [],
+    coverage: context?.coverage,
   });
   return renderReportPdf(report, plan);
 }

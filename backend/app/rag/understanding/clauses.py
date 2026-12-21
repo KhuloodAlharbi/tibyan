@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ...llm.client import ask
+from ...llm.client import StructuredRequestError, ask
 from ...llm.prompts import CLAUSE_PROMPT
+from ...infrastructure.events import event
 from .models import Clause, ClauseDrafts, SubmittedDocument
-from .query_builder import normalize
 
 
 if TYPE_CHECKING:
@@ -21,41 +21,50 @@ if TYPE_CHECKING:
 def extract_clauses(
     document: SubmittedDocument, *, client: ChatOpenAI | None = None
 ) -> tuple[list[Clause], list[str]]:
-    """Match each proposed clause to the first page containing its wording.
+    """Accept semantic statements with valid source-page references.
 
     Args:
         document: Processed submission whose page text will be sent to the LLM.
         client: Optional shared LLM client.
 
     Returns:
-        Verified clauses in draft order and issues for unmatched drafts.
+        Candidate statements in draft order and issues for invalid source pages.
 
     Raises:
         ConfigurationError: If required LLM settings are missing.
         RuntimeError: If the structured LLM request fails.
     """
     text = "\n\n".join(f"[Page {p.page_number}]\n{p.content}" for p in document.pages)
-    drafts = ask(ClauseDrafts, CLAUSE_PROMPT, text, client=client).clauses
-    pages = {p.page_number: normalize(p.content) for p in document.pages}
+    try:
+        drafts = ask(ClauseDrafts, CLAUSE_PROMPT, text, client=client, stage="clause_extraction",
+                     retry_unusable_once=True).clauses
+    except StructuredRequestError as exc:
+        # The independent requirement-driven assessment can still run. This
+        # flag prevents the whole assessment from being treated as complete.
+        # Fixed document type only; never emit submitted text or provider errors.
+        kind = document.document_type if document.document_type in {
+            "contract", "risk_assessment", "commercial_registration", "practice_license"
+        } else "other"
+        event("llm", "clause.extraction.failed", document_type=kind, code=exc.safe_code or "UNKNOWN")
+        return [], ["CLAUSE_EXTRACTION_FAILED"]
+    pages = {p.page_number for p in document.pages if p.content.strip()}
 
     clauses: list[Clause] = []
     issues: list[str] = []
     for draft in drafts:
-        wanted = normalize(draft.text)
-        page = next(
-            (number for number, content in pages.items() if wanted and wanted in content),
-            None,
-        )
-        if page is None:
-            issues.append(f"Clause not found word-for-word on any page: {draft.text[:80]!r}")
+        statement = draft.text.strip()
+        references = list(dict.fromkeys(draft.page_numbers))
+        if not statement or not references or any(page not in pages for page in references):
+            issues.append("Extracted statement has missing or invalid source pages.")
             continue
 
         # Only accepted drafts advance the document's clause numbering.
         clauses.append(
             Clause(
                 clause_id=f"{document.document_id}-C{len(clauses) + 1:02d}",
-                text=draft.text,
-                page_number=page,
+                text=statement,
+                page_number=references[0],
+                page_numbers=references,
             )
         )
     return clauses, issues

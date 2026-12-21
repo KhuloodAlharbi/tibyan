@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from ...infrastructure.config import DEFAULT_RRF_K
 from ...infrastructure.events import event
+from ...infrastructure.metrics import record
 from ..embeddings import embed_query
 from ..models import HybridResult, KeywordResult, SearchResult
 from .keyword import KeywordIndex, keyword_search
@@ -25,6 +26,41 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger("uvicorn.error.tibyan")
+
+
+def fuse(
+    semantic: list[SearchResult], keyword: list[KeywordResult], rrf_k: int = DEFAULT_RRF_K,
+) -> list[HybridResult]:
+    """Merge one query's two rankings by reciprocal rank fusion.
+
+    Returns:
+        Unique chunks in descending fusion score order, chunk ID breaking ties.
+    """
+    # Copy the first hit's citation fields. Semantic hits come first so a
+    # keyword match cannot overwrite an existing cosine score with None.
+    base_fields = fields(SearchResult)
+    candidates: dict[str, HybridResult] = {}
+    for hit in semantic + keyword:
+        if hit.chunk_id not in candidates:
+            candidates[hit.chunk_id] = HybridResult(
+                **{field.name: getattr(hit, field.name) for field in base_fields}
+            )
+
+    # Each list contributes only for chunks it retrieved.
+    for hit in semantic:
+        candidate = candidates[hit.chunk_id]
+        candidate.semantic_rank = hit.rank
+        candidate.rrf_score += 1 / (rrf_k + hit.rank)
+    for hit in keyword:
+        candidate = candidates[hit.chunk_id]
+        candidate.keyword_rank = hit.rank
+        candidate.keyword_score = hit.keyword_score
+        candidate.rrf_score += 1 / (rrf_k + hit.rank)
+
+    ranked = sorted(candidates.values(), key=lambda c: (-c.rrf_score, c.chunk_id))
+    for rank, candidate in enumerate(ranked, start=1):
+        candidate.rank = rank
+    return ranked
 
 
 def hybrid_search(
@@ -99,31 +135,7 @@ def hybrid_search(
         keyword, keyword_ms = pending.result()
 
     fusion_start = perf_counter()
-
-    # Copy the first hit's citation fields. Semantic hits come first so a
-    # keyword match cannot overwrite an existing cosine score with None.
-    base_fields = fields(SearchResult)
-    candidates: dict[str, HybridResult] = {}
-    for hit in semantic + keyword:
-        if hit.chunk_id not in candidates:
-            candidates[hit.chunk_id] = HybridResult(
-                **{field.name: getattr(hit, field.name) for field in base_fields}
-            )
-
-    # Each list contributes only for chunks it retrieved.
-    for hit in semantic:
-        candidate = candidates[hit.chunk_id]
-        candidate.semantic_rank = hit.rank
-        candidate.rrf_score += 1 / (rrf_k + hit.rank)
-    for hit in keyword:
-        candidate = candidates[hit.chunk_id]
-        candidate.keyword_rank = hit.rank
-        candidate.keyword_score = hit.keyword_score
-        candidate.rrf_score += 1 / (rrf_k + hit.rank)
-
-    ranked = sorted(candidates.values(), key=lambda c: (-c.rrf_score, c.chunk_id))
-    for rank, candidate in enumerate(ranked, start=1):
-        candidate.rank = rank
+    ranked = fuse(semantic, keyword, rrf_k)
     end = perf_counter()
     event(
         "rag", "search.done", semantic_hits=len(semantic), bm25_hits=len(keyword),
@@ -132,6 +144,9 @@ def hybrid_search(
         bm25_ms=round(keyword_ms, 1), fusion_ms=round((end - fusion_start) * 1000, 1),
         total_ms=round((end - start) * 1000, 1),
     )
+    record("embedding", calls=1, call_ms=(semantic_start - embedding_start) * 1000)
+    record("semantic_search", calls=1, call_ms=(semantic_end - semantic_start) * 1000)
+    record("keyword_search", calls=1, call_ms=keyword_ms)
     logger.info(
         "[retrieval] embedding=%.1fms semantic=%.1fms bm25=%.1fms "
         "parallel_wall=%.1fms rrf=%.1fms hybrid_total=%.1fms candidates=%d",

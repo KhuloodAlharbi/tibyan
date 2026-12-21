@@ -14,9 +14,12 @@ import { StageCount, STAGES } from "./stages";
 export function RequestReviews({
   requests,
   initialFilter = null,
+  unread,
 }: {
   requests: RequestSummary[];
   initialFilter?: RequestStatus | null;
+  /** Requests whose assessment result has not been opened */
+  unread?: string[];
 }) {
   const t = useTranslations("officer.requests");
   const status = useTranslations("status");
@@ -84,7 +87,7 @@ export function RequestReviews({
       </div>
 
       {shown.length > 0 ? (
-        <RequestsTable requests={shown} officer />
+        <RequestsTable requests={shown} officer unread={unread} />
       ) : (
         <section className="bg-card flex flex-col items-center gap-4 rounded-2xl border px-6 py-14 text-center">
           <NoRequests className="h-auto w-48" label={null} />

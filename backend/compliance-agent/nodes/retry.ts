@@ -6,9 +6,12 @@ import "server-only";
 import { z } from "zod";
 
 import { findingErrors } from "../assessment/check-findings";
+import { isClauseReview } from "../clause-review";
 import type { AssessmentTask } from "../assessment/planner";
+import { inPool } from "../assessment/pool";
 import { assessTasks } from "../assessment/run-tasks";
 import { agentConfig } from "../config";
+import { setProgress } from "../progress";
 import { type RetrievedEvidence, RetrievedEvidenceSchema } from "../retrieval-schema";
 import { currentFingerprint, incompatibility, retrievalBaseUrl, RetryStateSchema } from "../retry-state";
 import { AssessmentContextSchema } from "../schemas";
@@ -37,6 +40,8 @@ export async function checkRetry(state: ComplianceAgentState): Promise<Complianc
 }
 
 const HitsSchema = z.object({ hits: z.array(RetrievedEvidenceSchema) });
+
+const SEARCHES_AT_ONCE = 3;
 
 /** One saved search, through the service's single-question endpoint. Null if it fails again. */
 async function search(question: string, signal?: AbortSignal): Promise<RetrievedEvidence[] | null> {
@@ -73,6 +78,13 @@ function refreshed(
 ): AssessmentTask {
   const sources = task.requirement.source_chunk_ids.flatMap((id) => pool.get(id) ?? []);
   const evidence = unique([...sources, ...task.regulation_evidence, ...own]);
+  // An earlier assessment did not see what this search found.
+  if (own.length) task = { ...task, evaluated: undefined };
+  if (isClauseReview(task.requirement.requirement_id)) {
+    return { ...task, regulation_evidence: evidence, source_evidence: evidence,
+      requirement: { ...task.requirement, source_chunk_ids: evidence.map((hit) => hit.chunk_id) },
+      issues: stillFailed ? ["REQUIREMENT_RETRIEVAL_FAILED"] : [] };
+  }
   const resolved = new Set([
     ...(stillFailed ? [] : ["REQUIREMENT_RETRIEVAL_FAILED"]),
     ...(evidence.length ? ["NO_REGULATORY_EVIDENCE"] : []),
@@ -99,10 +111,13 @@ export async function retryFailedTasks(
     if (!context.coverage) throw new Error("RETRY_WITHOUT_COVERAGE");
 
     const found = new Map<string, RetrievedEvidence[]>();
-    for (const item of saved.failed_queries) {
+    let searched = 0;
+    if (saved.failed_queries.length) setProgress("retrieving", 0, saved.failed_queries.length);
+    await inPool(saved.failed_queries, SEARCHES_AT_ONCE, async (item) => {
       const hits = await search(item.query, config?.signal);
       if (hits) found.set(item.query, hits);
-    }
+      setProgress("retrieving", ++searched, saved.failed_queries.length);
+    });
     const stillFailed = saved.failed_queries.filter((item) => !found.has(item.query));
     const pool = new Map(
       [...saved.tasks.flatMap((task) => [...task.source_evidence, ...task.regulation_evidence]), ...[...found.values()].flat()]

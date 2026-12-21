@@ -38,7 +38,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
     "../db": "export const {query, transaction, withAnalysisOwner} = globalThis.testDb;",
     "./readiness": "export const activatedAt = () => null, checkReadiness = () => {}, workerEnabled = () => false;",
     "../pdf": "export const renderReportPdf = async (report) => { globalThis.rendered = report; return Buffer.from('%PDF'); };",
-    "../assessment/summarizer": "export const generateSummary = async () => ({text: null, error: 'SUMMARY_TEST'});",
+    "../assessment/summarizer": "export const validateSummary = () => null; export const generateSummary = async () => ({text: null, error: 'SUMMARY_TEST'});",
     "./nodes/load-request": "export const loadRequest = () => ({status:'loading_request'});",
     "./nodes/validate-documents": "export const validateDocuments = () => globalThis.documents();",
   });
@@ -56,7 +56,8 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
   let world;
   const fresh = () => ({
     identity: "files-1", text: "A yearly review exists", retrieval: "service-1",
-    betaSearchFails: false, rerunFails: false, betaModelFails: false, calls: [],
+    betaSearchFails: false, rerunFails: false, betaModelFails: false, betaReviewFails: false,
+    onAssess: null, onText: null, calls: [],
   });
   globalThis.documents = () => ({
     status: "retrieving_evidence",
@@ -107,15 +108,22 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
       return world.rerunFails ? new Response(null, { status: 500 }) : Response.json({ hits: [chunk] });
     }
     const request = JSON.parse(init.body);
+    // The final assessment is written afterwards; its own tests cover it.
+    if (request.response_format.json_schema.name === "final_assessment") {
+      world.calls.push("text");
+      await world.onText?.();
+      return Response.json({ choices: [{ message: { content: "{}" } }] });
+    }
     const kind = request.response_format.json_schema.name === "finding_verification" ? "verify" : "assess";
     const requirement = request.messages[1].content.includes("BETA") ? "BETA" : "ALPHA";
     world.calls.push(`${kind}:${requirement}`);
-    if (requirement === "BETA" && world.betaModelFails) {
+    if (kind === "assess") await world.onAssess?.(requirement);
+    if (requirement === "BETA" && (world.betaModelFails || (world.betaReviewFails && kind === "verify"))) {
       return new Response("{}", { status: 500, headers: { "retry-after": "0" } });
     }
     const content = kind === "verify"
       ? { requirement: yes, status: yes, gap: yes, severity: yes, applicability: yes }
-      : { status: "compliant", severity: null, observation: "Observed", gap: null, document_evidence_ids: ["D-1"], regulation_chunk_ids: ["C"] };
+      : { grounding: "supported", status: "compliant", severity: null, observation: "Observed", gap: null, document_evidence_ids: ["D-1"], regulation_chunk_ids: ["C"] };
     return Response.json({ choices: [{ message: { content: JSON.stringify(content) } }] });
   };
 
@@ -138,6 +146,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
     }
 
     const { runComplianceAgent, requestComplianceReport } = await import("../compliance-agent/graph.ts");
+    const { VERSION_COLUMNS } = await import("../compliance-agent/checkpoint.ts");
     const { analysisCard } = await import("../compliance-agent/chat.ts");
     const { reportTemplate } = await import("../compliance-agent/report-template.ts");
 
@@ -157,9 +166,11 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
       world.request = request;
       await db.query("INSERT INTO requests VALUES ($1, 'Pending Review', now())", [request]);
       const row = await runComplianceAgent(input(), undefined, submission());
-      world = { ...world, betaModelFails: false, betaSearchFails: false, calls: [] };
+      world = { ...world, betaModelFails: false, betaSearchFails: false, betaReviewFails: false, calls: [] };
       return row;
     }
+    /** The paid calls and searches, without the written analysis. */
+    const assessments = () => world.calls.filter((call) => call !== "text");
     const byRequirement = (row, id) => row.findings.find((f) => f.requirement_id === id);
     const reasons = (row) => row.assessment_context.coverage.not_assessed.map((n) => [n.requirement_id, n.reason]);
 
@@ -170,7 +181,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
       assert.equal(analysisCard(first, "en").retryTasks, 1);
 
       const second = await retry(first);
-      assert.deepEqual(world.calls, ["assess:BETA", "verify:BETA"]);
+      assert.deepEqual(assessments(), ["assess:BETA", "verify:BETA"]);
       assert.equal(second.analysis_status, "completed");
       assert.equal(second.analysis_version, 2);
       assert.deepEqual(byRequirement(second, "ALPHA"), byRequirement(first, "ALPHA"));
@@ -216,7 +227,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
       world = { ...world, betaModelFails: false, calls: [] };
       const third = await retry(second);
       assert.equal(third.analysis_status, "completed");
-      assert.deepEqual(world.calls, ["assess:BETA", "verify:BETA"]);
+      assert.deepEqual(assessments(), ["assess:BETA", "verify:BETA"]);
       assert.deepEqual(third.assessment_context.made_by.from_version, 2);
     });
 
@@ -226,12 +237,12 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
 
       world.rerunFails = true;
       const second = await retry(first);
-      assert.deepEqual(world.calls, ["search:BETA requirement"]);
+      assert.deepEqual(assessments(), ["search:BETA requirement"]);
       assert.deepEqual(reasons(second).at(-1), ["BETA", "RETRIEVAL_FAILED"]);
 
       world = { ...world, rerunFails: false, calls: [] };
       const third = await retry(second);
-      assert.deepEqual(world.calls, ["search:BETA requirement", "assess:BETA", "verify:BETA"]);
+      assert.deepEqual(assessments(), ["search:BETA requirement", "assess:BETA", "verify:BETA"]);
       assert.equal(third.analysis_status, "completed");
       assert.ok(!third.assessment_context.limitations.some((l) => l.startsWith("FAILED_QUERIES:")));
       assert.ok(!third.assessment_context.limitations.some((l) => l.includes("REQUIREMENT_RETRIEVAL_FAILED")));
@@ -253,7 +264,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
         await change(first);
         try {
           const second = await retry(first);
-          assert.deepEqual(world.calls.filter((c) => c !== "verify:ALPHA" && c !== "verify:BETA").sort(),
+          assert.deepEqual(assessments().filter((c) => c !== "verify:ALPHA" && c !== "verify:BETA").sort(),
             ["assess:ALPHA", "assess:BETA", "retrieve-all"]);
           assert.equal(second.assessment_context.made_by.mode, "full");
           assert.equal(second.assessment_context.made_by.fallback, reason);
@@ -265,6 +276,96 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
         }
       });
     }
+
+    await t.test("a check whose review failed is only reviewed again", async () => {
+      const first = await partial({ betaReviewFails: true });
+      assert.equal(first.analysis_status, "failed");
+      assert.equal(byRequirement(first, "BETA"), undefined);
+      const second = await retry(first);
+      assert.deepEqual(assessments(), ["verify:BETA"]);
+      assert.equal(second.analysis_status, "completed");
+      assert.equal(byRequirement(second, "BETA").verification.status, "verified");
+    });
+
+    /** A new request, not assessed yet. */
+    async function submitted() {
+      world = fresh();
+      request = `REQ-${++requests}`;
+      world.request = request;
+      await db.query("INSERT INTO requests VALUES ($1, 'Pending Review', now())", [request]);
+    }
+    /** What a crash of the server does to the run's database session. */
+    const cutOwner = () => bootstrap.query(
+      "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
+    /** Every look at the clock is half a minute later, so each finished check is saved. */
+    async function hurried(work) {
+      const now = Date.now;
+      let late = 0;
+      Date.now = () => now() + (late += 30_000);
+      try { return await work(); } finally { Date.now = now; }
+    }
+
+    await t.test("an interrupted run continues with its evidence and finished checks", async () => {
+      process.env.COMPLIANCE_ASSESSMENT_CONCURRENCY = "1";
+      try {
+        for (const changed of [false, true]) {
+          await submitted();
+          world.onAssess = async (id) => {
+            if (id !== "BETA") return;
+            world.onAssess = null;
+            await new Promise((done) => setTimeout(done, 150));
+            await cutOwner();
+            await new Promise((done) => setTimeout(done, 50));
+          };
+          await hurried(() => assert.rejects(runComplianceAgent(input(), undefined, submission())));
+          const [left] = await versions();
+          assert.equal(left.analysis_status, "running");
+          assert.equal(left.findings, null);
+          assert.deepEqual(left.assessment_context.checkpoint_results.done.map(([id]) => id), ["ALPHA:contract"]);
+          // The page never reads the checkpoint.
+          assert.doesNotMatch(JSON.stringify(await db.query(
+            `SELECT ${VERSION_COLUMNS} FROM compliance_analysis WHERE request_id = $1`, [request])), /checkpoint/);
+
+          world.calls = [];
+          if (changed) world.retrieval = "service-2";
+          const row = await runComplianceAgent(input(), undefined, submission());
+          assert.deepEqual(assessments().sort(), changed
+            ? ["assess:ALPHA", "assess:BETA", "retrieve-all", "verify:ALPHA", "verify:BETA"]
+            : ["assess:BETA", "verify:BETA"]);
+          assert.deepEqual([row.analysis_version, row.analysis_status, row.findings.length], [1, "completed", 2]);
+          assert.doesNotMatch(JSON.stringify(row.assessment_context), /checkpoint/);
+          assert.deepEqual(reasons(row), [["LETTER", "UNMAPPED_REQUIREMENT"]]);
+        }
+      } finally {
+        delete process.env.COMPLIANCE_ASSESSMENT_CONCURRENCY;
+      }
+    });
+
+    await t.test("validated findings are saved before their analysis is written", async () => {
+      await submitted();
+      let during;
+      world.onText = async () => { [during] = await versions(); };
+      const row = await runComplianceAgent(input(), undefined, submission());
+      assert.deepEqual([during.analysis_status, during.findings.length], ["completed", 2]);
+      assert.ok(Date.parse(during.assessment_context.narrative_pending));
+      // The fake model's text is unusable: that fails the text, nothing else.
+      const { narrative_pending: _at, ...context } = during.assessment_context;
+      assert.deepEqual(row, { ...during, assessment_context: { ...context, narrative_failed: true } });
+    });
+
+    await t.test("a crash while the analysis is written loses no findings and assesses nothing again", async () => {
+      await submitted();
+      world.onText = async () => {
+        await cutOwner();
+        await new Promise((done) => setTimeout(done, 50));
+      };
+      await assert.rejects(runComplianceAgent(input(), undefined, submission()));
+      const [left] = await versions();
+      assert.deepEqual([left.analysis_status, left.findings.length], ["completed", 2]);
+      world = { ...world, onText: null, calls: [] };
+      assert.equal((await runComplianceAgent(input(), undefined, submission())).analysis_id, left.analysis_id);
+      assert.deepEqual(world.calls, []);
+    });
 
     await t.test("an officer can still ask for a full reassessment", async () => {
       const first = await partial();
@@ -280,7 +381,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
       assert.deepEqual(settled.map((s) => s.status).sort(), ["fulfilled", "rejected"]);
       assert.match(settled.find((s) => s.status === "rejected").reason.message, /REANALYSIS_CONFLICT/);
       assert.equal((await versions()).length, 2);
-      assert.deepEqual(world.calls, ["assess:BETA", "verify:BETA"]);
+      assert.deepEqual(assessments(), ["assess:BETA", "verify:BETA"]);
     });
 
     await t.test("the same command sent twice runs once", async () => {
@@ -288,7 +389,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
       const operation = randomUUID();
       await Promise.all([retry(first, true, operation), retry(first, true, operation)]);
       assert.equal((await versions()).length, 2);
-      assert.deepEqual(world.calls, ["assess:BETA", "verify:BETA"]);
+      assert.deepEqual(assessments(), ["assess:BETA", "verify:BETA"]);
       assert.equal((await versions())[1].analysis_status, "completed");
     });
   } finally {

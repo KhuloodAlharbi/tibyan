@@ -13,10 +13,13 @@ import { formatDate } from "@/lib/format";
 export function RequestsTable({
   requests,
   officer = false,
+  unread = [],
 }: {
   requests: RequestSummary[];
   /** Links to the officer's page of each request */
   officer?: boolean;
+  /** Ids marked with a blue dot */
+  unread?: string[];
 }) {
   const t = useTranslations("requests.list");
   const locale = useLocale();
@@ -68,6 +71,11 @@ export function RequestsTable({
               <tr key={r.id} className="hover:bg-muted transition-colors">
                 <td className="px-6 py-4 font-semibold whitespace-nowrap">
                   <bdi dir="ltr">{r.id}</bdi>
+                  {unread.includes(r.id) && (
+                    <span className="ms-2 inline-block size-2.5 rounded-full bg-blue-600 align-middle">
+                      <span className="sr-only">{t("unread")}</span>
+                    </span>
+                  )}
                 </td>
                 <td className="px-6 py-4 font-semibold">
                   {r.requestTitle ? <bdi>{r.requestTitle}</bdi> : "—"}

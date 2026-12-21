@@ -49,6 +49,7 @@ export const RetrievedClauseSchema = z.object({
   clause_id: z.string(),
   text: z.string(),
   page_number: z.number().int().positive(),
+  page_numbers: z.array(z.number().int().positive()).optional(),
 });
 
 export const RegulatoryRequirementSchema = z.object({
@@ -73,6 +74,8 @@ export const ComplianceRetrievalResponseSchema = z.object({
   requirements: z.array(RegulatoryRequirementSchema),
   documents: z.array(DocumentRetrievalSchema),
   issues: z.array(z.string()),
+  // The chunks the requirements cite, read by their IDs rather than searched for
+  source_chunks: z.array(RetrievedEvidenceSchema).optional(),
 });
 
 export type RetrievedEvidence = z.infer<

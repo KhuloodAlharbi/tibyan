@@ -151,12 +151,13 @@ class QueryEvidence(BaseModel):
 
 
 class ClauseResponse(BaseModel):
-    """Verified clause text and page for the submitted document."""
+    """Extracted statement and its original source-page references."""
 
     model_config = ConfigDict(from_attributes=True)
     clause_id: str
     text: str
     page_number: int
+    page_numbers: list[int] = Field(default_factory=list)
 
 
 class RequirementResponse(BaseModel):

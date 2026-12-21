@@ -35,11 +35,12 @@ class SubmittedDocument(BaseModel):
 
 
 class Clause(BaseModel):
-    """A verified clause with a document-scoped ID, original wording and source page."""
+    """A proposed substantive statement with a document-scoped ID and source pages."""
 
     clause_id: str
     text: str
     page_number: int
+    page_numbers: list[int] = Field(default_factory=list)
 
 
 class RegulatoryRequirement(BaseModel):
@@ -85,9 +86,13 @@ class SearchQuery(BaseModel):
 
 
 class ClauseDraft(BaseModel):
-    """Proposed clause wording awaiting a match against a submitted page."""
+    """A substantive statement and the pages supporting its meaning."""
 
     text: str
+    # Validate nonempty references per statement after parsing. A bad draft
+    # must not invalidate the entire structured response or require minItems
+    # support from the model provider's JSON-schema implementation.
+    page_numbers: list[int]
 
 
 class ClauseDrafts(BaseModel):

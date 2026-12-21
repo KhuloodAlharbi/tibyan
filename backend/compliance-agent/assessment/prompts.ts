@@ -4,10 +4,15 @@ import { z } from "zod";
 
 import {
   AssessmentStatusSchema,
+  GapTypeSchema,
+  GroundingSchema,
   SeveritySchema,
 } from "../schemas";
 
-export const AssessmentDraftSchema = z.object({
+const DraftSchema = z.object({
+  // First, so it is decided before any compliance status
+  grounding: GroundingSchema,
+
   status: AssessmentStatusSchema,
 
   severity: SeveritySchema.nullable(),
@@ -16,9 +21,16 @@ export const AssessmentDraftSchema = z.object({
 
   gap: z.string().nullable(),
 
+  gap_type: GapTypeSchema.nullable(),
+
   document_evidence_ids: z.array(z.string()),
 
   regulation_chunk_ids: z.array(z.string()),
+}).strict();
+
+/** The gap's type only decides where it is listed, so its absence is no error. */
+export const AssessmentDraftSchema = DraftSchema.extend({
+  gap_type: GapTypeSchema.nullable().optional(),
 }).strict();
 
 export type AssessmentDraft = z.infer<
@@ -29,9 +41,35 @@ export const ASSESSMENT_OUTPUT_SCHEMA = {
   name: "compliance_assessment",
 
   schema: z.toJSONSchema(
-    AssessmentDraftSchema,
+    DraftSchema,
   ),
 };
+
+/** Several checks of one document in one reply. Each item is judged alone. */
+export const ASSESSMENT_BATCH_SCHEMA = {
+  name: "compliance_assessment_batch",
+  schema: z.toJSONSchema(z.object({
+    items: z.array(z.object({ item_id: z.string(), ...DraftSchema.shape }).strict()),
+  }).strict()),
+};
+
+export const BATCH_ITEMS = `
+
+SEVERAL TASKS:
+
+The input holds several independent tasks about the same submitted document.
+Apply every rule above to each task on its own, as if it were the only one.
+
+- Return exactly one item for every item_id, copied exactly. Never skip, merge
+  or repeat a task.
+- An item may use only the document_evidence_ids and regulation_chunk_ids
+  listed for it. Its source is only the passages in its own source_chunk_ids.
+- The conclusion about one task is never a reason for another, and an
+  observation never mentions another task.
+- Take the same care with the last task as with the first.
+`.trimEnd();
+
+export const CLAUSE_REVIEW_RULES = "\nThis is a clause review. Override the regulatory-grounding step: the assigned text is an extracted document statement, not a regulatory requirement or necessarily a verbatim quotation. First check that its meaning, parties, numbers, conditions and qualifiers are supported by the original document evidence. Set grounding to supported only if the document actually establishes that statement, otherwise use unsupported or uncertain and insufficient_evidence. Then compare the verified statement against the applicable retrieved articles. Identify the specific conflict and article if one exists. A search hit alone does not establish applicability. Use insufficient_evidence if no applicable rule is established. A compliant conclusion is limited to the cited articles. Cite the original document evidence, not the paraphrased statement.";
 
 export function assessmentSystemPrompt(
   language: "ar" | "en",
@@ -47,6 +85,38 @@ evidence.
 
 You are not authorized to approve or reject
 a request.
+
+STEP 1 - REGULATORY GROUNDING (decide first):
+
+The requirement was extracted by a model and
+may be wrong. Judge it only against the
+passages whose IDs are in source_chunk_ids.
+Other passages are context, never its source.
+
+- supported:
+  Those passages impose this obligation.
+  Different wording is fine if the meaning
+  is the same.
+
+- unsupported:
+  They do not impose it, or the requirement
+  adds or changes a party, condition, number,
+  deadline, frequency or duty.
+
+- uncertain:
+  You cannot tell whether they impose it.
+
+source_text is the extractor's quotation. It
+is empty when the quotation did not match the
+passage: judge from the passage itself.
+
+STEP 2 - COMPLIANCE:
+
+Assess the document only if grounding is
+supported. Otherwise use
+insufficient_evidence, null severity and gap,
+empty ID lists, and say in observation what
+the passages do not establish.
 
 ASSESSMENT RULES:
 
@@ -76,7 +146,9 @@ ASSESSMENT STATUSES:
 - non_compliant:
   The supplied evidence demonstrates an
   explicit contradiction or violation of
-  the applicable requirement.
+  the applicable requirement, including a
+  mandatory textual provision demonstrably
+  absent from a fully reviewed document.
 
 - partially_compliant:
   Evidence demonstrates that some elements
@@ -97,6 +169,33 @@ IMPORTANT:
 
 - Missing evidence does not prove that a
   requirement has been violated.
+
+- DISTINGUISH missing required content from
+  insufficient evidence. If complete_document_text
+  is true, the cited regulation explicitly requires
+  this exact document to include a specific textual
+  provision, and no equivalent provision exists
+  anywhere in its supplied pages, return non_compliant
+  with gap_type "missing_provision". Name the precise
+  missing provision, cite the governing regulation,
+  and return an EMPTY document_evidence_ids list.
+  Do not cite an unrelated sentence as proof of absence.
+  Code retains the full reviewed pages for independent
+  verification. Example: a mandatory audit-access clause
+  absent from every page of the contract is a missing
+  provision, not automatically insufficient evidence.
+  If a composite requirement is partly met and another mandatory
+  textual element is established absent, use partially_compliant
+  with the same absence evidence rule and state which element is absent.
+
+- If complete_document_text is false, or the
+  obligation may be met in another document,
+  appendix not supplied, condition not established,
+  or depends on visual information such as an
+  actual signature, stamp or image that text
+  extraction cannot establish, use insufficient_evidence.
+  Do not infer an absent uploaded file from its
+  absence in the current document.
 
 - Failure to extract a clause does not
   prove that the clause is absent.
@@ -163,11 +262,28 @@ OUTPUT RULES:
   document actually states, naming the specific
   items, then why that does or does not meet
   the requirement.
+  For a contradiction, identify the offending
+  clause by its wording or its printed clause
+  number and explain which regulatory provision
+  it conflicts with. Cite both passages.
+  For insufficient evidence, specify which
+  required item still needs to be verified.
 
 - gap:
   Name only what is missing or contradicted.
   Do not repeat the observation.
   Use null when no gap can be established.
+
+- gap_type:
+  conflict when the document states something
+  that contradicts the regulation;
+  missing_provision when an established gap is
+  that the document lacks something required.
+  Null when gap is null. This only describes a
+  gap the evidence already establishes. Apply
+  the complete-document absence rule above;
+  partial search or ambiguous applicability is
+  never enough to confirm a missing provision.
 
 - Write for a compliance officer in plain,
   natural sentences. Do not copy or restate

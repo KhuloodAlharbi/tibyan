@@ -80,7 +80,7 @@ test(
       "../pdf":
         "export const renderReportPdf = (...args) => globalThis.testRender(...args);",
       "../assessment/summarizer":
-        "export const generateSummary = async () => { globalThis.summaryCalls++; return {text:null, error:'SUMMARY_TEST'}; };",
+        "export const validateSummary = () => null; export const generateSummary = async () => { globalThis.summaryCalls++; return {text:null, error:'SUMMARY_TEST'}; };",
       "../../qa/llm":
         "export class ChatModelError extends Error {}; export const parseJson = JSON.parse; export const chatJson = () => globalThis.testRecommendation();",
     });
@@ -129,7 +129,7 @@ test(
         (await db.query("SELECT analysis_status FROM compliance_analysis"))[0].analysis_status,
         "completed",
       );
-      const { executeAnalysis } =
+      const { executeAnalysis, rewriteNarrative } =
         await import("../compliance-agent/repository.ts");
       const { requestComplianceReport, requestRecommendations } =
         await import("../compliance-agent/graph.ts");
@@ -202,6 +202,21 @@ test(
       assert.ok(saved.generated_at);
       assert.deepEqual(saved.assessment_context.limitations, []);
       assert.deepEqual([files.size, renders, globalThis.summaryCalls], [0, 0, 0]);
+
+      // Writing the analysis again changes its text and nothing else.
+      const written = { markdown: "## Text [1]", sources: ["C"], documents: [] };
+      const rewrite = (compose) => rewriteNarrative("REQ-001", saved.analysis_id, compose);
+      const current = async () => (await db.query(
+        "SELECT * FROM compliance_analysis WHERE analysis_id = $1", [saved.analysis_id]))[0];
+      assert.equal(await rewrite(async () => ({ narrative_failed: true })), "failed");
+      assert.deepEqual(await current(), saved);
+      assert.equal(await rewrite(async (state) => {
+        assert.deepEqual(state.findings, [finding]);
+        return { final_assessment: written };
+      }), "written");
+      assert.deepEqual(await current(), {
+        ...saved, assessment_context: { ...saved.assessment_context, final_assessment: written },
+      });
 
       // A technically incomplete run is kept as failed and not run again by itself.
       const broken = async () => ({

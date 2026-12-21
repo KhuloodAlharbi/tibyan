@@ -112,11 +112,17 @@ function numbersIn(text: string): string[] {
 }
 
 /** Checks that code can decide. It cannot judge whether the meaning is faithful. */
-export function validateSummary(summary: string, input: ReturnType<typeof buildSummaryInput>): string | null {
+export function validateSummary(
+  summary: string,
+  input: { language: Language },
+  /** What the caller's text is allowed to do; the report summary allows neither */
+  allow: { articles?: boolean; advice?: boolean } = {},
+): string | null {
   const allowed = new Set(numbersIn(JSON.stringify(input)));
   if (numbersIn(summary).some((number) => !allowed.has(number))) return "SUMMARY_UNSUPPORTED_NUMBER";
-  if (/(?:^|\s)[وفبل]{0,2}(?:ال)?مادة(?=\s|$)|\barticle\b|\bCH-\w+/i.test(summary)) return "SUMMARY_CONTAINS_CITATION";
-  if (/نوصي|ننصح|يُ?نصح|يُ?وصى|ينبغي|\bshould\b|\brecommend|\bwe (?:advise|suggest)\b/i.test(summary)) {
+  if (!allow.articles && /(?:^|\s)[وفبل]{0,2}(?:ال)?مادة(?=\s|$)|\barticle\b/i.test(summary)) return "SUMMARY_CONTAINS_CITATION";
+  if (/\bCH-\w+/i.test(summary)) return "SUMMARY_CONTAINS_CITATION";
+  if (!allow.advice && /نوصي|ننصح|يُ?نصح|يُ?وصى|ينبغي|\bshould\b|\brecommend|\bwe (?:advise|suggest)\b/i.test(summary)) {
     return "SUMMARY_CONTAINS_RECOMMENDATION";
   }
   if (/نوافق على الطلب|نرفض الطلب|\b(?:approve|reject) the request\b/i.test(summary)) return "SUMMARY_CONTAINS_DECISION";

@@ -92,6 +92,12 @@ export const VerificationSchema = z.object({
   proposed_severity: SeveritySchema.nullable().optional(),
 });
 
+// Whether the cited regulation chunks really impose the extracted requirement
+export const GroundingSchema = z.enum(["supported", "unsupported", "uncertain"]);
+
+// Whether an established gap is something absent or something contradictory
+export const GapTypeSchema = z.enum(["missing_provision", "conflict"]);
+
 // Individual compliance finding
 export const FindingSchema = z.object({
   finding_id: z.string(),
@@ -102,9 +108,16 @@ export const FindingSchema = z.object({
   severity: SeveritySchema.nullable(),
   observation: z.string(),
   gap: z.string().nullable(),
+  // Absent without a gap, and on versions saved before it existed
+  gap_type: GapTypeSchema.optional(),
+  // A missing textual provision, checked against every readable extracted page.
+  // The pages are internal review context, not quotations of a missing clause.
+  absence_review: z.literal(true).optional(),
   document_evidence: z.array(DocumentEvidenceSchema),
   regulation_evidence: z.array(RegulationEvidenceSchema),
   verification: VerificationSchema.optional(),
+  // Absent on clause reviews, fallbacks and versions saved before it existed
+  grounding: GroundingSchema.optional(),
 });
 
 // Actionable recommendation
@@ -144,6 +157,23 @@ export const MadeBySchema = z.object({
   fallback: z.string().nullable(),
 });
 
+// The model's prose about a finished assessment. Each paragraph names the
+// items it explains, so code can attach their status, severity and citations.
+// The written analysis: markdown whose [1] and [D1] markers point, in order, to
+// these regulation passages and submitted-document pages.
+export const FinalAssessmentSchema = z.object({
+  markdown: z.string(),
+  sources: z.array(z.string()),
+  documents: z.array(z.object({ ref: z.string(), page: z.number() })),
+  // Exact saved findings represented in the written analysis. Older texts lack this.
+  gap_finding_ids: z.array(z.string()).optional(),
+  // Which section explains which result, by the key the page lists it under
+  sections: z.array(z.object({
+    section: z.enum(["gaps", "missing", "met", "review"]),
+    items: z.array(z.string()),
+  })).optional(),
+});
+
 // What an assessment saw, saved with it so a report can be made later
 export const AssessmentContextSchema = z.object({
   request: RequestInfoSchema.nullable(),
@@ -161,11 +191,20 @@ export const AssessmentContextSchema = z.object({
       requirement: z.string(),
       document_type: DocumentTypeSchema.nullable(),
       reason: z.string(),
+      // The regulation passages a requirement with no finding came from
+      sources: z.array(RegulationEvidenceSchema).optional(),
     })),
   }).optional(),
   // The failed tasks of a partial assessment; validated by retry-state.ts
   retry: z.looseObject({ tasks: z.array(z.unknown()) }).optional(),
   made_by: MadeBySchema.optional(),
+  // An unreadable shape loses only the text, never the rest of the context
+  final_assessment: FinalAssessmentSchema.optional().catch(undefined),
+  narrative_failed: z.boolean().optional(),
+  // When the findings were saved, while their analysis is still being written
+  narrative_pending: z.string().optional(),
+  // Versions saved before final_assessment: one sentence per finding
+  narrative: z.array(z.object({ finding_id: z.string(), text: z.string() })).optional(),
 });
 
 // Final report
@@ -202,7 +241,14 @@ export type ComplianceReport = z.infer<typeof ComplianceReportSchema>;
 export type RequestInfo = z.infer<typeof RequestInfoSchema>;
 export type AssessmentContext = z.infer<typeof AssessmentContextSchema>;
 export type MadeBy = z.infer<typeof MadeBySchema>;
+export type FinalAssessment = z.infer<typeof FinalAssessmentSchema>;
+export type RegulationEvidence = z.infer<typeof RegulationEvidenceSchema>;
 export type NotAssessed = NonNullable<AssessmentContext["coverage"]>["not_assessed"][number];
+
+/** The requirement itself could not be traced to its regulation chunks. */
+export function groundingUnconfirmed(finding: Finding): boolean {
+  return finding.grounding !== undefined && finding.grounding !== "supported";
+}
 
 /** A confirmed gap whose severity the review disputed. */
 export function needsSeverityReview(finding: Finding): boolean {

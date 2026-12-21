@@ -1,13 +1,16 @@
 // One result per requirement, derived from a saved assessment. It adds no
 // judgement of its own: it only says what happened to each requirement.
 
+import { isClauseReview } from "./clause-review";
 import {
   type AssessmentContext,
   type DocumentType,
   type Finding,
+  groundingUnconfirmed,
   needsSeverityReview,
   type NotAssessed,
 } from "./schemas";
+import type { ComplianceAgentState } from "./state";
 
 /**
  * Ordered by what an officer must see first. A requirement with several
@@ -20,6 +23,8 @@ export const OUTCOMES = [
   "evidence_invalid",
   // The reviewer disagreed with how the regulation or document was read
   "verifier_rejected",
+  // The regulation chunks were not shown to impose the requirement
+  "grounding_unconfirmed",
   "insufficient_evidence",
   "input_unavailable",
   "input_too_long",
@@ -35,6 +40,41 @@ const CONCLUDED: Outcome[] = ["gap", "compliant", "not_applicable"];
 export const ASSESSED_OUTCOMES: Outcome[] = [
   "gap", "compliant", "not_applicable", "insufficient_evidence", "evidence_invalid", "verifier_rejected",
 ];
+
+/** Why an item has no conclusion, as the officer is told it. Null if it has one. */
+export function reviewGroup(outcome: Outcome) {
+  switch (outcome) {
+    case "insufficient_evidence": return "insufficient" as const;
+    case "grounding_unconfirmed": return "grounding" as const;
+    case "verifier_rejected":
+    case "evidence_invalid": return "disagreement" as const;
+    case "unsupported_document": return "scope" as const;
+    case "technical_failure":
+    case "input_unavailable":
+    case "input_too_long": return "not_assessed" as const;
+    default: return null;
+  }
+}
+export const REVIEW_GROUPS = ["insufficient", "grounding", "disagreement", "scope", "not_assessed"] as const;
+
+/** Identifies one requirement's check against one document, with or without a finding. */
+export function assessmentKey(requirementId: string, findingId: string | null, document: DocumentType | null) {
+  return findingId ?? `${requirementId}:${document ?? "none"}`;
+}
+
+/** What a run did not cover, as it is saved with the version. */
+export function runCoverage(
+  state: Pick<ComplianceAgentState, "coverage" | "evidence" | "not_assessed">,
+): NonNullable<AssessmentContext["coverage"]> {
+  // A selective retry has no retrieval response: it brings its own.
+  return state.coverage ?? {
+    rejected_requirements: state.evidence?.issues ?? [],
+    document_issues: (state.evidence?.documents ?? [])
+      .filter((document) => document.issues?.length > 0)
+      .map(({ document_type, issues }) => ({ document_type, issues })),
+    not_assessed: state.not_assessed ?? [],
+  };
+}
 
 export interface Assessment {
   /** Null when no supported document applies */
@@ -67,9 +107,10 @@ export interface CoverageSummary {
 
 /** Counts of requirements. Not a compliance score. */
 export function coverageSummary(results: RequirementResult[]): CoverageSummary {
+  const requirements = results.filter((r) => !isClauseReview(r.requirementId));
   return {
-    concluded: results.filter((r) => r.complete && (r.outcome === "gap" || r.outcome === "compliant")).length,
-    applicable: results.filter((r) => r.outcome !== "not_applicable").length,
+    concluded: requirements.filter((r) => r.complete && (r.outcome === "gap" || r.outcome === "compliant")).length,
+    applicable: requirements.filter((r) => r.outcome !== "not_applicable").length,
     manualReview: results.filter((r) => r.manualReview).length,
     severityReview: results.filter((r) => r.assessments.some((a) => a.finding && needsSeverityReview(a.finding))).length,
   };
@@ -107,6 +148,7 @@ function outcomeOfCode(code: string): Outcome {
   if (code.startsWith("MODEL_") || ["RETRIEVAL_FAILED", "ASSESSMENT_VALIDATION_FAILED", "VERIFICATION_REQUEST_FAILED"].includes(code)) {
     return "technical_failure";
   }
+  if (code === "CLAUSE_SOURCE_UNCONFIRMED") return "insufficient_evidence";
   if (code === "CONTEXT_LIMIT_EXCEEDED") return "input_too_long";
   if (code === "UNMAPPED_REQUIREMENT") return "unsupported_document";
   return "input_unavailable";
@@ -116,6 +158,10 @@ function assessmentOf(finding: Finding, skipped: NotAssessed | undefined, limita
   const result = (outcome: Outcome, reasonCode: string | null = null) =>
     ({ document: finding.document_type, outcome, finding, reasonCode });
   if (skipped) return result(outcomeOfCode(skipped.reason), skipped.reason);
+  // Not a lack of evidence in the document, so it is told apart from that.
+  if (groundingUnconfirmed(finding)) {
+    return result("grounding_unconfirmed", `REQUIREMENT_${finding.grounding!.toUpperCase()}`);
+  }
   const verification = verificationOf(finding, limitations);
   if (verification?.status === "rejected") {
     const invalid = verification.reason_code === "INVALID_FINDING_EVIDENCE"

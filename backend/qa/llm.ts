@@ -110,6 +110,11 @@ function connectionCode(error: unknown): string {
     : "UNKNOWN";
 }
 
+export interface TokenUsage {
+  input_tokens: number;
+  output_tokens: number;
+}
+
 /** The model's reply, as text (JSON expected) */
 export async function chatJson(
   messages: LlmMessage[],
@@ -121,12 +126,15 @@ export async function chatJson(
     maxTokens,
     timeoutMs = 90_000,
     retryConnection = true,
+    onUsage,
   }: {
     temperature?: number;
     maxTokens?: number;
     timeoutMs?: number;
     /** false for callers that count and retry attempts themselves */
     retryConnection?: boolean;
+    /** Told the tokens used, if the provider reports them */
+    onUsage?: (usage: TokenUsage) => void;
   } = {},
 ): Promise<string> {
   const { baseUrl, apiKey, model } = llmSettings();
@@ -180,7 +188,14 @@ export async function chatJson(
   }
   const body = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  if (body.usage) {
+    onUsage?.({
+      input_tokens: Number(body.usage.prompt_tokens) || 0,
+      output_tokens: Number(body.usage.completion_tokens) || 0,
+    });
+  }
   return body.choices?.[0]?.message?.content ?? "";
 }
 

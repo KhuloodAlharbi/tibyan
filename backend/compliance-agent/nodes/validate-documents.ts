@@ -6,6 +6,7 @@ import { extractedPagesAt, extractedPagesWithPath } from "../../assistant/extrac
 import { readBlob } from "../../azure/storage";
 import { documentBlob } from "../../requests/store";
 import { agentConfig } from "../config";
+import { setProgress } from "../progress";
 import type {
   DocumentReadiness,
   DocumentType,
@@ -137,6 +138,7 @@ export async function validateDocuments(
     };
   }
 
+  setProgress("reading_documents");
   const results = await Promise.all(
     agentConfig.requiredDocuments.map((type) =>
       validateDocument(

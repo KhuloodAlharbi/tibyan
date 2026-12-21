@@ -31,6 +31,8 @@ export async function listChats(): Promise<ChatSummary[]> {
        FROM compliance_analysis
        WHERE c.kind = 'compliance' AND request_id = c.request_id
      ) a ON true
+     -- Assessments are on the request's page, not in the chat.
+     WHERE c.kind = 'general'
      ORDER BY greatest(c.updated_at, a.changed) DESC
      LIMIT 100`,
   );
