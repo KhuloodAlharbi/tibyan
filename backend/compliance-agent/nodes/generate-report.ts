@@ -21,9 +21,9 @@ function completenessNote(findings: Finding[], language: "ar" | "en"): string {
     : `${unresolved} of the assessments could not be concluded, so this analysis is incomplete. They are not confirmed violations.`;
 }
 
-export async function generateReport(state: ComplianceAgentState): Promise<ComplianceAgentUpdate> {
+export async function prepareReport(state: ComplianceAgentState) {
   if (state.status !== "generating_report" || !state.findings.length || state.errors.length) {
-    return { status: "failed", report: null, report_pdf: null, errors: ["REPORT_NOT_READY"] };
+    return { status: "failed" as const, report: null, report_pdf: null, errors: ["REPORT_NOT_READY"] };
   }
   const { language, request_id } = state.input;
   const statistics = statisticsSummary(state.findings, language);
@@ -48,11 +48,17 @@ export async function generateReport(state: ComplianceAgentState): Promise<Compl
     documents: state.documents, findings: state.findings,
     recommendations: [], limitations,
   });
-  if (!result.success) return { status: "failed", report: null, report_pdf: null, errors: ["INVALID_REPORT"] };
+  if (!result.success) return { status: "failed" as const, report: null, report_pdf: null, errors: ["INVALID_REPORT"] };
+  return { report: result.data };
+}
+
+export async function generateReport(state: ComplianceAgentState): Promise<ComplianceAgentUpdate> {
+  const prepared = await prepareReport(state);
+  if (!prepared.report) return prepared;
   try {
-    const pdf = await renderReportPdf(result.data);
-    return { status: "completed", report: result.data, report_pdf: pdf };
+    const pdf = await renderReportPdf(prepared.report);
+    return { status: "completed", report: prepared.report, report_pdf: pdf };
   } catch {
-    return { status: "failed", report: result.data, report_pdf: null, errors: ["PDF_RENDER_FAILED"] };
+    return { status: "failed" as const, report: prepared.report, report_pdf: null, errors: ["PDF_RENDER_FAILED"] };
   }
 }

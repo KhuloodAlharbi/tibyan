@@ -10,7 +10,7 @@ import {
   type Recommendation,
   RecommendationSchema,
 } from "../schemas";
-import type { ComplianceAgentState, ComplianceAgentUpdate } from "../state";
+import type { ComplianceAgentState } from "../state";
 
 const RecommendationDraftSchema = z
   .object({
@@ -149,11 +149,11 @@ function validateRecommendations(
 
 /** Recommendation node, to be invoked after the officer requests a remediation plan. */
 export async function generateRecommendations(
-  state: ComplianceAgentState,
-): Promise<ComplianceAgentUpdate> {
+  state: Pick<ComplianceAgentState, "input" | "findings" | "status">,
+) {
   if (state.status !== "generating_recommendations") {
     return {
-      status: "failed",
+      status: "failed" as const,
       recommendations: [],
       errors: ["RECOMMENDATIONS_NOT_READY"],
     };
@@ -167,7 +167,7 @@ export async function generateRecommendations(
       parsed.data.length
   ) {
     return {
-      status: "failed",
+      status: "failed" as const,
       recommendations: [],
       errors: ["INVALID_RECOMMENDATION_FINDINGS"],
     };
@@ -202,7 +202,7 @@ export async function generateRecommendations(
       }
       if (failures.length > 0) {
         return {
-          status: "failed",
+          status: "failed" as const,
           recommendations: [],
           limitations,
           errors: failures,
@@ -214,10 +214,14 @@ export async function generateRecommendations(
     return { recommendations, limitations };
   } catch {
     return {
-      status: "failed",
+      status: "failed" as const,
       recommendations: [],
       limitations,
       errors: ["RECOMMENDATIONS_VALIDATION_FAILED"],
     };
   }
+}
+
+export function validateReviewedRecommendations(findings: Finding[], recommendations: Recommendation[]) {
+  validateRecommendations(actionableFindings(findings), recommendations);
 }

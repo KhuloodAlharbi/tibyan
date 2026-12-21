@@ -12,7 +12,8 @@ import {
 import { requestConfig } from "@backend/config/requests";
 import { query, transaction } from "@backend/db";
 
-import type { Decision, DecisionInput } from "./decision";
+import type { ComplianceSubmission } from "../compliance-agent/response";
+import { decisionSchema, type Decision, type DecisionInput } from "./decision";
 import type { RequestRecord } from "./record";
 import { EMPTY_REQUEST, type RequestFormValues } from "./schema";
 import type {
@@ -191,26 +192,51 @@ export async function getSubmitted(
  * request is closed. The row is locked, so of two officers deciding at once
  * the second one sees the first decision.
  */
-export function recordDecision({ requestId, decision, note }: DecisionInput) {
+export async function recordDecision(input: DecisionInput, compliance?: ComplianceSubmission) {
+  const { requestId, decision, note } = decisionSchema.parse(input);
+  const service = compliance ? await import("../compliance-agent/response") : null;
+  const submission = service?.submissionSchema.parse(compliance);
   return transaction(async (run) => {
     const [row] = await run<{ request_status: string }>(
       `SELECT request_status FROM requests WHERE request_id = $1 FOR UPDATE`,
       [requestId],
     );
     if (!row) return "not-found";
+    if (submission && service) {
+      const [existing] = await run(
+        "SELECT * FROM compliance_response WHERE response_id = $1", [submission.responseId],
+      );
+      if (existing) {
+        if (existing.request_id !== requestId || existing.analysis_id !== submission.analysisId ||
+            existing.decision !== DB_STATUS[decision] || existing.response_summary !== note ||
+            !await service.matchesSubmittedFiles(submission, existing.comments_path, existing.recommendations_path))
+          throw new Error("RESPONSE_COMMAND_CONFLICT");
+        return "saved";
+      }
+    }
     const stage = toStage(row.request_status);
     if (stage === "compliant" || stage === "non-compliant") return "closed";
 
-    await run(
-      `INSERT INTO request_decisions (request_id, decision, note)
-       VALUES ($1, $2, $3)`,
-      [requestId, DB_STATUS[decision], note],
+    const [saved] = await run<{ id: string; decided_at: Date }>(
+      `INSERT INTO request_decisions (id, request_id, decision, note)
+       VALUES (COALESCE($4::uuid, gen_random_uuid()), $1, $2, $3) RETURNING id, decided_at`,
+      [requestId, DB_STATUS[decision], note, submission?.responseId ?? null],
     );
+    const files = submission && service ? await service.prepareResponseFiles(run, requestId, submission) : null;
+    if (files && submission) {
+      await run(
+        `INSERT INTO compliance_response (response_id, request_id, analysis_id, decision, response_summary,
+          reviewed_at, comments_path, recommendations_path) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [saved.id, requestId, submission.analysisId, DB_STATUS[decision], note, saved.decided_at,
+          files.commentsPath, files.recommendationsPath],
+      );
+    }
     await run(
       `UPDATE requests SET request_status = $2, updated_at = now()
        WHERE request_id = $1`,
       [requestId, DB_STATUS[decision]],
     );
+    await files?.upload();
     return "saved";
   });
 }

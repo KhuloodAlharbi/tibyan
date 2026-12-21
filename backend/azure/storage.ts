@@ -524,3 +524,44 @@ export function storageError(error: unknown) {
 function statusOf(error: unknown) {
   return (error as { statusCode?: number })?.statusCode;
 }
+/** Server-owned, immutable output in the configured container. */
+const compliancePath = /^reports\/compliance\/REQ-\d+\/v[1-9]\d*\/[0-9a-f-]{36}\/(?:report\.(?:pdf|json)|responses\/[0-9a-f-]{36}\/(?:recommendations\.pdf|comments\.(?:pdf|png|jpg)))$/i;
+
+function complianceBlob(path: string) {
+  if (!compliancePath.test(path)) throw new Error("INVALID_COMPLIANCE_PATH");
+  return client().container.getBlockBlobClient(path);
+}
+
+export async function readComplianceFile(path: string) {
+  return complianceBlob(path).downloadToBuffer();
+}
+
+export async function complianceFileExists(path: string) {
+  return complianceBlob(path).exists();
+}
+
+/** identity identifies the immutable reviewed content even if freshly rendered PDF bytes differ. */
+export async function writeComplianceFile(path: string, bytes: Buffer, contentType: string, identity: string) {
+  const target = complianceBlob(path);
+  try {
+    const uploaded = await target.uploadData(bytes, {
+      blobHTTPHeaders: { blobContentType: contentType },
+      conditions: { ifNoneMatch: "*" },
+      metadata: { identity },
+    });
+    return uploaded.etag;
+  } catch (error) {
+    if (statusOf(error) !== 409 && statusOf(error) !== 412) throw error;
+    if ((await target.getProperties()).metadata?.identity !== identity)
+      throw new Error("COMPLIANCE_FILE_CONFLICT");
+  }
+}
+export async function matchesComplianceFile(path: string, identity: string) {
+  return (await complianceBlob(path).getProperties()).metadata?.identity === identity;
+}
+
+/** Roll back only the exact file created by an interrupted submission. */
+export async function discardResponseFile(path: string, etag: string) {
+  if (!path.includes("/responses/")) throw new Error("INVALID_RESPONSE_PATH");
+  await complianceBlob(path).deleteIfExists({ conditions: { ifMatch: etag } });
+}

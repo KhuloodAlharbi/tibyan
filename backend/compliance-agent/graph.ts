@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { executeAnalysis, type Reanalysis } from "./repository";
 
 import {
   StateGraph,
@@ -17,7 +17,7 @@ import { AgentInputSchema } from "./schemas";
 import { AgentState } from "./state";
 
 import { loadRequest } from "./nodes/load-request";
-import { generateReport } from "./nodes/generate-report";
+
 
 import {
   validateDocuments,
@@ -42,7 +42,7 @@ async function finish():
   };
 }
 
-export const complianceAgentGraph =
+const complianceAgentGraph =
   new StateGraph(AgentState)
 
     .addNode(
@@ -69,7 +69,6 @@ export const complianceAgentGraph =
        validateFindings,
   )
 
-    .addNode("generate_report", generateReport)
     .addNode(
       "finish",
       finish,
@@ -112,12 +111,7 @@ export const complianceAgentGraph =
           : "finish",
    )
 
-    .addConditionalEdges(
-      "validate_findings",
-      (state) => state.status === "generating_report" ? "generate_report" : "finish",
-    )
-    .addEdge("generate_report", "finish")
-
+    .addEdge("validate_findings", "finish")
     .addEdge(
       "finish",
       END,
@@ -125,17 +119,13 @@ export const complianceAgentGraph =
 
     .compile();
 
-export async function runComplianceAgent(
-  input: unknown,
-) {
-  const validatedInput =
-    AgentInputSchema.parse(input);
-
-  return complianceAgentGraph.invoke({
-    run_id: randomUUID(),
-
-    input: validatedInput,
-
-    started_at: new Date().toISOString(),
-  });
+export function runComplianceAgent(input: unknown, reanalysis?: Reanalysis) {
+  const validated = AgentInputSchema.parse(input);
+  return executeAnalysis(validated, reanalysis, (analysisId, signal) =>
+    complianceAgentGraph.invoke({
+      run_id: analysisId,
+      input: validated,
+      started_at: new Date().toISOString(),
+    }, { signal }),
+  );
 }

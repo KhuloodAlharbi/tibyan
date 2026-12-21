@@ -4,7 +4,7 @@
 import "server-only";
 
 import { DefaultAzureCredential } from "@azure/identity";
-import { Pool, type QueryResultRow } from "pg";
+import { Client, Pool, type QueryResultRow } from "pg";
 
 import { logEvent } from "./logs";
 
@@ -89,5 +89,28 @@ export async function transaction<T>(
     throw error;
   } finally {
     client.release();
+  }
+}
+
+/** The owner connection is independent of the query pool used by agent nodes.
+ * Disconnecting releases the lock, including after a worker exits. */
+export async function withAnalysisOwner<T>(
+  analysisId: string,
+  work: (run: typeof query, signal: AbortSignal) => Promise<T>,
+): Promise<T | null> {
+  const client = new Client({ ...settings(), password: password(), ssl: { rejectUnauthorized: true } });
+  // Queries on a lost session fail. Never reconnect a worker under the old lock.
+  const owner = new AbortController();
+  client.on("error", () => owner.abort());
+  client.on("end", () => owner.abort());
+  await client.connect();
+  try {
+    const lock = await client.query(
+      "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS owned", [analysisId],
+    );
+    if (!lock.rows[0].owned) return null;
+    return await work(async (sql, params = []) => (await client.query(sql, params)).rows, owner.signal);
+  } finally {
+    await client.end();
   }
 }
