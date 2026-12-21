@@ -2,6 +2,7 @@
 
 import type { ChatSummary } from "@backend/assistant/chat-schema";
 import type {
+  AssistantSource,
   DocumentHighlight,
   RegulationOption,
 } from "@backend/assistant/types";
@@ -17,6 +18,8 @@ import type { Locale } from "@/i18n/routing";
 import { useConversations } from "@/lib/assistant/use-conversations";
 import { cn } from "@/lib/utils";
 
+import { ActionBubble } from "./action-bubble";
+import { AnalysisResult, ProcessingStatus } from "./analysis-result";
 import type { Marker } from "./answer-text";
 import { Composer } from "./composer";
 import {
@@ -24,6 +27,7 @@ import {
   type RequestOption,
 } from "./conversation-sidebar";
 import { DocumentView } from "./document-view";
+import { cardSources } from "./finding-evidence";
 import { RequestDocuments, RequestDocumentView } from "./request-documents";
 import { SourceList } from "./source-list";
 import { TurnView } from "./turn-view";
@@ -66,6 +70,31 @@ export function AssistantWorkspace({
     chatId: string;
     document: string;
   } | null>(null);
+  // Citations opened from an analysis card, rather than from an answer.
+  const [cited, setCited] = useState<{
+    chatId: string;
+    highlights: DocumentHighlight[];
+    index: number;
+  } | null>(null);
+  // Regulation passages opened from an analysis card.
+  const [citedSources, setCitedSources] = useState<{
+    chatId: string;
+    sources: AssistantSource[];
+    open: string | null;
+  } | null>(null);
+  const compliance = active.kind === "compliance";
+  const results = chat.thread?.results ?? [];
+  const versionOf = (analysisId: string | null) =>
+    results.find((r) => r.analysisId === analysisId)?.version;
+  const asking = versionOf(chat.selectedAnalysis);
+  // Results and questions in the order they happened.
+  const timeline = [
+    ...results.map((card) => ({ at: Date.parse(card.at), card, turn: null, action: null })),
+    ...turns.map((turn) => ({ at: turn.askedAt.getTime(), card: null, turn, action: null })),
+    // After the typed question that asked for it, when there is one.
+    ...chat.actions.map((action) => ({ at: action.at + 1, card: null, turn: null, action })),
+  ].sort((a, b) => a.at - b.at);
+  const resultCount = results.filter((r) => r.status !== "running").length;
   const threadRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
 
@@ -73,15 +102,25 @@ export function AssistantWorkspace({
   const last = turns.at(-1);
   const shown = turns.find((x) => x.id === opened?.turnId) ?? last;
   const marker = shown?.id === opened?.turnId ? (opened?.marker ?? null) : null;
-  const sources = shown?.sources ?? [];
-  const openSource =
-    marker?.kind === "source"
+  const passages = citedSources?.chatId === active.id ? citedSources : null;
+  // With nothing asked since the latest result, its passages are on show.
+  const latest = results.findLast((r) => r.status !== "running");
+  const fromResult =
+    latest && (!shown || shown.askedAt.getTime() < Date.parse(latest.at))
+      ? cardSources(latest)
+      : null;
+  const sources = passages?.sources ?? fromResult ?? shown?.sources ?? [];
+  const openSource = passages
+    ? passages.open
+    : marker?.kind === "source"
       ? (sources[marker.index]?.chunk_id ?? null)
       : null;
-  const highlights = shown?.highlights ?? [];
+  const fromCard = cited?.chatId === active.id ? cited : null;
+  const highlights = fromCard?.highlights ?? shown?.highlights ?? [];
   // Highlights only fit the file they were made for.
   const fileMatches = file !== null && shown?.fileName === file.name;
-  const selectedHighlight = marker?.kind === "highlight" ? marker.index : null;
+  const selectedHighlight =
+    fromCard?.index ?? (marker?.kind === "highlight" ? marker.index : null);
   const request = active.requestId
     ? {
         id: active.requestId,
@@ -101,9 +140,24 @@ export function AssistantWorkspace({
   useEffect(() => {
     const thread = threadRef.current;
     if (thread && followRef.current) thread.scrollTop = thread.scrollHeight;
-  }, [turns]);
+  }, [turns, resultCount, chat.actions.length]);
+
+  function showEvidence(list: DocumentHighlight[], index: number) {
+    setCited({ chatId: active.id, highlights: list, index });
+    openDocument(list[index].document ?? ATTACHED);
+    setTab("document");
+    setView("evidence");
+  }
+
+  function showSources(list: AssistantSource[], chunkId: string) {
+    setCitedSources({ chatId: active.id, sources: list, open: chunkId });
+    setTab("sources");
+    setView("evidence");
+  }
 
   function show(turnId: string, next: Marker | null) {
+    setCited(null);
+    setCitedSources(null);
     setOpened({ turnId, marker: next });
     if (!next) return;
     if (next.kind === "highlight") {
@@ -114,10 +168,20 @@ export function AssistantWorkspace({
     setView("evidence");
   }
 
-  const selectHighlight = (index: number) =>
-    shown && show(shown.id, { kind: "highlight", index });
+  const selectHighlight = (index: number) => {
+    if (fromCard) {
+      setCited({ ...fromCard, index });
+      openDocument(fromCard.highlights[index].document ?? ATTACHED);
+    } else if (shown) {
+      show(shown.id, { kind: "highlight", index });
+    }
+  };
 
   function openSourceById(chunkId: string | null) {
+    if (passages || fromResult) {
+      setCitedSources({ chatId: active.id, sources, open: chunkId });
+      return;
+    }
     if (chunkId === null) {
       if (shown) setOpened({ turnId: shown.id, marker: null });
       return;
@@ -143,6 +207,8 @@ export function AssistantWorkspace({
   function ask(run: () => void) {
     followRef.current = true;
     setOpened(null);
+    setCited(null);
+    setCitedSources(null);
     setView("chat");
     setTab(file || active.documents.length ? "document" : "sources");
     run();
@@ -266,7 +332,7 @@ export function AssistantWorkspace({
                         {t("loading")}
                       </p>
                     )
-                  ) : turns.length === 0 ? (
+                  ) : turns.length === 0 && !compliance ? (
                     <div className="m-auto flex flex-col items-center gap-4 py-8 text-center">
                       <CheckCite
                         tone="navy"
@@ -283,19 +349,68 @@ export function AssistantWorkspace({
                   ) : (
                     <h1 className="sr-only">{t("metaTitle")}</h1>
                   )}
-                  {turns.map((turn) => (
-                    <TurnView
-                      key={turn.id}
-                      turn={turn}
-                      selected={turn.id === shown?.id ? marker : null}
-                      onSelect={(next) => show(turn.id, next)}
-                      onRetry={
-                        turn === last && !busy
-                          ? () => ask(chat.retry)
-                          : undefined
-                      }
-                    />
-                  ))}
+                  {compliance && !chat.thread && (
+                    <p className="text-muted-foreground m-auto text-sm">
+                      {t("loading")}
+                    </p>
+                  )}
+                  {chat.thread?.processing && (
+                    <ProcessingStatus processing={chat.thread.processing} />
+                  )}
+                  {chat.retryProblem && compliance && (
+                    <Notice tone="error">{t("compliance.retryFailed")}</Notice>
+                  )}
+                  {timeline.map(({ card, turn, action }) => {
+                    if (action) {
+                      const source = results.find((r) => r.analysisId === action.analysisId);
+                      return source ? (
+                        <ActionBubble
+                          key={`${action.kind}-${action.analysisId}`}
+                          kind={action.kind}
+                          typed={action.typed}
+                          requestId={active.requestId ?? ""}
+                          card={source}
+                          report={chat.reports[source.analysisId]}
+                          draft={chat.drafts[source.analysisId]}
+                          onEditDraft={(next) => chat.editDraft(source.analysisId, next)}
+                          onDiscardDraft={() => chat.discardDraft(source.analysisId)}
+                        />
+                      ) : null;
+                    }
+                    return card ? (
+                      <AnalysisResult
+                        key={card.analysisId}
+                        requestId={active.requestId ?? ""}
+                        card={card}
+                        report={chat.reports[card.analysisId]}
+                        draft={chat.drafts[card.analysisId]}
+                        onReport={() => chat.makeReport(card.analysisId)}
+                        onDraft={() => chat.makeDraft(card.analysisId)}
+                        asking={card.analysisId === chat.selectedAnalysis}
+                        onAsk={() => chat.selectAnalysis(card.analysisId)}
+                        onShowEvidence={showEvidence}
+                        onShowSources={showSources}
+                        onRetry={
+                          card.status === "failed" && card === results.at(-1)
+                            ? (selective) => chat.retryAssessment(card.version, selective)
+                            : undefined
+                        }
+                      />
+                    ) : (
+                      <TurnView
+                        key={turn.id}
+                        turn={turn}
+                        selected={turn.id === shown?.id ? marker : null}
+                        onSelect={(next) => show(turn.id, next)}
+                        version={versionOf(turn.analysisId)}
+                        onRetry={
+                          turn === last && !busy
+                            ? () => ask(chat.retry)
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
                 </div>
               </div>
               <p role="status" className="sr-only">
@@ -303,13 +418,23 @@ export function AssistantWorkspace({
               </p>
               <div className="relative px-4 pb-4 @3xl:px-6">
                 <div className="mx-auto max-w-2xl">
+                  {compliance && (
+                    <p className="text-muted-foreground mb-1 text-xs">
+                      {asking === undefined
+                        ? t("compliance.noVersion")
+                        : t("compliance.askingVersion", { version: asking })}
+                    </p>
+                  )}
                   <Composer
                     key={active.id}
                     busy={busy}
-                    disabled={!active.turns}
-                    file={file}
-                    request={request}
-                    documents={active.documents}
+                    disabled={
+                      !active.turns || (compliance && asking === undefined)
+                    }
+                    attachable={!compliance}
+                    file={compliance ? null : file}
+                    request={compliance ? null : request}
+                    documents={compliance ? [] : active.documents}
                     onRemoveRequest={() => {
                       chat.setScope({ requestId: null });
                       setViewing(null);
@@ -367,7 +492,7 @@ export function AssistantWorkspace({
                         requestId={request.id}
                         used={active.documents}
                         viewed={viewed}
-                        disabled={busy}
+                        disabled={busy || compliance}
                         onUse={(ref, use) => {
                           chat.setDocument(ref, use);
                           if (use) openDocument(ref);

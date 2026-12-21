@@ -5,7 +5,10 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { readExtractedPages, readExtractedPagesWithPath } from "@backend/azure/storage";
+import {
+  readExtractedPagesAt,
+  readExtractedPagesWithPath,
+} from "@backend/azure/storage";
 import { toPlainText } from "@backend/qa/plain-text";
 import { z } from "zod";
 
@@ -24,12 +27,15 @@ export interface ExtractedPage {
   page: number;
   text: string;
   blocks: Block[];
+  /** The pipeline flagged this document for a person to check */
+  needsReview?: boolean;
 }
 
 const rowSchema = z.object({
   page_number: z.number().int().min(1),
   body_text: z.string(),
-  quality_status: z.literal("passed"),
+  // needs_review is read, and reported as a limitation. Quarantined is not.
+  quality_status: z.enum(["passed", "needs_review"]),
   dimensions: z.object({
     width: z.number().positive(),
     height: z.number().positive(),
@@ -71,6 +77,11 @@ export async function extractedPagesWithPath(
   };
 }
 
+/** The pages at exactly this path, not whichever run is newest. */
+export async function extractedPagesAt(requestId: string, path: string) {
+  return { path, pages: parsePages(await readExtractedPagesAt(requestId, path)) };
+}
+
 export async function extractedPages(
   requestId: string,
   file: Buffer,
@@ -95,6 +106,7 @@ function parsePages(jsonl: string): ExtractedPage[] {
         Math.min(1, Math.max(0, value / of));
       return {
         page: row.page_number,
+        ...(row.quality_status === "needs_review" && { needsReview: true }),
         text: toPlainText(row.body_text),
         blocks: row.body_block_indices.flatMap((index): Block[] => {
           const block = row.blocks[index];

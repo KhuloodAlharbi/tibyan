@@ -1,20 +1,17 @@
 import "server-only";
 
 import { buildAssessmentPlan } from "../assessment/planner";
-import { evaluateTask } from "../assessment/evaluator";
-import { verifyFinding } from "../assessment/verifier";
-
-import type { Finding } from "../schemas";
-
+import { assessTasks } from "../assessment/run-tasks";
+import { retryState } from "../retry-state";
+import type { NotAssessed } from "../schemas";
 import type {
   ComplianceAgentState,
   ComplianceAgentUpdate,
 } from "../state";
 
-const MAX_CONCURRENT_ASSESSMENTS = 3;
-
 export async function gapAnalysis(
   state: ComplianceAgentState,
+  config?: { signal?: AbortSignal },
 ): Promise<ComplianceAgentUpdate> {
   if (!state.evidence) {
     return {
@@ -36,76 +33,28 @@ export async function gapAnalysis(
       };
     }
 
-    const findings: Finding[] = [];
-
-    const limitations: string[] = [
-      ...plan.issues,
-    ];
-
     const language = state.input.language;
-
-    // Process tasks in bounded batches.
-    for (
-      let index = 0;
-      index < plan.tasks.length;
-      index += MAX_CONCURRENT_ASSESSMENTS
-    ) {
-      const batch = plan.tasks.slice(
-        index,
-        index + MAX_CONCURRENT_ASSESSMENTS,
-      );
-
-      const results = await Promise.all(
-        batch.map(async (task) => {
-          const document =
-            state.document_contents.find(
-              (item) =>
-                item.ref ===
-                `${state.input.request_id}/${task.document_type}`,
-            );
-
-          const finding = await evaluateTask(
-            task,
-            document,
-            language,
-          );
-
-          const verification =
-            await verifyFinding(
-              task,
-              finding,
-              language,
-            );
-
-          return {
-            task,
-            ...verification,
-          };
-        }),
-      );
-
-      for (const result of results) {
-        findings.push(result.finding);
-
-        for (const issue of result.task.issues) {
-          limitations.push(
-            `${result.task.task_id}:${issue}`,
-          );
-        }
-
-        if (
-          result.verification_status !==
-          "verified"
-        ) {
-          limitations.push(
-            `${result.task.task_id}:${
-              result.reason ??
-              "VERIFICATION_NOT_COMPLETED"
-            }`,
-          );
-        }
-      }
-    }
+    // Accepted requirements that no submitted document is mapped to
+    const unmapped: NotAssessed[] = state.evidence.requirements
+      .filter((requirement) => !plan.tasks.some((task) => task.requirement.requirement_id === requirement.requirement_id))
+      .map((requirement) => ({
+        requirement_id: requirement.requirement_id,
+        requirement: requirement.text,
+        document_type: null,
+        reason: "UNMAPPED_REQUIREMENT",
+      }));
+    const run = await assessTasks(plan.tasks, {
+      requestId: state.input.request_id,
+      documents: state.document_contents,
+      language,
+      anyQueryFailed: state.evidence.documents.some(
+        (document) => document.retrievals.some((item) => item.error !== null),
+      ),
+      signal: config?.signal,
+    });
+    const { findings, failedTasks } = run;
+    const notAssessed = [...unmapped, ...run.notAssessed];
+    const limitations = [...plan.issues, ...run.limitations];
 
     // Verify that every planned task
     // produced exactly one finding.
@@ -115,14 +64,15 @@ export async function gapAnalysis(
       ),
     );
 
-    const actualIds = new Set(
-      findings.map(
+    const actualIds = new Set([
+      ...findings.map(
         (finding) => finding.finding_id,
       ),
-    );
+      ...failedTasks,
+    ]);
 
     const coverageValid =
-      findings.length === plan.total_tasks &&
+      findings.length + failedTasks.length === plan.total_tasks &&
       actualIds.size === expectedIds.size &&
       [...expectedIds].every(
         (id) => actualIds.has(id),
@@ -140,6 +90,13 @@ export async function gapAnalysis(
       status: "analyzing",
 
       findings,
+
+      failed_tasks: failedTasks,
+
+      not_assessed: notAssessed,
+
+      // Kept so that only these have to run again.
+      retry: retryState(state.fingerprint, state.evidence, run.failed),
 
       limitations: [
         ...new Set(limitations),

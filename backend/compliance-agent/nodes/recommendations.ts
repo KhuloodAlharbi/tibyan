@@ -10,6 +10,7 @@ import {
   type Recommendation,
   RecommendationSchema,
 } from "../schemas";
+import { needsSeverityReview } from "../schemas";
 import type { ComplianceAgentState } from "../state";
 
 const RecommendationDraftSchema = z
@@ -58,7 +59,7 @@ function actionableFindings(findings: Finding[]): Finding[] {
   for (const finding of actionable) {
     if (
       !finding.gap?.trim() ||
-      !finding.severity ||
+      (!finding.severity && !needsSeverityReview(finding)) ||
       finding.document_evidence.length === 0 ||
       finding.regulation_evidence.length === 0
     ) {

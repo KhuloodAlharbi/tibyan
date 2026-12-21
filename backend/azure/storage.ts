@@ -342,6 +342,41 @@ export async function readExtractedPages(
   return result?.jsonl ?? null;
 }
 
+/** The newest readiness file the pipeline wrote for a request, or null. */
+export async function readReadinessFile(requestId: string): Promise<string | null> {
+  assertRequestId(requestId);
+  let newest: { name: string; at: number } | null = null;
+
+  for await (const item of client().container.listBlobsFlat({
+    prefix: `${EXTRACTED_ROOT}${requestId}/readiness/`,
+  })) {
+    if (!item.name.endsWith("/request_readiness.json")) continue;
+    const at = item.properties.lastModified.getTime();
+    if (!newest || at > newest.at) newest = { name: item.name, at };
+  }
+
+  if (!newest) return null;
+  const bytes = await client().container.getBlobClient(newest.name).downloadToBuffer();
+  return bytes.toString("utf8");
+}
+
+/** Whether a path is one of this request's validated pages.jsonl files. */
+export function isExtractedPagesPath(requestId: string, path: string) {
+  return (
+    path.startsWith(`${EXTRACTED_ROOT}${requestId}/validated/`) &&
+    path.endsWith("/pages.jsonl") &&
+    !path.split("/").includes("..")
+  );
+}
+
+/** One exact pages.jsonl, as named by a readiness file. */
+export async function readExtractedPagesAt(requestId: string, path: string) {
+  assertRequestId(requestId);
+  if (!isExtractedPagesPath(requestId, path)) throw new Error("Not an extracted pages path");
+  const bytes = await client().container.getBlobClient(path).downloadToBuffer();
+  return bytes.toString("utf8");
+}
+
 /** Deletes a supporting document, not a request JSON record. */
 export async function deleteBlob(path: string) {
   assertInsideDocumentsRoot(path);

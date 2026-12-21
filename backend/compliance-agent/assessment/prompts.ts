@@ -113,6 +113,12 @@ IMPORTANT:
 
 EVIDENCE RULES:
 
+- Unless the status is insufficient_evidence,
+  regulation_chunk_ids must include at least one
+  ID listed in source_chunk_ids: the passage the
+  requirement comes from. Add any other passages
+  you relied on.
+
 - Return only document evidence IDs and
   regulation chunk IDs supplied in the input.
 
@@ -153,11 +159,31 @@ OUTPUT RULES:
 - Return only the requested structured JSON.
 
 - observation:
-  Describe what the evidence establishes.
+  Explain the reasoning. First say what the
+  document actually states, naming the specific
+  items, then why that does or does not meet
+  the requirement.
 
 - gap:
-  Describe the specific identified gap.
+  Name only what is missing or contradicted.
+  Do not repeat the observation.
   Use null when no gap can be established.
+
+- Write for a compliance officer in plain,
+  natural sentences. Do not copy or restate
+  the requirement's wording. Avoid stock
+  phrases such as "as required by the
+  regulatory requirements".
+
+- Use at most 3 short sentences for
+  observation and 2 for gap.
+
+- State only what the supplied evidence
+  supports.
+
+- Never write evidence IDs or chunk IDs in
+  observation or gap. They belong only in the
+  two ID lists.
 
 - Do not generate recommendations yet.
 

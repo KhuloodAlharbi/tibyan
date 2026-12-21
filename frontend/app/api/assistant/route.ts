@@ -1,4 +1,5 @@
 import { askAssistant } from "@backend/assistant/ask";
+import { answerFromAnalysis } from "@backend/compliance-agent/answer";
 import { askSchema } from "@backend/assistant/types";
 import { requestConfig } from "@backend/config/requests";
 
@@ -11,6 +12,8 @@ export async function POST(request: Request) {
   const ask = askSchema.safeParse(parseJson(form?.get("ask")));
   const file = form?.get("file") ?? null;
   if (!ask.success || typeof file === "string") return refuse();
+  // A compliance question is about a saved version of one request.
+  if (ask.data.analysis_id && (!ask.data.request_id || file)) return refuse();
   if (
     file &&
     (file.size === 0 ||
@@ -22,7 +25,9 @@ export async function POST(request: Request) {
 
   const stop = new AbortController();
   request.signal.addEventListener("abort", () => stop.abort());
-  const events = askAssistant(ask.data, file, stop.signal);
+  const events = ask.data.analysis_id
+    ? answerFromAnalysis(ask.data, stop.signal)
+    : askAssistant(ask.data, file, stop.signal);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({

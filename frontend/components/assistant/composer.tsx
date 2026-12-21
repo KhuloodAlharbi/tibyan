@@ -34,6 +34,7 @@ export function Composer({
   onAttach,
   onRemoveRequest,
   onRemoveDocument,
+  attachable = true,
 }: {
   busy: boolean;
   disabled: boolean;
@@ -46,6 +47,8 @@ export function Composer({
   onAttach: (file: File | null) => void;
   onRemoveRequest: () => void;
   onRemoveDocument: (ref: string) => void;
+  /** False in a compliance conversation: no uploads */
+  attachable?: boolean;
 }) {
   const t = useTranslations("assistant.composer");
   const errors = useTranslations("requests.files.errors");
@@ -63,7 +66,7 @@ export function Composer({
   }
 
   function attach(next: File | undefined) {
-    if (!next) return;
+    if (!next || !attachable) return;
     const issue = fileProblem({
       key: "attachment",
       name: next.name,
@@ -150,7 +153,7 @@ export function Composer({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-11"
+          className={cn("size-11", !attachable && "hidden")}
           disabled={busy}
           aria-label={t("attach")}
           title={t("attach")}

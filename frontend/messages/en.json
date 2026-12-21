@@ -500,6 +500,13 @@
       "loading": "Loading request…",
       "loadingDocument": "Loading document…",
       "decision": "Compliance officer's decision"
+    },
+    "responseFiles": {
+      "title": "Response files",
+      "recommendations": "Remediation plan",
+      "comments": "Officer attachment",
+      "view": "View",
+      "download": "Download"
     }
   },
   "assistant": {
@@ -534,7 +541,9 @@
       "regulations": "Search in",
       "searchAll": "All",
       "searchSome": "Choose",
-      "upload": "Upload a regulation"
+      "upload": "Upload a regulation",
+      "complianceTitle": "Compliance review",
+      "unread": "New assessment result"
     },
     "composer": {
       "field": "Your question",
@@ -556,7 +565,8 @@
       "highlight": "Show part {number} in your document",
       "failed": "The assistant didn't answer. Try again in a moment.",
       "incomplete": "The connection dropped, so this answer may be incomplete.",
-      "notConnected": "The assistant isn't connected yet, so this question wasn't sent."
+      "notConnected": "The assistant isn't connected yet, so this question wasn't sent.",
+      "aboutVersion": "About version {version}"
     },
     "sources": {
       "issuer": {
@@ -599,7 +609,8 @@
         "compliant": "Meets the requirement",
         "needsReview": "Needs checking",
         "nonCompliant": "Doesn't meet it"
-      }
+      },
+      "wholePage": "The citation is to page {page} as a whole, so no particular words are marked."
     },
     "loading": "Opening the conversation",
     "problem": {
@@ -624,6 +635,137 @@
       "noText": "**Not read: {name}.** It has no text that can be read. It may be blank, a scan or a picture.",
       "failed": "**Not read: {name}.** The file couldn't be opened.",
       "cut": "**Partly read: {name}.** It is long, so it was read only up to page {page}."
+    },
+    "compliance": {
+      "thinking": "Thinking",
+      "waiting": "Waiting for the documents to be processed",
+      "title": "Assessment, version {version}",
+      "failedTitle": "Version {version}: the assessment did not finish",
+      "failedBody": "Part of the assessment failed for a technical reason. What is shown below is not a complete result.",
+      "coverageTitle": "Not every requirement is covered",
+      "coverage": "Automated conclusion for {concluded} of {applicable} applicable requirements. Require manual review: {manualReview}. Extracted requirements discarded as unverifiable: {rejected}. This does not mean full compliance.",
+      "rejected": "Extracted requirements rejected as unverified",
+      "limitations": "Analysis limitations",
+      "report": "Generate Compliance Report",
+      "remediation": "Suggest Remediation Solutions",
+      "ask": "Ask about this version",
+      "asking": "Asking about this version",
+      "askingVersion": "Questions are about version {version}",
+      "noVersion": "Questions open once an assessment is complete.",
+      "retryFailed": "The retry couldn't start. Check that the documents are ready and try again.",
+      "status": {
+        "compliant": "Compliant",
+        "partially_compliant": "Partially compliant",
+        "non_compliant": "Non-compliant",
+        "insufficient_evidence": "Insufficient evidence",
+        "not_applicable": "Not applicable"
+      },
+      "severity": {
+        "high": "High priority",
+        "medium": "Medium priority",
+        "low": "Low priority"
+      },
+      "processing": {
+        "processing": "The documents are being processed.",
+        "not_ready": "The documents are not ready for assessment.",
+        "stale": "The files changed. Waiting for them to be processed again.",
+        "queued": "The documents are ready. The assessment has not started yet.",
+        "unavailable": "The document status can't be read right now.",
+        "off": "This request is not assessed automatically."
+      },
+      "reportFile": "Compliance report, version {version}",
+      "view": "View",
+      "download": "Download",
+      "reportRunning": "Preparing the report…",
+      "reportFailed": "The report couldn't be prepared. Try again.",
+      "reportBusy": "The report is already being prepared. It appears here when ready.",
+      "draftRunning": "Drafting solutions…",
+      "draftFailed": "The solutions couldn't be drafted. Try again.",
+      "respond": "Submit formal response",
+      "response": {
+        "draft": "Draft solutions, not saved until you submit",
+        "discard": "Discard draft",
+        "edit": "Edit",
+        "doneEditing": "Done editing",
+        "file": "Solutions file, version {version}",
+        "fileFailed": "The PDF couldn't be prepared.",
+        "noGaps": "This version has no gaps that need remediation.",
+        "action": "Action",
+        "rationale": "Rationale",
+        "summary": "Plan summary",
+        "defaultSummary": "Remediation plan for the gaps in assessment version {version}.",
+        "attachment": "Attach a file (optional: PDF, PNG or JPG)",
+        "sent": "Response sent",
+        "sentBody": "The employee can now see your decision and files."
+      },
+      "evidence": {
+        "badge": {
+          "verified": "Verified evidence",
+          "rejected": "Unverified evidence",
+          "skipped": "Not put to verification",
+          "unknown": "Verification not recorded"
+        },
+        "reason": "Why review rejected it",
+        "noReason": "The detailed reason was not saved for this version.",
+        "documents": "Document evidence",
+        "unverifiedDocuments": "Document evidence (unverified)",
+        "regulations": "Regulatory references",
+        "page": "Page {page}",
+        "article": "Article number {number}",
+        "wholePage": "Whole page",
+        "showInDocument": "Show in document",
+        "text": "Article text",
+        "source": "Official source",
+        "none": "No evidence was saved for this finding.",
+        "checks": "Review checks",
+        "check": {
+          "evidence": "Evidence matches its source",
+          "requirement": "Regulation supports the requirement",
+          "status": "Document supports the status",
+          "gap": "Evidence supports the gap",
+          "severity": "Severity is justified",
+          "applicability": "Applicability and obligations"
+        },
+        "result": {
+          "passed": "passed",
+          "failed": "failed",
+          "not_run": "not run"
+        }
+      },
+      "partialTitle": "Version {version}: incomplete assessment",
+      "partialBody": "Some requirements could not be assessed for a technical reason. The results below are not a finding of full compliance.",
+      "partly": "Not assessed for every document",
+      "noDocument": "No supported document",
+      "draftReport": "Draft report (incomplete)",
+      "outcome": {
+        "gap": "Gap found",
+        "technical_failure": "Not assessed: technical failure",
+        "verifier_rejected": "Unresolved: reviewer disagreed with the interpretation",
+        "insufficient_evidence": "Unresolved: insufficient evidence",
+        "input_unavailable": "Not assessed: input not available",
+        "input_too_long": "Not assessed: content too long",
+        "unsupported_document": "Not assessed: unsupported document",
+        "compliant": "Met",
+        "not_applicable": "Not applicable",
+        "evidence_invalid": "Unresolved: evidence failed validation"
+      },
+      "severityReview": "Severity requires officer review",
+      "proposedSeverity": "proposed: {severity}",
+      "severityReviewCount": "Gaps whose severity you need to decide: {count}",
+      "manualReview": "Requires manual review",
+      "alsoManual": "Also requires manual review",
+      "partlyManual": "Partly assessed above, rest needs manual review: {list}",
+      "requiredDocument": "Required document: one outside the four supported types, named in the requirement above.",
+      "whyManual": "Not assessed automatically because the system does not collect that document.",
+      "retrySelective": "Retry failed checks only ({count})",
+      "retryFull": "Full reassessment",
+      "retryHint": "Retrying only the failed checks keeps every other result. If the documents, regulations or settings have changed, a full reassessment runs instead. Both use paid model calls.",
+      "retryFullHint": "A full reassessment checks every requirement again and uses paid model calls.",
+      "origin": {
+        "selective": "Selective retry: {retried} failed checks run again, {carried} findings kept from version {from}.",
+        "fallback": "Full reassessment: the previous results could not be reused because something changed or could not be checked.",
+        "full": "Full reassessment."
+      }
     }
   }
 }

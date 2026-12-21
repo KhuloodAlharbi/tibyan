@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from . import workflow
 from .infrastructure.errors import ConfigurationError
+from .infrastructure.fingerprint import compliance_fingerprint
 from .schemas import (
     ChatbotRequest,
     ChatbotResponse,
@@ -57,9 +58,10 @@ def health() -> HealthResponse:
     """Report worker liveness without calling external services.
 
     Returns:
-        An OK response once the application has started.
+        An OK response once the application has started, with the fingerprint
+        of what compliance retrieval currently runs on.
     """
-    return HealthResponse()
+    return HealthResponse(compliance_fingerprint=compliance_fingerprint())
 
 
 @router.post("/retrieve", responses=ERRORS)

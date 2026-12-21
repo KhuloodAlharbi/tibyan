@@ -6,6 +6,7 @@ import { agentConfig } from "../config";
 import {
   ComplianceRetrievalResponseSchema,
 } from "../retrieval-schema";
+import { currentFingerprint, retrievalBaseUrl } from "../retry-state";
 
 import type {
   ComplianceAgentState,
@@ -34,9 +35,8 @@ export async function retrieveEvidence(
     };
   }
 
-  const baseUrl =
-    process.env.TIBYAN_RETRIEVAL_URL ||
-    "http://127.0.0.1:8000";
+  // Taken before searching, so a change during the run is noticed later.
+  const fingerprint = await currentFingerprint(state);
 
   const payload = {
     regulation_id: agentConfig.requirementsRegulationId,
@@ -49,7 +49,7 @@ export async function retrieveEvidence(
 
   try {
     const response = await fetch(
-      `${baseUrl.replace(/\/+$/, "")}/compliance/retrieve`,
+      `${retrievalBaseUrl()}/compliance/retrieve`,
       {
         method: "POST",
         headers: {
@@ -158,6 +158,7 @@ export async function retrieveEvidence(
     return {
       status: "analyzing",
       evidence,
+      fingerprint,
       limitations,
     };
   } catch (error) {

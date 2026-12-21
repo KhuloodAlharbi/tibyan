@@ -63,7 +63,8 @@ def load_submitted_document(
         document_id = records[0]["document_id"]
         if any(record["document_id"] != document_id for record in records):
             raise ValueError
-        if any(record["quality_status"] != "passed" for record in records):
+        # needs_review is assessed; the app tells the officer. Quarantined is not.
+        if any(record["quality_status"] not in ("passed", "needs_review") for record in records):
             raise ValueError
         pages = [
             Page(page_number=record["page_number"], content=record["body_text"])

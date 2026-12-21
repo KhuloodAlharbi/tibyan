@@ -1,16 +1,18 @@
 import "server-only";
+
 import { z } from "zod";
+
 import {
   discardResponseFile,
   matchesComplianceFile,
-  readComplianceFile,
   writeComplianceFile,
 } from "../azure/storage";
 import type { query } from "../db";
 import { validateReviewedRecommendations } from "./nodes/recommendations";
 import { renderReportPdf } from "./pdf";
-import { analysisFolder, contentIdentity, getAnalysis } from "./repository";
-import { ComplianceReportSchema, RecommendationSchema } from "./schemas";
+import type { RemediationPlan } from "./report-template";
+import { type Analysis, analysisFolder, completedAnalysis, contentIdentity } from "./repository";
+import { AssessmentContextSchema, ComplianceReportSchema, RecommendationSchema } from "./schemas";
 
 export const submissionSchema = z.object({
   responseId: z.uuid(),
@@ -31,14 +33,45 @@ export const submissionSchema = z.object({
 
 export type ComplianceSubmission = z.input<typeof submissionSchema>;
 
+/** From the saved analysis, so no report has to exist first. */
+function planPdf(row: Analysis, plan: RemediationPlan) {
+  const context = row.assessment_context
+    ? AssessmentContextSchema.parse(row.assessment_context)
+    : null;
+  const report = ComplianceReportSchema.parse({
+    schema_version: "1.0",
+    report_id: row.analysis_id,
+    request_id: row.request_id,
+    generated_at: new Date(row.generated_at!).toISOString(),
+    language: row.language,
+    review_status: "pending_review",
+    request: context?.request ?? null,
+    statistics_summary: "",
+    executive_summary: plan.summary,
+    summary_source: "deterministic",
+    summary_error: null,
+    documents: context?.documents ?? [],
+    findings: row.findings,
+    recommendations: [],
+    limitations: context?.limitations ?? [],
+  });
+  return renderReportPdf(report, plan);
+}
+
+/** The officer's draft as a PDF to review. Nothing is stored. */
+export async function draftPlanPdf(requestId: string, analysisId: string, input: unknown) {
+  const reviewed = submissionSchema.shape.reviewedPlan.unwrap().parse(input);
+  const row = await completedAnalysis(requestId, z.uuid().parse(analysisId));
+  validateReviewedRecommendations(row.findings ?? [], reviewed.recommendations);
+  return planPdf(row, { ...reviewed, status: "draft" });
+}
+
 export async function prepareResponseFiles(
   run: typeof query,
   requestId: string,
   input: ComplianceSubmission,
 ) {
-  const row = await getAnalysis(requestId, input.analysisId, run);
-  if (row.analysis_status !== "completed")
-    throw new Error("ANALYSIS_NOT_COMPLETE");
+  const row = await completedAnalysis(requestId, input.analysisId, run);
   const folder = analysisFolder(row);
   const prefix = `${folder}/responses/${input.responseId}`;
   const files: {
@@ -50,19 +83,12 @@ export async function prepareResponseFiles(
   let recommendationsPath: string | null = null;
   let commentsPath: string | null = null;
   if (input.reviewedPlan) {
-    const report = ComplianceReportSchema.parse(
-      JSON.parse(
-        (await readComplianceFile(folder + "/report.json")).toString("utf8"),
-      ),
-    );
-    if (report.report_id !== row.analysis_id || report.request_id !== requestId)
-      throw new Error("ANALYSIS_SNAPSHOT_MISMATCH");
     validateReviewedRecommendations(
       row.findings ?? [],
       input.reviewedPlan.recommendations,
     );
     const plan = { ...input.reviewedPlan, status: "approved" as const };
-    const pdf = await renderReportPdf(report, plan);
+    const pdf = await planPdf(row, plan);
     recommendationsPath = prefix + "/recommendations.pdf";
     files.push({
       path: recommendationsPath,

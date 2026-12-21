@@ -54,6 +54,7 @@ test(
       testFiles.set(path, {body, identity});
       return "created";
     };
+    export const readBlob = () => {}, readExtractedPagesWithPath = () => {};
     export const highestRequestNumber = () => 0, listFolderWithSizes = () => [], requestFolder = () => "";
   `;
     Object.assign(process.env, {
@@ -65,6 +66,11 @@ test(
       pg: "export const { Client, Pool } = globalThis.localPg;",
       "./logs": "export const logEvent = () => {};",
       "../azure/storage": storage,
+      "../../azure/storage": storage,
+      "../../logs": "export const logEvent = () => {};",
+      "../db": "export const {query, transaction, withAnalysisOwner} = globalThis.testDb;",
+      "../../assistant/extracted": "export const extractedPagesWithPath = () => null, extractedPagesAt = () => null;",
+      "../../requests/store": "export const getSubmitted = () => null, documentBlob = () => null;",
       "@backend/azure/storage": storage,
       "@backend/db": "export const {query, transaction} = globalThis.testDb;",
       "@backend/config/requests":
@@ -74,11 +80,16 @@ test(
       "../pdf":
         "export const renderReportPdf = (...args) => globalThis.testRender(...args);",
       "../assessment/summarizer":
-        "export const generateSummary = async () => ({text:null, error:'SUMMARY_TEST'});",
+        "export const generateSummary = async () => { globalThis.summaryCalls++; return {text:null, error:'SUMMARY_TEST'}; };",
       "../../qa/llm":
-        "export const parseJson = JSON.parse; export const chatJson = () => globalThis.testRecommendation();",
+        "export class ChatModelError extends Error {}; export const parseJson = JSON.parse; export const chatJson = () => globalThis.testRecommendation();",
     });
-    globalThis.testRender = () => {
+    globalThis.summaryCalls = 0;
+    let renders = 0;
+    let holdRender = null;
+    globalThis.testRender = async () => {
+      renders++;
+      await holdRender;
       if (failPdf) {
         failPdf = false;
         throw Error("render failure");
@@ -97,17 +108,31 @@ test(
       THEN CREATE ROLE tibyan_team; END IF; END $$;
       CREATE TYPE request_status AS ENUM ('Pending Review','Approved','Rejected','Needs Adjustment');
       CREATE TABLE requests(request_id text PRIMARY KEY, request_status request_status, updated_at timestamptz);
-      INSERT INTO requests VALUES ('REQ-001', 'Pending Review', now());`);
-      for (const file of ["005_request_decisions.sql", "008_compliance.sql"]) {
-        await bootstrap.query(
+      INSERT INTO requests VALUES ('REQ-001', 'Pending Review', now()), ('REQ-002', 'Pending Review', now());`);
+      const migrate = async (file) =>
+        bootstrap.query(
           await readFile(
             new URL("../db/migrations/" + file, import.meta.url),
             "utf8",
           ),
         );
-      }
-      const { executeAnalysis, reviewRecommendations } =
+      await migrate("004_chat_history.sql");
+      await migrate("005_request_decisions.sql");
+      await migrate("006_chat_documents.sql");
+      await migrate("008_compliance.sql");
+      // A version left waiting for its PDF by the old code.
+      await bootstrap.query(`INSERT INTO compliance_analysis (analysis_id, request_id, analysis_version,
+        language, analysis_status, findings, executive_summary, summary_source, generated_at)
+        VALUES (gen_random_uuid(), 'REQ-002', 1, 'en', 'pending_pdf', '[{}]', 'Old', 'llm', now())`);
+      await migrate("009_compliance_on_demand.sql");
+      assert.equal(
+        (await db.query("SELECT analysis_status FROM compliance_analysis"))[0].analysis_status,
+        "completed",
+      );
+      const { executeAnalysis } =
         await import("../compliance-agent/repository.ts");
+      const { requestComplianceReport, requestRecommendations } =
+        await import("../compliance-agent/graph.ts");
       const { recordDecision } = await import("../requests/store.ts");
       const input = { request_id: "REQ-001", language: "en" };
       const finding = {
@@ -149,7 +174,7 @@ test(
         started.resolve();
         await resume.promise;
         return {
-          status: "generating_report",
+          status: "completed",
           run_id: id,
           input,
           findings: [finding],
@@ -168,20 +193,44 @@ test(
       } finally {
         resume.resolve();
       }
-      await assert.rejects(first, /render failure/);
-      const saved = await executeAnalysis(input, undefined, assess);
+      const saved = await first;
+      // Completion saves findings only: no summary call, no report files.
       assert.equal(saved.analysis_status, "completed");
       assert.deepEqual(saved.findings, [finding]);
-      assert.equal(saved.summary_source, "deterministic");
+      assert.equal(saved.analysis_report_path, null);
+      assert.equal(saved.executive_summary, null);
+      assert.ok(saved.generated_at);
+      assert.deepEqual(saved.assessment_context.limitations, []);
+      assert.deepEqual([files.size, renders, globalThis.summaryCalls], [0, 0, 0]);
+
+      // A technically incomplete run is kept as failed and not run again by itself.
+      const broken = async () => ({
+        status: "failed", findings: [finding], documents: [],
+        limitations: ["A:contract:MODEL_HTTP_500"], errors: ["ASSESSMENT_INCOMPLETE"],
+      });
+      const retryOne = { previousVersion: 1, operationId: randomUUID() };
+      const failed = await executeAnalysis(input, retryOne, broken);
+      assert.equal(failed.analysis_status, "failed");
+      assert.equal(failed.generated_at, null);
+      assert.deepEqual(failed.assessment_context.errors, ["ASSESSMENT_INCOMPLETE"]);
+      assert.deepEqual(failed.findings, [finding]);
+      await executeAnalysis(input, undefined, assess);
+      await executeAnalysis(input, undefined, assess);
       assert.equal(runs, 1);
-      const again = { previousVersion: 1, operationId: randomUUID() };
+      await assert.rejects(requestComplianceReport("REQ-001", failed.analysis_id), /ANALYSIS_NOT_COMPLETE/);
+      await assert.rejects(requestRecommendations("REQ-001", failed.analysis_id), /ANALYSIS_NOT_COMPLETE/);
+
+      // Explicit retry: the next version.
+      const again = { previousVersion: 2, operationId: randomUUID() };
       const second = await executeAnalysis(input, again, assess);
-      assert.equal(second.analysis_version, 2);
+      assert.equal(second.analysis_version, 3);
+      assert.equal(second.analysis_status, "completed");
       assert.equal(
         (await executeAnalysis(input, again, assess)).analysis_id,
         second.analysis_id,
       );
       assert.equal(runs, 2);
+
       let recommendations = 0;
       globalThis.testRecommendation = () => {
         recommendations++;
@@ -191,12 +240,34 @@ test(
           regulation_chunk_ids: ["C"],
         });
       };
+      // Recommendations need no report and save nothing.
+      const review = await requestRecommendations(input.request_id, saved.analysis_id);
+      assert.equal(review.recommendations.length, 1);
+      assert.deepEqual([files.size, renders, globalThis.summaryCalls], [0, 0, 0]);
+
+      // A failed render keeps the assessment complete and the snapshot for later.
+      await assert.rejects(requestComplianceReport("REQ-001", saved.analysis_id), /render failure/);
+      assert.equal(globalThis.summaryCalls, 1);
+      // Two clicks at once: one report.
+      const hold = Promise.withResolvers();
+      holdRender = hold.promise;
+      const clicks = [
+        requestComplianceReport("REQ-001", saved.analysis_id),
+        requestComplianceReport("REQ-001", saved.analysis_id),
+      ];
+      const loser = await Promise.race(clicks);
+      assert.equal(loser.status, "in_progress");
+      hold.resolve();
+      const results = await Promise.all(clicks);
+      const ready = results.find((item) => item.status === "ready");
+      assert.equal(ready.analysis.analysis_status, "completed");
+      assert.equal(ready.analysis.summary_source, "deterministic");
+      assert.ok(files.has(ready.analysis.analysis_report_path));
+      const rendered = renders;
+      assert.equal((await requestComplianceReport("REQ-001", saved.analysis_id)).status, "ready");
+      // Recovered from the snapshot, never written again.
+      assert.deepEqual([renders, globalThis.summaryCalls], [rendered, 1]);
       const count = files.size;
-      const review = await reviewRecommendations(
-        input.request_id,
-        saved.analysis_id,
-      );
-      assert.equal(files.size, count);
       assert.equal(
         (await db.query("SELECT * FROM compliance_response")).length,
         0,
@@ -225,7 +296,7 @@ test(
         0,
       );
       assert.equal(
-        (await db.query("SELECT request_status FROM requests"))[0]
+        (await db.query("SELECT request_status FROM requests WHERE request_id='REQ-001'"))[0]
           .request_status,
         "Pending Review",
       );
@@ -240,10 +311,28 @@ test(
           files.has(response.recommendations_path),
       );
       assert.notEqual(response.comments_path, response.recommendations_path);
+      // A version that never had a report still takes a reviewed plan.
+      assert.ok(!(await db.query("SELECT analysis_report_path FROM compliance_analysis WHERE analysis_id=$1",
+        [second.analysis_id]))[0].analysis_report_path);
       await recordDecision(
         { ...decision, decision: "compliant" },
-        { analysisId: second.analysis_id, responseId: randomUUID() },
+        { analysisId: second.analysis_id, responseId: randomUUID(),
+          reviewedPlan: { summary: "Final plan", recommendations: review.recommendations } },
       );
+      assert.equal([...files.keys()].filter((path) => path.includes(second.analysis_id + "/report.")).length, 0);
+
+      // Files are found by request and version, never by a path from the page.
+      const { reportFile, responseFile, responseFileKinds } = await import("../compliance-agent/files.ts");
+      const pdf = await reportFile("REQ-001", saved.analysis_id, true);
+      assert.deepEqual([pdf.status, pdf.headers.get("Content-Type")], [200, "application/pdf"]);
+      assert.match(pdf.headers.get("Content-Disposition"), /^attachment; filename="REQ-001-v1-report\.pdf"/);
+      assert.equal((await reportFile("REQ-001", second.analysis_id, false)).status, 404);
+      await assert.rejects(reportFile("REQ-002", saved.analysis_id, false), /ANALYSIS_NOT_FOUND/);
+      // Only the latest decision's files are offered.
+      assert.deepEqual(await responseFileKinds("REQ-001"), ["recommendations"]);
+      assert.equal((await responseFile("REQ-001", "recommendations", false)).status, 200);
+      assert.equal((await responseFile("REQ-001", "comments", false)).status, 404);
+      assert.deepEqual(await responseFileKinds("REQ-002"), []);
       assert.equal(
         (await db.query("SELECT * FROM request_decisions")).length,
         2,
@@ -251,18 +340,19 @@ test(
       assert.equal(
         (
           await db.query(
-            "SELECT * FROM compliance_response WHERE recommendations_path IS NULL",
+            "SELECT * FROM compliance_response WHERE comments_path IS NULL",
           )
         ).length,
         1,
       );
       assert.equal(
-        (await db.query("SELECT request_status FROM requests"))[0]
+        (await db.query("SELECT request_status FROM requests WHERE request_id='REQ-001'"))[0]
           .request_status,
         "Approved",
       );
       assert.equal(runs, 2);
       assert.equal(recommendations, 1);
+      assert.equal(globalThis.summaryCalls, 1);
     } finally {
       await bootstrap.end();
       await globalThis.tibyanDb?.end();
