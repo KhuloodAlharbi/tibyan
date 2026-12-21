@@ -98,8 +98,21 @@ export const DocumentReadinessSchema = z.object({
   reason: z.string().nullable(),
 });
 
+// Request details shown in the report
+export const RequestInfoSchema = z.object({
+  title: z.string(),
+  provider_name: z.string(),
+  request_date: z.string(),
+  submitted_at: z.string().nullable(),
+});
+
 // Final report
 export const ComplianceReportSchema = z.object({
+  request: RequestInfoSchema.nullable(),
+  statistics_summary: z.string(),
+  // Who wrote the executive summary, and why the LLM one wasn't used
+  summary_source: z.enum(["llm", "deterministic"]),
+  summary_error: z.string().nullable(),
   schema_version: z.literal("1.0"),
   report_id: z.string(),
   request_id: z.string(),
@@ -120,3 +133,12 @@ export type DocumentReadiness = z.infer<typeof DocumentReadinessSchema>;
 export type Finding = z.infer<typeof FindingSchema>;
 export type Recommendation = z.infer<typeof RecommendationSchema>;
 export type ComplianceReport = z.infer<typeof ComplianceReportSchema>;
+
+const SEVERITY_ORDER = { high: 0, medium: 1, low: 2 };
+
+/** Every finding with an identified gap, most severe first. */
+export function gapsBySeverity(findings: Finding[]): Finding[] {
+  return findings
+    .filter((finding) => finding.status === "non_compliant" || finding.status === "partially_compliant")
+    .sort((a, b) => SEVERITY_ORDER[a.severity ?? "low"] - SEVERITY_ORDER[b.severity ?? "low"]);
+}
