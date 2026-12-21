@@ -7,8 +7,10 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Submit } from "@/components/brand/elements";
 import { NavyPage } from "@/components/portal/navy-page";
+import { DeleteRegulation } from "@/components/regulations/delete-regulation";
 import { RefreshWhileWaiting } from "@/components/regulations/refresh-while-waiting";
 import { RegulationUpload } from "@/components/regulations/regulation-upload";
+import { UpdateRegulation } from "@/components/regulations/update-regulation";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +56,9 @@ export default async function Page({ params }: Props) {
             {files.map((file) => {
               const ready = file.regulations > 0;
               const StatusIcon = ready ? CheckCircle2 : Clock;
+              const title = file.name
+                .replace(/\.pdf$/i, "")
+                .replaceAll("_", " ");
               return (
                 <li
                   key={file.path}
@@ -71,11 +76,7 @@ export default async function Page({ params }: Props) {
                         rel="noreferrer"
                         className="focus-visible:ring-ring/40 rounded-sm font-semibold break-words underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
                       >
-                        <bdi>
-                          {file.name
-                            .replace(/\.pdf$/i, "")
-                            .replaceAll("_", " ")}
-                        </bdi>
+                        <bdi>{title}</bdi>
                       </a>
                       <span className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
                         <span>{t(`groups.${file.group}.name`)}</span>
@@ -105,16 +106,24 @@ export default async function Page({ params }: Props) {
                       </span>
                     </span>
                   </span>
-                  <span
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-                      ready
-                        ? "bg-compliant-tint text-compliant-foreground"
-                        : "bg-review-tint text-review-foreground",
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+                        ready
+                          ? "bg-compliant-tint text-compliant-foreground"
+                          : "bg-review-tint text-review-foreground",
+                      )}
+                    >
+                      <StatusIcon className="size-3.5" aria-hidden />
+                      {t(ready ? "ready" : "waiting")}
+                    </span>
+                    {file.deletable && (
+                      <>
+                        <UpdateRegulation path={file.path} title={title} />
+                        <DeleteRegulation path={file.path} title={title} />
+                      </>
                     )}
-                  >
-                    <StatusIcon className="size-3.5" aria-hidden />
-                    {t(ready ? "ready" : "waiting")}
                   </span>
                 </li>
               );

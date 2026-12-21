@@ -77,6 +77,8 @@ class LLMSettings:
 
     model: str
     api_key: str = field(repr=False)
+    # Another OpenAI-compatible provider; None means OpenAI itself.
+    base_url: str | None = None
 
 
 def _required(name: str) -> str:
@@ -171,9 +173,13 @@ def get_llm_settings() -> LLMSettings:
     """Load settings for the document understanding client.
 
     Returns:
-        The configured model name and API key.
+        The configured model name, API key and optional provider address.
 
     Raises:
         ConfigurationError: If either setting is missing.
     """
-    return LLMSettings(model=_required("LLM_MODEL"), api_key=_required("LLM_API_KEY"))
+    return LLMSettings(
+        model=_required("LLM_MODEL"),
+        api_key=_required("LLM_API_KEY"),
+        base_url=os.getenv("LLM_BASE_URL", "").strip() or None,
+    )

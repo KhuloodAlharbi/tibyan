@@ -15,6 +15,8 @@ export const savedTurnSchema = z.object({
   highlights: z.array(highlightSchema).max(500),
   status: z.enum(["done", "stopped", "error"]),
   error: z.enum(["unavailable", "not_connected"]).nullable(),
+  /** The analysis version a compliance question was about */
+  analysisId: z.uuid().nullable().default(null),
 });
 export type SavedTurn = z.infer<typeof savedTurnSchema>;
 
@@ -33,6 +35,12 @@ export const chatInfoSchema = z.object({
 export type ChatInfo = z.infer<typeof chatInfoSchema>;
 
 export interface ChatSummary extends ChatInfo {
+  /** "compliance": the one conversation of a request's assessments */
+  kind: "general" | "compliance";
+  requestTitle: string | null;
+  /** Newest completed analysis version, and the newest one opened */
+  latestVersion: number | null;
+  viewedVersion: number | null;
   firstQuestion: string | null;
   /** When the chat last changed, as an ISO time (UTC) */
   updatedAt: string;

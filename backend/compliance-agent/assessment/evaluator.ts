@@ -1,21 +1,17 @@
 import "server-only";
 
-import { chatJson, parseJson } from "../../qa/llm";
-
 import type { DocumentText } from "../../assistant/documents";
-
 import { agentConfig } from "../config";
-
 import {
-  FindingSchema,
   type Finding,
+  FindingSchema,
+  withoutIds,
 } from "../schemas";
-
+import { validatedReply } from "./model-call";
 import type { AssessmentTask } from "./planner";
-
 import {
-  AssessmentDraftSchema,
   ASSESSMENT_OUTPUT_SCHEMA,
+  AssessmentDraftSchema,
   assessmentSystemPrompt,
 } from "./prompts";
 
@@ -24,6 +20,7 @@ interface DocumentCandidate {
   page: number;
   text: string;
   boxes: [number, number, number, number][];
+  scope: "clause" | "page";
 }
 
 const MAX_DOCUMENT_CHARS = 60_000;
@@ -49,6 +46,7 @@ function buildCandidates(
     page: number,
     text: string,
     boxes: DocumentCandidate["boxes"],
+    scope: DocumentCandidate["scope"],
   ) {
     if (!text.trim()) return;
 
@@ -63,6 +61,7 @@ function buildCandidates(
       page,
       text,
       boxes,
+      scope,
     });
   }
 
@@ -90,13 +89,13 @@ function buildCandidates(
       )
       .map((block) => block.box);
 
-    add(page.page, clause.text, boxes);
+    add(page.page, clause.text, boxes, "clause");
   }
 
   // Also inspect the original extracted pages.
   // Clause extraction alone may miss relevant evidence.
   for (const page of document.pages) {
-    add(page.page, page.text, []);
+    add(page.page, page.text, [], "page");
   }
 
   return candidates;
@@ -141,6 +140,8 @@ function fallbackFinding(
           item.regulation_id,
 
         article_label: item.article_label,
+
+        article_number: item.article_number,
 
         page_start: item.page_start,
 
@@ -288,29 +289,16 @@ ${documentContext}
     },
   ];
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    signal?.throwIfAborted();
-
-    try {
-      const raw = await chatJson(
-        messages,
-        signal,
-        ASSESSMENT_OUTPUT_SCHEMA,
-        {
-          temperature:
-            agentConfig.llm.temperature,
-
-          timeoutMs:
-            agentConfig.llm.timeoutMs,
-
-          maxTokens: 1500,
-        },
-      );
-
+  // Throws TechnicalFailure: a provider problem or an unusable reply is not
+  // evidence about the document.
+  return validatedReply(
+    messages,
+    ASSESSMENT_OUTPUT_SCHEMA,
+    1500,
+    agentConfig.llm.temperature,
+    (reply) => {
       const draft =
-        AssessmentDraftSchema.parse(
-          parseJson(raw),
-        );
+        AssessmentDraftSchema.parse(reply);
 
       const documentIds = [
         ...new Set(
@@ -356,15 +344,15 @@ ${documentContext}
         throw new Error("MISSING_EVIDENCE");
       }
 
+      // The passage the requirement was extracted from is known here, so a
+      // verdict that cites other passages gets it added rather than rejected.
       if (
         substantive &&
         !sourceIds.some(
           (id) => regulationIds.includes(id),
         )
       ) {
-        throw new Error(
-          "MISSING_REQUIREMENT_SOURCE",
-        );
+        regulationIds.push(...sourceIds);
       }
 
       const hasGap =
@@ -392,6 +380,8 @@ ${documentContext}
           text: item.text,
 
           boxes: item.boxes,
+
+          scope: item.scope,
         }));
 
       const regulationEvidence =
@@ -412,6 +402,8 @@ ${documentContext}
               item.regulation_id,
 
             article_label: item.article_label,
+
+            article_number: item.article_number,
 
             page_start: item.page_start,
 
@@ -439,26 +431,17 @@ ${documentContext}
           ? draft.severity
           : null,
 
-        observation: draft.observation,
+        observation: withoutIds(draft.observation),
 
         gap: hasGap
-          ? draft.gap
+          ? draft.gap && withoutIds(draft.gap)
           : null,
 
         document_evidence: documentEvidence,
 
         regulation_evidence: regulationEvidence,
       });
-    } catch {
-      signal?.throwIfAborted();
-
-      // Retry once if the model output is invalid.
-    }
-  }
-
-  return fallbackFinding(
-    task,
-    language,
-    "ASSESSMENT_VALIDATION_FAILED",
+    },
+    signal,
   );
 }

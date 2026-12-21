@@ -1,22 +1,19 @@
 
 import "server-only";
 
+import type { DocumentText } from "../../assistant/documents";
+import { extractedPagesAt, extractedPagesWithPath } from "../../assistant/extracted";
 import { readBlob } from "../../azure/storage";
 import { documentBlob } from "../../requests/store";
-import { extractedPagesWithPath } from "../../assistant/extracted";
-
-import type { DocumentText } from "../../assistant/documents";
+import { agentConfig } from "../config";
 import type {
   DocumentReadiness,
   DocumentType,
 } from "../schemas";
-
 import type {
   ComplianceAgentState,
   ComplianceAgentUpdate,
 } from "../state";
-
-import { agentConfig } from "../config";
 
 interface ValidationResult {
   readiness: DocumentReadiness;
@@ -28,6 +25,8 @@ async function validateDocument(
   requestId: string,
   documentType: DocumentType,
   uploadedCount: number,
+  /** The extraction a readiness file named; otherwise the newest one */
+  pinnedPath?: string,
 ): Promise<ValidationResult> {
   const result = (
     status: DocumentReadiness["status"],
@@ -71,10 +70,12 @@ async function validateDocument(
     }
 
     // Only use validated Databricks extraction.
-    const extracted = await extractedPagesWithPath(
-      requestId,
-      bytes,
-    );
+    const extracted = pinnedPath
+      ? await extractedPagesAt(requestId, pinnedPath)
+      : await extractedPagesWithPath(
+          requestId,
+          bytes,
+        );
 
     if (!extracted) {
       return result(
@@ -144,6 +145,7 @@ export async function validateDocuments(
         request.documents.filter(
           (doc) => doc.slot === type,
         ).length,
+        state.pinned_paths?.[type],
       ),
     ),
   );
@@ -206,6 +208,12 @@ export async function validateDocuments(
     documents,
     document_contents,
     document_paths,
+
+    limitations: results.flatMap((item) =>
+      item.content?.pages.some((page) => "needsReview" in page && page.needsReview)
+        ? [`PAGES_NEED_REVIEW:${item.readiness.document_type}`]
+        : [],
+    ),
 
     status:
       errors.length > 0

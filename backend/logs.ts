@@ -26,6 +26,7 @@ const messages: Record<string, string> = {
   "chatbot.answer.retry": "Answer was cut off or too slow: asking again",
   "chatbot.connection.retry": "Retrying chat model connection",
   "chatbot.connection.failed": "Chat model connection failed",
+  "assessment.reply.failed": "Assessment model reply not used",
 };
 
 function details(fields: Record<string, unknown>): string {

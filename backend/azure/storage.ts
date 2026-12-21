@@ -5,7 +5,9 @@
 // - Request JSON files are stored under raw/requests/{requestId}.json.
 // - Supporting documents are stored under
 //   raw/requests/submitted_documents/{requestId}/.
-// - New regulation PDFs are added under raw/regulations/{group}/.
+// - New regulation PDFs are added under raw/regulations/{group}/, and
+//   uploaded ones can be replaced by a new version or deleted (not the
+//   original regulations).
 // - Never log SAS URLs or tokens. Log error codes only (see `storageError`).
 
 import "server-only";
@@ -340,6 +342,41 @@ export async function readExtractedPages(
   return result?.jsonl ?? null;
 }
 
+/** The newest readiness file the pipeline wrote for a request, or null. */
+export async function readReadinessFile(requestId: string): Promise<string | null> {
+  assertRequestId(requestId);
+  let newest: { name: string; at: number } | null = null;
+
+  for await (const item of client().container.listBlobsFlat({
+    prefix: `${EXTRACTED_ROOT}${requestId}/readiness/`,
+  })) {
+    if (!item.name.endsWith("/request_readiness.json")) continue;
+    const at = item.properties.lastModified.getTime();
+    if (!newest || at > newest.at) newest = { name: item.name, at };
+  }
+
+  if (!newest) return null;
+  const bytes = await client().container.getBlobClient(newest.name).downloadToBuffer();
+  return bytes.toString("utf8");
+}
+
+/** Whether a path is one of this request's validated pages.jsonl files. */
+export function isExtractedPagesPath(requestId: string, path: string) {
+  return (
+    path.startsWith(`${EXTRACTED_ROOT}${requestId}/validated/`) &&
+    path.endsWith("/pages.jsonl") &&
+    !path.split("/").includes("..")
+  );
+}
+
+/** One exact pages.jsonl, as named by a readiness file. */
+export async function readExtractedPagesAt(requestId: string, path: string) {
+  assertRequestId(requestId);
+  if (!isExtractedPagesPath(requestId, path)) throw new Error("Not an extracted pages path");
+  const bytes = await client().container.getBlobClient(path).downloadToBuffer();
+  return bytes.toString("utf8");
+}
+
 /** Deletes a supporting document, not a request JSON record. */
 export async function deleteBlob(path: string) {
   assertInsideDocumentsRoot(path);
@@ -439,18 +476,7 @@ export async function writeNewRegulation(
   body: Buffer,
   sha256: string,
 ) {
-  const [group, name, ...rest] = path
-    .slice(regulationConfig.root.length)
-    .split("/");
-
-  if (
-    !path.startsWith(regulationConfig.root) ||
-    !regulationConfig.groups.some((g) => g === group) ||
-    !/^[^\\]+\.pdf$/.test(name ?? "") ||
-    rest.length > 0
-  ) {
-    throw new Error("Invalid regulation path.");
-  }
+  assertRegulationPath(path);
 
   try {
     await client()
@@ -467,6 +493,58 @@ export async function writeNewRegulation(
   }
 }
 
+/**
+ * Deletes one regulation PDF (raw/regulations/{group}/<name>.pdf). Nothing
+ * else: not a folder, not a file outside raw/regulations/.
+ */
+export async function deleteRegulationBlob(path: string) {
+  assertRegulationPath(path);
+  await client().container.getBlockBlobClient(path).deleteIfExists();
+}
+
+/**
+ * Saves a new version of a regulation PDF at the same path, so the pipeline
+ * treats it as the next version of that file. Only replaces a file that is
+ * there: false if it's gone.
+ */
+export async function replaceRegulation(
+  path: string,
+  body: Buffer,
+  sha256: string,
+) {
+  assertRegulationPath(path);
+
+  try {
+    await client()
+      .container.getBlockBlobClient(path)
+      .uploadData(body, {
+        blobHTTPHeaders: { blobContentType: "application/pdf" },
+        metadata: { sha256 },
+        conditions: { ifMatch: "*" },
+      });
+    return true;
+  } catch (error) {
+    if (statusOf(error) === 404 || statusOf(error) === 412) return false;
+    throw error;
+  }
+}
+
+/** Throws unless the path is raw/regulations/{group}/<name>.pdf. */
+function assertRegulationPath(path: string) {
+  const [group, name, ...rest] = path
+    .slice(regulationConfig.root.length)
+    .split("/");
+
+  if (
+    !path.startsWith(regulationConfig.root) ||
+    !regulationConfig.groups.some((g) => g === group) ||
+    !/^[^\\]+\.pdf$/i.test(name ?? "") ||
+    rest.length > 0
+  ) {
+    throw new Error("Invalid regulation path.");
+  }
+}
+
 /** Safe to log: status and error code only, never URLs or tokens. */
 export function storageError(error: unknown) {
   const e = error as {
@@ -480,4 +558,45 @@ export function storageError(error: unknown) {
 
 function statusOf(error: unknown) {
   return (error as { statusCode?: number })?.statusCode;
+}
+/** Server-owned, immutable output in the configured container. */
+const compliancePath = /^reports\/compliance\/REQ-\d+\/v[1-9]\d*\/[0-9a-f-]{36}\/(?:report\.(?:pdf|json)|responses\/[0-9a-f-]{36}\/(?:recommendations\.pdf|comments\.(?:pdf|png|jpg)))$/i;
+
+function complianceBlob(path: string) {
+  if (!compliancePath.test(path)) throw new Error("INVALID_COMPLIANCE_PATH");
+  return client().container.getBlockBlobClient(path);
+}
+
+export async function readComplianceFile(path: string) {
+  return complianceBlob(path).downloadToBuffer();
+}
+
+export async function complianceFileExists(path: string) {
+  return complianceBlob(path).exists();
+}
+
+/** identity identifies the immutable reviewed content even if freshly rendered PDF bytes differ. */
+export async function writeComplianceFile(path: string, bytes: Buffer, contentType: string, identity: string) {
+  const target = complianceBlob(path);
+  try {
+    const uploaded = await target.uploadData(bytes, {
+      blobHTTPHeaders: { blobContentType: contentType },
+      conditions: { ifNoneMatch: "*" },
+      metadata: { identity },
+    });
+    return uploaded.etag;
+  } catch (error) {
+    if (statusOf(error) !== 409 && statusOf(error) !== 412) throw error;
+    if ((await target.getProperties()).metadata?.identity !== identity)
+      throw new Error("COMPLIANCE_FILE_CONFLICT");
+  }
+}
+export async function matchesComplianceFile(path: string, identity: string) {
+  return (await complianceBlob(path).getProperties()).metadata?.identity === identity;
+}
+
+/** Roll back only the exact file created by an interrupted submission. */
+export async function discardResponseFile(path: string, etag: string) {
+  if (!path.includes("/responses/")) throw new Error("INVALID_RESPONSE_PATH");
+  await complianceBlob(path).deleteIfExists({ conditions: { ifMatch: etag } });
 }

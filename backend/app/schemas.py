@@ -196,6 +196,7 @@ class HealthResponse(BaseModel):
     """Worker status after retrieval resources have initialized."""
 
     status: Literal["ok"] = "ok"
+    compliance_fingerprint: str | None = None
 
 
 class ErrorResponse(BaseModel):

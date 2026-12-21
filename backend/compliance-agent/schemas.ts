@@ -52,6 +52,8 @@ export const DocumentEvidenceSchema = z.object({
       z.number(),
     ])
   ).default([]),
+  // Whether the quote is one extracted clause or the text of a whole page
+  scope: z.enum(["clause", "page"]).optional(),
 });
 
 // Evidence from regulations
@@ -60,10 +62,34 @@ export const RegulationEvidenceSchema = z.object({
   regulation_id: z.string(),
   regulation_title: z.string(),
   article_label: z.string().nullable(),
+  article_number: z.string().nullable().optional(),
   page_start: z.number().int().nullable(),
   page_end: z.number().int().nullable(),
   official_source_url: z.string().nullable(),
   text: z.string().min(1),
+});
+
+// What the second review checks, each on its own
+export const CheckNameSchema = z.enum(["evidence", "requirement", "status", "gap", "severity", "applicability"]);
+
+export const VerificationCheckSchema = z.object({
+  check: CheckNameSchema,
+  result: z.enum(["passed", "failed", "not_run"]),
+  // Why it failed
+  reason: z.string().nullable(),
+});
+
+// What the second review said about a finding's evidence
+export const VerificationSchema = z.object({
+  // skipped: there was no conclusion to verify
+  status: z.enum(["verified", "rejected", "skipped"]),
+  reason_code: z.string().nullable(),
+  // The verifier's own explanation, when it disagreed
+  reason: z.string().nullable(),
+  // Not kept by older versions
+  checks: z.array(VerificationCheckSchema).optional(),
+  // The severity the review disputed; never presented as the finding's own
+  proposed_severity: SeveritySchema.nullable().optional(),
 });
 
 // Individual compliance finding
@@ -78,16 +104,18 @@ export const FindingSchema = z.object({
   gap: z.string().nullable(),
   document_evidence: z.array(DocumentEvidenceSchema),
   regulation_evidence: z.array(RegulationEvidenceSchema),
+  verification: VerificationSchema.optional(),
 });
 
 // Actionable recommendation
 export const RecommendationSchema = z.object({
-  recommendation_id: z.string(),
-  finding_id: z.string(),
-  action: z.string(),
-  rationale: z.string(),
-  priority: SeveritySchema,
-  regulation_chunk_ids: z.array(z.string()).min(1),
+  recommendation_id: z.string().min(1),
+  finding_id: z.string().min(1),
+  action: z.string().trim().min(1),
+  rationale: z.string().trim().min(1),
+  // Null while the gap's severity awaits officer review
+  priority: SeveritySchema.nullable(),
+  regulation_chunk_ids: z.array(z.string().min(1)).min(1),
 });
 
 // Document readiness
@@ -98,8 +126,55 @@ export const DocumentReadinessSchema = z.object({
   reason: z.string().nullable(),
 });
 
+// Request details shown in the report
+export const RequestInfoSchema = z.object({
+  title: z.string(),
+  provider_name: z.string(),
+  request_date: z.string(),
+  submitted_at: z.string().nullable(),
+});
+
+// How a version after the first was produced
+export const MadeBySchema = z.object({
+  mode: z.enum(["selective", "full"]),
+  from_version: z.number().int().positive(),
+  retried: z.number().int().nonnegative(),
+  carried: z.number().int().nonnegative(),
+  // Why a requested selective retry became a full reassessment
+  fallback: z.string().nullable(),
+});
+
+// What an assessment saw, saved with it so a report can be made later
+export const AssessmentContextSchema = z.object({
+  request: RequestInfoSchema.nullable(),
+  documents: z.array(DocumentReadinessSchema),
+  limitations: z.array(z.string()),
+  errors: z.array(z.string()),
+  // What this assessment did not cover
+  coverage: z.object({
+    // Extracted by the retrieval service and discarded as unverifiable
+    rejected_requirements: z.array(z.string()),
+    document_issues: z.array(z.object({ document_type: DocumentTypeSchema, issues: z.array(z.string()) })),
+    // Accepted requirements that could not be assessed
+    not_assessed: z.array(z.object({
+      requirement_id: z.string(),
+      requirement: z.string(),
+      document_type: DocumentTypeSchema.nullable(),
+      reason: z.string(),
+    })),
+  }).optional(),
+  // The failed tasks of a partial assessment; validated by retry-state.ts
+  retry: z.looseObject({ tasks: z.array(z.unknown()) }).optional(),
+  made_by: MadeBySchema.optional(),
+});
+
 // Final report
 export const ComplianceReportSchema = z.object({
+  request: RequestInfoSchema.nullable(),
+  statistics_summary: z.string(),
+  // Who wrote the executive summary, and why the LLM one wasn't used
+  summary_source: z.enum(["llm", "deterministic"]),
+  summary_error: z.string().nullable(),
   schema_version: z.literal("1.0"),
   report_id: z.string(),
   request_id: z.string(),
@@ -111,6 +186,10 @@ export const ComplianceReportSchema = z.object({
   findings: z.array(FindingSchema),
   recommendations: z.array(RecommendationSchema),
   limitations: z.array(z.string()),
+  // What was not covered, and whether this is a draft of a partial assessment
+  coverage: AssessmentContextSchema.shape.coverage,
+  incomplete: z.boolean().optional(),
+  made_by: MadeBySchema.optional(),
 });
 
 // TypeScript types
@@ -120,3 +199,33 @@ export type DocumentReadiness = z.infer<typeof DocumentReadinessSchema>;
 export type Finding = z.infer<typeof FindingSchema>;
 export type Recommendation = z.infer<typeof RecommendationSchema>;
 export type ComplianceReport = z.infer<typeof ComplianceReportSchema>;
+export type RequestInfo = z.infer<typeof RequestInfoSchema>;
+export type AssessmentContext = z.infer<typeof AssessmentContextSchema>;
+export type MadeBy = z.infer<typeof MadeBySchema>;
+export type NotAssessed = NonNullable<AssessmentContext["coverage"]>["not_assessed"][number];
+
+/** A confirmed gap whose severity the review disputed. */
+export function needsSeverityReview(finding: Finding): boolean {
+  return (finding.status === "non_compliant" || finding.status === "partially_compliant")
+    && finding.severity === null
+    && finding.verification?.reason_code === "SEVERITY_DISAGREEMENT";
+}
+
+// Undecided severities come right after high, so they are not buried.
+const SEVERITY_ORDER = { high: 0, review: 1, medium: 2, low: 3 };
+
+/** Every finding with an identified gap, most severe first. */
+export function gapsBySeverity(findings: Finding[]): Finding[] {
+  return findings
+    .filter((finding) => finding.status === "non_compliant" || finding.status === "partially_compliant")
+    .sort((a, b) => SEVERITY_ORDER[a.severity ?? "review"] - SEVERITY_ORDER[b.severity ?? "review"]);
+}
+
+/** Drops the internal citation IDs a model sometimes writes into its prose. */
+export function withoutIds(text: string): string {
+  const id = String.raw`(?:CH-[0-9a-f]{8,}|D-\d+)`;
+  return text
+    // "(D-4)" or "[CH-…, D-2]", brackets and all
+    .replace(new RegExp(String.raw`\s*[(\[（]\s*${id}(?:\s*[,،]\s*${id})*\s*[)\]）]`, "g"), "")
+    .replace(/\s*\bCH-[0-9a-f]{8,}\b/g, "");
+}

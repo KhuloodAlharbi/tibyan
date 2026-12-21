@@ -3,7 +3,7 @@
 // and continuation handling stay here.
 import "server-only";
 
-import { query } from "@backend/db";
+import { query } from "../db";
 import { z } from "zod";
 
 import { logEvent } from "../logs";
@@ -315,6 +315,18 @@ function storedFile(row: Row) {
   if (!path) return null;
   if (!name || name.includes("/") || !/\.pdf$/i.test(name)) return path;
   return `${path.slice(0, path.lastIndexOf("/") + 1)}${name}`;
+}
+
+/** Each passage's PDF and where to highlight it, for passages saved without them. */
+export async function chunkLayouts(chunkIds: string[]) {
+  if (chunkIds.length === 0) return new Map<string, { file: string | null; regions: PdfRegion[] }>();
+  const rows = await query<Row>(
+    `SELECT ${COLUMNS} FROM rag.regulation_chunks WHERE chunk_id = ANY($1::text[])`,
+    [chunkIds],
+  );
+  return new Map(
+    rows.map((row) => [row.chunk_id, { file: storedFile(row), regions: toRegions(row.block_refs) }]),
+  );
 }
 
 /** "...as follows:" with the list in the next chunk */

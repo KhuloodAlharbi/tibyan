@@ -35,7 +35,9 @@ def get_llm_client() -> ChatOpenAI:
     from langchain_openai import ChatOpenAI
 
     settings = get_llm_settings()
-    return ChatOpenAI(model=settings.model, api_key=settings.api_key)
+    return ChatOpenAI(
+        model=settings.model, api_key=settings.api_key, base_url=settings.base_url
+    )
 
 
 def ask(

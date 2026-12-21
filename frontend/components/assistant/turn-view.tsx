@@ -18,12 +18,15 @@ export function TurnView({
   selected,
   onSelect,
   onRetry,
+  version,
 }: {
   turn: Turn;
   selected: Marker | null;
   onSelect: (marker: Marker) => void;
   /** Only the last question can be asked again */
   onRetry?: () => void;
+  /** The analysis version the question was about */
+  version?: number;
 }) {
   const t = useTranslations("assistant.answer");
   const locale = useLocale();
@@ -48,6 +51,11 @@ export function TurnView({
         <h3 dir="auto" className="font-medium whitespace-pre-line">
           {turn.question}
         </h3>
+        {version !== undefined && (
+          <p className="text-muted-foreground text-xs">
+            {t("aboutVersion", { version })}
+          </p>
+        )}
         {turn.documents.length > 0 && (
           <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
             <FileText className="mt-px size-3.5 shrink-0" aria-hidden />
