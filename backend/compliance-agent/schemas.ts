@@ -82,12 +82,12 @@ export const FindingSchema = z.object({
 
 // Actionable recommendation
 export const RecommendationSchema = z.object({
-  recommendation_id: z.string(),
-  finding_id: z.string(),
-  action: z.string(),
-  rationale: z.string(),
+  recommendation_id: z.string().min(1),
+  finding_id: z.string().min(1),
+  action: z.string().trim().min(1),
+  rationale: z.string().trim().min(1),
   priority: SeveritySchema,
-  regulation_chunk_ids: z.array(z.string()).min(1),
+  regulation_chunk_ids: z.array(z.string().min(1)).min(1),
 });
 
 // Document readiness

@@ -268,7 +268,7 @@ export async function validateFindings(
     }
 
     return {
-      status: "generating_recommendations",
+      status: "generating_report",
     };
   } catch {
     return {

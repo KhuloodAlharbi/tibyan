@@ -17,6 +17,7 @@ import { AgentInputSchema } from "./schemas";
 import { AgentState } from "./state";
 
 import { loadRequest } from "./nodes/load-request";
+import { generateReport } from "./nodes/generate-report";
 
 import {
   validateDocuments,
@@ -68,6 +69,7 @@ export const complianceAgentGraph =
        validateFindings,
   )
 
+    .addNode("generate_report", generateReport)
     .addNode(
       "finish",
       finish,
@@ -110,10 +112,11 @@ export const complianceAgentGraph =
           : "finish",
    )
 
-    .addEdge(
-       "validate_findings",
-       "finish",
-   )
+    .addConditionalEdges(
+      "validate_findings",
+      (state) => state.status === "generating_report" ? "generate_report" : "finish",
+    )
+    .addEdge("generate_report", "finish")
 
     .addEdge(
       "finish",

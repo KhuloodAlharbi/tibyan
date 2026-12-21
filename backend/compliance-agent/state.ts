@@ -90,6 +90,12 @@ export const AgentState = Annotation.Root({
     default: () => null,
   }),
 
+  // PDF bytes for the storage layer, available when report rendering succeeds.
+  report_pdf: Annotation<Uint8Array | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
+
   // Analysis limitations
   limitations: Annotation<string[]>({
     reducer: (previous, next) => [...previous, ...next],
