@@ -41,7 +41,7 @@ export function RequestsTable({
 
   return (
     <section className="bg-card border-border overflow-hidden rounded-2xl border">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[44rem] text-sm">
           <caption className="sr-only">{t("caption")}</caption>
           <thead className="bg-muted text-muted-foreground text-xs font-semibold tracking-wide uppercase">

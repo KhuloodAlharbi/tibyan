@@ -1,192 +1,122 @@
 "use client";
 
-import type { RegulationOption } from "@backend/assistant/types";
-import { Check, Pencil, SquarePen, Trash2 } from "lucide-react";
+import { Check, Pencil, Search, SquarePen, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
-import { AUTH_PRIMARY } from "@/components/auth/auth-ui";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Link } from "@/i18n/navigation";
 import type { Conversation } from "@/lib/assistant/types";
 import type { useConversations } from "@/lib/assistant/use-conversations";
+import { formatDate } from "@/lib/format";
+import { matches } from "@/lib/plain-text";
 import { cn } from "@/lib/utils";
 
-export interface RequestOption {
-  id: string;
-  title: string;
-}
+type Group = "today" | "yesterday" | "week" | "older";
+const GROUPS: Group[] = ["today", "yesterday", "week", "older"];
+const DAY = 86_400_000;
 
-const NO_REQUEST = "none";
+/** Which heading a chat goes under, by the day in Riyadh. */
+function groupOf({ updatedAt }: Conversation, now: number): Group {
+  if (!updatedAt) return "today";
+  const day = (time: number) => formatDate("en-CA", time);
+  const then = Date.parse(updatedAt);
+  if (day(then) === day(now)) return "today";
+  if (day(then) === day(now - DAY)) return "yesterday";
+  return now - then < 7 * DAY ? "week" : "older";
+}
 
 export function ConversationSidebar({
   chat,
-  requests,
-  regulations,
   onPick,
-  onRequest,
 }: {
   chat: ReturnType<typeof useConversations>;
-  requests: RequestOption[];
-  regulations: RegulationOption[];
   /** After opening a conversation (closes the panel on small screens) */
   onPick: () => void;
-  onRequest: (requestId: string | null) => void;
 }) {
   const t = useTranslations("assistant.sidebar");
   const id = useId();
+  const [search, setSearch] = useState("");
+  const [now] = useState(() => Date.now());
   const { active } = chat;
-  const chosen = active.regulationIds;
+  // The empty chat is what the "new" button opens, so it isn't listed.
+  const found = chat.conversations.filter(
+    (c) =>
+      (c.firstQuestion || c.kind === "compliance") &&
+      matches(
+        [c.name, c.firstQuestion, c.requestId, c.requestTitle].join(" "),
+        search,
+      ),
+  );
 
   return (
-    <div className="flex flex-col gap-7 p-4">
-      <section aria-labelledby={`${id}-chats`} className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 id={`${id}-chats`} className="font-semibold">
-            {t("conversations")}
-          </h2>
-          <Button
-            size="icon"
-            aria-label={t("new")}
-            className={AUTH_PRIMARY}
-            onClick={() => {
-              chat.create();
-              onPick();
-            }}
-          >
-            <SquarePen aria-hidden />
-          </Button>
-        </div>
-        <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-          {chat.conversations.map((conversation) => (
-            <ConversationRow
-              key={conversation.id}
-              conversation={conversation}
-              active={conversation.id === active.id}
-              locked={Boolean(
-                conversation.turns?.some((x) => x.status === "streaming"),
-              )}
-              onOpen={() => {
-                chat.open(conversation);
-                onPick();
-              }}
-              onRename={(name) => chat.rename(conversation, name)}
-              onRemove={() => chat.remove(conversation)}
-            />
-          ))}
-        </ul>
-      </section>
-
-      {/* A compliance conversation is about its own request. */}
-      {active.kind === "general" && (
-        <>
-      <section className="flex flex-col gap-2 border-t pt-5">
-        <h2 id={`${id}-request`} className="text-sm font-semibold">
-          {t("request")}
-        </h2>
-        <Select
-          value={active.requestId ?? NO_REQUEST}
-          disabled={chat.busy}
-          onValueChange={(value) =>
-            onRequest(value === NO_REQUEST ? null : value)
-          }
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-col gap-3 p-4 pb-3">
+        <Button
+          size="lg"
+          className="bg-brand text-brand-foreground hover:bg-brand/85 h-11 w-full rounded-xl bg-none font-semibold shadow-none"
+          onClick={() => {
+            chat.create();
+            onPick();
+          }}
         >
-          <SelectTrigger aria-labelledby={`${id}-request`}>
-            <span className="truncate">
-              <SelectValue />
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_REQUEST}>{t("noRequest")}</SelectItem>
-            {requests.map((request) => (
-              <SelectItem key={request.id} value={request.id}>
-                <bdi dir="ltr">{request.id}</bdi>
-                {request.title && (
-                  <>
-                    {" · "}
-                    <bdi>{request.title}</bdi>
-                  </>
-                )}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </section>
-
-      <section
-        aria-labelledby={`${id}-regulations`}
-        className="flex flex-col gap-3 border-t pt-5"
-      >
-        <h2 id={`${id}-regulations`} className="text-sm font-semibold">
-          {t("regulations")}
-        </h2>
-        <div
-          role="group"
-          aria-labelledby={`${id}-regulations`}
-          className="bg-secondary grid grid-cols-2 gap-1 rounded-lg p-1"
-        >
-          {[
-            { on: chosen === null, label: t("searchAll"), next: null },
-            { on: chosen !== null, label: t("searchSome"), next: chosen ?? [] },
-          ].map(({ on, label, next }) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={on}
-              disabled={regulations.length === 0}
-              onClick={() => chat.setScope({ regulationIds: next })}
-              className={cn(
-                "focus-visible:ring-ring/40 min-h-9 cursor-pointer rounded-md px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] disabled:cursor-default",
-                on
-                  ? "bg-brand-teal text-brand-navy shadow-xs"
-                  : "text-muted-foreground enabled:hover:text-foreground disabled:opacity-60",
-              )}
-            >
-              {label}
-            </button>
-          ))}
+          <SquarePen aria-hidden />
+          {t("new")}
+        </Button>
+        <div className="relative">
+          <Search
+            className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+            aria-hidden
+          />
+          <Input
+            type="search"
+            aria-label={t("search")}
+            placeholder={t("search")}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="ps-9"
+          />
         </div>
-        {chosen !== null && (
-          <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-            {regulations.map((regulation) => (
-              <li key={regulation.id}>
-                <label className="hover:bg-muted flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-2 text-sm leading-5">
-                  <Checkbox
-                    className="mt-0.5"
-                    checked={chosen.includes(regulation.id)}
-                    onCheckedChange={(checked) =>
-                      chat.setScope({
-                        regulationIds:
-                          checked === true
-                            ? [...chosen, regulation.id]
-                            : chosen.filter((x) => x !== regulation.id),
-                      })
-                    }
-                  />
-                  <bdi>{regulation.title}</bdi>
-                </label>
-              </li>
-            ))}
-          </ul>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2 pt-1 pb-4">
+        {found.length === 0 && (
+          <p className="text-muted-foreground px-3 text-sm">
+            {search ? t("noMatch") : t("empty")}
+          </p>
         )}
-        <Link
-          href="/officer/regulations"
-          className="text-compliant-foreground focus-visible:ring-ring/40 self-start rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
-        >
-          {t("upload")}
-        </Link>
-      </section>
-        </>
-      )}
+        {GROUPS.map((group) => {
+          const rows = found.filter((c) => groupOf(c, now) === group);
+          if (rows.length === 0) return null;
+          return (
+            <section key={group} aria-labelledby={`${id}-${group}`}>
+              <h2
+                id={`${id}-${group}`}
+                className="text-muted-foreground px-3 pb-1.5 text-xs font-medium"
+              >
+                {t(`groups.${group}`)}
+              </h2>
+              <ul className="flex flex-col gap-0.5">
+                {rows.map((conversation) => (
+                  <ConversationRow
+                    key={conversation.id}
+                    conversation={conversation}
+                    active={conversation.id === active.id}
+                    locked={Boolean(
+                      conversation.turns?.some((x) => x.status === "streaming"),
+                    )}
+                    onOpen={() => {
+                      chat.open(conversation);
+                      onPick();
+                    }}
+                    onRename={(name) => chat.rename(conversation, name)}
+                    onRemove={() => chat.remove(conversation)}
+                  />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -258,7 +188,7 @@ function ConversationRow({
     <li
       className={cn(
         "flex items-center rounded-lg pe-1 transition-colors",
-        active ? "bg-secondary" : "hover:bg-muted",
+        active ? "bg-compliant-tint" : "hover:bg-muted",
       )}
     >
       <button
@@ -267,7 +197,7 @@ function ConversationRow({
         onClick={onOpen}
         className={cn(
           "focus-visible:ring-ring/40 flex min-h-10 min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-lg px-3 py-1.5 text-start text-sm outline-none focus-visible:ring-[3px]",
-          active ? "font-semibold" : "text-muted-foreground",
+          active && "font-semibold",
         )}
       >
         <span className="flex w-full items-center gap-2">
@@ -276,7 +206,9 @@ function ConversationRow({
               <span className="sr-only">{t("unread")}</span>
             </span>
           )}
-          <bdi className="block min-w-0 flex-1 truncate">{title}</bdi>
+          <bdi className="block min-w-0 flex-1 truncate text-left rtl:text-right">
+            {title}
+          </bdi>
         </span>
         {conversation.requestId && (
           <bdi

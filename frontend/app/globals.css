@@ -151,7 +151,10 @@
 /* ------------------------------------------------------------------ */
 /* Navy sections (hero, final CTA, auth panel): tokens flip for navy    */
 /* ------------------------------------------------------------------ */
-.section-navy {
+/* The portal bar is see-through, so on pages with a navy top (data-navy-top)
+   it needs the navy tokens too. */
+.section-navy,
+.portal:has([data-navy-top]) .portal-bar {
   --background: var(--tb-navy);
   --foreground: var(--tb-on-navy);
   --card: rgb(255 255 255 / 0.04);
@@ -559,6 +562,18 @@
 @keyframes tb-turn {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Chart marks growing from their baseline */
+@keyframes tb-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes tb-grow-x {
+  from {
+    transform: scaleX(0);
   }
 }
 

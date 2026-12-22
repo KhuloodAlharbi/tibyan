@@ -76,3 +76,63 @@ export function latestDecisions(limit: number) {
     [limit],
   );
 }
+
+export interface PeriodTotals {
+  received: number;
+  decided: number;
+  questions: number;
+}
+
+/** Totals for the last `days` days, and for the same number of days before. */
+export async function periodTotals(days: number) {
+  const rows = await query<PeriodTotals & { current: boolean }>(
+    `WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Riyadh')::date AS day),
+     events AS (
+       SELECT 'received' AS kind, submitted_at AS at FROM requests
+       UNION ALL SELECT 'decided', decided_at FROM request_decisions
+       UNION ALL SELECT 'questions', created_at FROM chat_messages
+     ),
+     aged AS (
+       SELECT kind, today.day - (at AT TIME ZONE 'Asia/Riyadh')::date AS age
+       FROM events, today WHERE at IS NOT NULL
+     )
+     SELECT age < $1::int AS current,
+       count(*) FILTER (WHERE kind = 'received')::int AS received,
+       count(*) FILTER (WHERE kind = 'decided')::int AS decided,
+       count(*) FILTER (WHERE kind = 'questions')::int AS questions
+     FROM aged WHERE age >= 0 AND age < 2 * $1::int GROUP BY 1`,
+    [days],
+  );
+  const none = { received: 0, decided: 0, questions: 0 };
+  return {
+    current: rows.find((r) => r.current) ?? none,
+    previous: rows.find((r) => !r.current) ?? none,
+  };
+}
+
+/** Findings of the latest finished AI assessment of each request, counted. */
+export async function assessmentFindings() {
+  const [requests, findings] = await Promise.all([
+    query<{ id: string }>(
+      `SELECT DISTINCT request_id AS id FROM compliance_analysis
+       WHERE analysis_status = 'completed'`,
+    ),
+    query<{
+      status: string;
+      severity: string | null;
+      document: string;
+      count: number;
+    }>(
+      `WITH latest AS (
+         SELECT DISTINCT ON (request_id) findings FROM compliance_analysis
+         WHERE analysis_status = 'completed'
+         ORDER BY request_id, analysis_version DESC
+       )
+       SELECT f ->> 'status' AS status, f ->> 'severity' AS severity,
+              f ->> 'document_type' AS document, count(*)::int AS count
+       FROM latest CROSS JOIN jsonb_array_elements(findings) f
+       GROUP BY 1, 2, 3`,
+    ),
+  ]);
+  return { requests: requests.map((r) => r.id), findings };
+}

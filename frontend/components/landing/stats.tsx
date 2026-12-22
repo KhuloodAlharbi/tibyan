@@ -8,7 +8,7 @@ import { formatNumber } from "@/lib/format";
 const STATS = [
   { key: "cited", value: 1, percent: true },
   { key: "aiDecisions", value: 0 },
-  { key: "requestTypes", value: 2 },
+  { key: "documents", value: 4 },
   { key: "roles", value: 2 },
 ] as const;
 

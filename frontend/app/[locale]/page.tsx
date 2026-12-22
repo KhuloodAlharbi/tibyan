@@ -1,5 +1,6 @@
 import { setRequestLocale } from "next-intl/server";
 
+import { DataPattern } from "@/components/brand/elements";
 import { Cta } from "@/components/landing/cta";
 import { Faq } from "@/components/landing/faq";
 import { Features } from "@/components/landing/features";
@@ -21,9 +22,17 @@ export default async function Home({
   return (
     <main className="bg-background text-foreground min-h-screen w-full">
       <Navbar />
-      <Hero />
-      <Regulations />
-      <Roles />
+      {/* One background behind both parts, so no edge shows between them */}
+      <div className="section-navy relative overflow-hidden">
+        <DataPattern
+          tone="navy"
+          background
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+        <Hero />
+        <Regulations />
+        <Roles />
+      </div>
       <Features />
       <Stats />
       <Faq />

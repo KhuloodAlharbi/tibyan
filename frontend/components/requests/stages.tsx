@@ -8,7 +8,7 @@ import {
   Revision,
 } from "@/components/brand/elements";
 import type { RequestStatus } from "@/components/brand/status-badge";
-import { formatNumber } from "@/lib/format";
+import { Ticker } from "@/components/dashboard/live";
 import { cn } from "@/lib/utils";
 
 /** The statuses a submitted request can have, in order. */
@@ -75,7 +75,7 @@ export function StageCount({
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="text-2xl leading-7 font-semibold tabular-nums">
-          {formatNumber(locale, count)}
+          <Ticker value={count} locale={locale} />
         </span>
         <span className="text-muted-foreground text-sm">{label}</span>
       </span>

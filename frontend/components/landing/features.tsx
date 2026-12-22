@@ -22,10 +22,10 @@ type Icon = ComponentType<{ className?: string; label?: string | null }>;
 
 // Icons are decorative: each title already says the same thing.
 const ITEMS: { key: string; Icon: Icon }[] = [
-  { key: "preAssessment", Icon: AiCheck },
+  { key: "assessment", Icon: AiCheck },
   { key: "cited", Icon: Source },
-  { key: "fixFlags", Icon: Revision },
-  { key: "hosting", Icon: Request },
+  { key: "follow", Icon: Revision },
+  { key: "documents", Icon: Request },
   { key: "officerDecides", Icon: Decision },
   { key: "analytics", Icon: Analytics },
 ];

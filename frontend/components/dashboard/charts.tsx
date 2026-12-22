@@ -134,10 +134,13 @@ export function DayColumns({
                       key={n}
                       aria-hidden
                       className={cn(
-                        "w-full max-w-5 rounded-t-[4px]",
+                        "w-full max-w-5 origin-bottom rounded-t-[4px] motion-safe:animate-[tb-grow-y_600ms_cubic-bezier(0.2,0.7,0.2,1)_backwards]",
                         series[n].color,
                       )}
-                      style={{ height: `${(value / top) * 100}%` }}
+                      style={{
+                        height: `${(value / top) * 100}%`,
+                        animationDelay: `${i * 18}ms`,
+                      }}
                     />
                   ))}
                   <span
@@ -194,12 +197,61 @@ export function Bars({
           </span>
           <span aria-hidden className="bg-muted h-2 rounded-e-[4px]">
             <span
-              className="bg-brand-navy block h-full rounded-e-[4px]"
+              className="bg-brand-navy block h-full origin-left rounded-e-[4px] motion-safe:animate-[tb-grow-x_600ms_cubic-bezier(0.2,0.7,0.2,1)_backwards] rtl:origin-right"
               style={{ width: `${(item.value / top) * 100}%` }}
             />
           </span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Parts of a whole in one bar. Each part is also named and counted. */
+export function SplitBar({
+  items,
+  format,
+}: {
+  items: {
+    key: string;
+    label: string;
+    value: number;
+    color: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }[];
+  format: (value: number) => string;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div
+        aria-hidden
+        className="flex h-4 origin-left gap-0.5 overflow-hidden rounded-md motion-safe:animate-[tb-grow-x_600ms_cubic-bezier(0.2,0.7,0.2,1)_backwards] rtl:origin-right"
+      >
+        {items
+          .filter((item) => item.value > 0)
+          .map((item) => (
+            <span
+              key={item.key}
+              className={cn("min-w-1", item.color)}
+              style={{ flexGrow: item.value, flexBasis: 0 }}
+            />
+          ))}
+      </div>
+      <ul className="grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-2">
+        {items.map((item) => (
+          <li key={item.key} className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className={cn("size-2.5 shrink-0 rounded-xs", item.color)}
+            />
+            <item.Icon className="text-muted-foreground size-4 shrink-0" />
+            <span className="min-w-0 flex-1">{item.label}</span>
+            <span className="font-semibold tabular-nums">
+              {format(item.value)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

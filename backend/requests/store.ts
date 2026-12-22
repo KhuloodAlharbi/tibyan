@@ -131,6 +131,16 @@ export async function listRequests(): Promise<RequestSummary[]> {
   return items.sort((a, b) => b.updatedAt - a.updatedAt).map((i) => i.summary);
 }
 
+/** How many requests have no decision yet. */
+export async function countWaiting() {
+  const [row] = await query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM requests
+     WHERE request_status::text <> ALL($1::text[])`,
+    [Object.values(DB_STATUS)],
+  );
+  return row.count;
+}
+
 // Document slots in the order the form shows them.
 const SLOT_ORDER: string[] = requestConfig.requiredDocuments.map(
   (d) => requestConfig.storage.blobNames[d],

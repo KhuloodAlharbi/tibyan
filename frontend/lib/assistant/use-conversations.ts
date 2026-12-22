@@ -64,7 +64,12 @@ export function useConversations(
 ) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     newConversation(),
-    ...saved.map((chat) => ({ ...chat, turns: null })),
+    ...saved.map((chat) => ({
+      ...chat,
+      // An empty list would search nothing: it means all of them.
+      regulationIds: chat.regulationIds?.length ? chat.regulationIds : null,
+      turns: null,
+    })),
   ]);
   const [activeId, setActiveId] = useState(conversations[0].id);
   const [problem, setProblem] = useState<"load" | "save" | null>(null);
@@ -141,6 +146,7 @@ export function useConversations(
       update(chat.id, (c) => ({
         ...c,
         firstQuestion: c.firstQuestion ?? question,
+        updatedAt: next.askedAt.toISOString(),
         turns: [...before, next],
       }));
     };

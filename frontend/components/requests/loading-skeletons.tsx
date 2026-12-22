@@ -40,7 +40,7 @@ export function RequestDetailSkeleton() {
     <div
       role="status"
       aria-label={t("loading")}
-      className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-8"
+      className="mx-auto flex max-w-5xl flex-col gap-6 px-4 pt-3 pb-8 sm:px-8"
     >
       <Bar className="h-4 w-28" />
       <div className="flex flex-col gap-3">

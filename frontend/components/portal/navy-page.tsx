@@ -18,7 +18,7 @@ export function NavyPage({
   children: React.ReactNode;
 }) {
   return (
-    <div className="relative min-h-full">
+    <div data-navy-top className="relative -mt-16 min-h-svh pt-16">
       <div
         aria-hidden
         className="section-navy pointer-events-none absolute inset-0 overflow-hidden"
@@ -31,7 +31,7 @@ export function NavyPage({
         <Glow variant="center" />
       </div>
       <header className="section-navy relative bg-transparent!">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 py-10 sm:px-8">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 pt-3 pb-6 sm:px-8">
           <div className="flex flex-col gap-2">
             <h1 className="tb-headline text-3xl font-semibold sm:text-4xl">
               {title}

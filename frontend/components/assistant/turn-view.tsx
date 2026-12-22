@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Copy, FileText, RotateCcw } from "lucide-react";
+import type { AssistantSource } from "@backend/assistant/types";
+import { BookOpen, Check, Copy, FileText, RotateCcw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -45,9 +46,9 @@ export function TurnView({
   }
 
   return (
-    <article className="flex flex-col gap-4">
+    <article className="animate-in fade-in slide-in-from-bottom-3 flex flex-col gap-4 duration-500 ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:animate-none">
       {/* The question sits on the right in both languages, as in chat apps. */}
-      <div className="section-light bg-info-tint ml-auto flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-sm px-4 py-3">
+      <div className="ml-auto flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-sm bg-white/10 px-4 py-3">
         <h3 dir="auto" className="font-medium whitespace-pre-line">
           {turn.question}
         </h3>
@@ -88,7 +89,7 @@ export function TurnView({
       {(turn.text || streaming) && (
         <div
           aria-busy={streaming}
-          className="section-light bg-card rounded-2xl border px-5 py-5 shadow-sm"
+          className="section-light bg-card overflow-hidden rounded-2xl border px-5 py-5 shadow-lg @3xl:px-6"
         >
           {turn.text ? (
             <AnswerText
@@ -108,6 +109,12 @@ export function TurnView({
               <ReviewRunning className="h-auto w-24" label={null} />
               {turn.sources.length > 0 ? t("writing") : t("searching")}
             </div>
+          )}
+          {turn.text && !streaming && turn.sources.length > 0 && (
+            <BasedOn
+              sources={turn.sources}
+              onSelect={(index) => onSelect({ kind: "source", index })}
+            />
           )}
         </div>
       )}
@@ -142,5 +149,43 @@ export function TurnView({
         </div>
       )}
     </article>
+  );
+}
+
+/** The regulations behind the answer, each named once. */
+function BasedOn({
+  sources,
+  onSelect,
+}: {
+  sources: AssistantSource[];
+  onSelect: (index: number) => void;
+}) {
+  const t = useTranslations("assistant.answer");
+  const first = new Map<string, number>();
+  sources.forEach((source, index) => {
+    const title = source.regulation_title_ar || source.regulation_id;
+    if (!first.has(title)) first.set(title, index);
+  });
+
+  return (
+    <div className="mt-5 flex flex-col gap-2.5 border-t pt-4">
+      <h4 className="text-muted-foreground text-xs font-medium">
+        {t("basedOn")}
+      </h4>
+      <ul className="flex flex-wrap gap-2">
+        {[...first].map(([title, index]) => (
+          <li key={title} className="max-w-full">
+            <button
+              type="button"
+              onClick={() => onSelect(index)}
+              className="bg-secondary hover:bg-compliant-tint hover:text-compliant-foreground focus-visible:ring-ring/40 flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px]"
+            >
+              <BookOpen className="size-3.5 shrink-0" aria-hidden />
+              <bdi className="truncate">{title}</bdi>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

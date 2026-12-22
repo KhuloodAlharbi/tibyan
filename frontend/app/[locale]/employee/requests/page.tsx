@@ -4,8 +4,10 @@ import { connection } from "next/server";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Suspense } from "react";
 
+import { DataPattern } from "@/components/brand/elements";
 import { RequestsTableSkeleton } from "@/components/requests/loading-skeletons";
 import { RequestsTable } from "@/components/requests/requests-table";
+import Glow from "@/components/ui/glow";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -20,18 +22,33 @@ export default async function Page({ params }: Props) {
   setRequestLocale(locale);
   const t = await getTranslations("requests.list");
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          {t("title")}
-        </h1>
-        <p className="text-muted-foreground">{t("description")}</p>
+    <>
+      <header
+        data-navy-top
+        className="section-navy relative -mt-16 overflow-hidden pt-16"
+      >
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          <DataPattern
+            tone="navy"
+            background
+            className="absolute inset-0 h-full w-full"
+          />
+          <Glow variant="center" />
+        </div>
+        <div className="relative mx-auto flex max-w-6xl flex-col gap-2 px-4 pt-3 pb-7 sm:px-8">
+          <h1 className="tb-headline text-3xl font-semibold sm:text-4xl">
+            {t("title")}
+          </h1>
+          <p className="text-muted-foreground">{t("description")}</p>
+        </div>
       </header>
-      {/* The title shows at once; the table fills in when the data arrives. */}
-      <Suspense fallback={<RequestsTableSkeleton />}>
-        <Requests />
-      </Suspense>
-    </div>
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pt-6 pb-8 sm:px-8">
+        {/* The title shows at once; the table fills in when the data arrives. */}
+        <Suspense fallback={<RequestsTableSkeleton />}>
+          <Requests />
+        </Suspense>
+      </div>
+    </>
   );
 }
 

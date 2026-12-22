@@ -1,7 +1,7 @@
 import { ArrowRightIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Assessment, DataPattern } from "@/components/brand/elements";
+import { Assessment } from "@/components/brand/elements";
 import { DisplayHeading } from "@/components/typography/arabic-display";
 import Glow from "@/components/ui/glow";
 import { LinkButton } from "@/components/ui/link-button";
@@ -19,15 +19,10 @@ export function Hero({ className }: { className?: string }) {
       id="top"
       className={cn(
         // Fills the first screen; top padding clears the fixed navbar
-        "section-navy relative flex min-h-svh flex-col overflow-hidden border-b-0 pt-28 pb-0 sm:pt-30 sm:pb-0 md:pt-32 md:pb-0",
+        "relative flex min-h-svh flex-col border-b-0 pt-28 pb-0 sm:pt-30 sm:pb-0 md:pt-32 md:pb-0",
         className,
       )}
     >
-      <DataPattern
-        tone="navy"
-        className="fade-bottom pointer-events-none absolute inset-0 h-full w-full"
-        background
-      />
       <div className="max-w-container relative mx-auto flex w-full flex-1 flex-col">
         <div className="flex flex-1 flex-col items-center gap-5 text-center sm:gap-6">
           <DisplayHeading

@@ -1,17 +1,26 @@
 import {
+  assessmentFindings,
   averageDecisionHours,
   citedRegulations,
   dailyCounts,
   latestDecisions,
+  periodTotals,
 } from "@backend/requests/dashboard";
 import { listRequests, toStage } from "@backend/requests/store";
+import { Check, CircleHelp, Minus, TriangleAlert, X } from "lucide-react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { ReviewRunning } from "@/components/brand/elements";
 import { StatusBadge } from "@/components/brand/status-badge";
-import { Bars, ChartCard, DayColumns } from "@/components/dashboard/charts";
+import {
+  Bars,
+  ChartCard,
+  DayColumns,
+  SplitBar,
+} from "@/components/dashboard/charts";
+import { LiveLabel, Ticker } from "@/components/dashboard/live";
 import { NavyPage } from "@/components/portal/navy-page";
 import { StageCount, STAGES } from "@/components/requests/stages";
 import { Link } from "@/i18n/navigation";
@@ -33,6 +42,21 @@ const WAITS = [
   { key: "upTo10", from: 6, to: 10 },
   { key: "over10", from: 11, to: Infinity },
 ] as const;
+// What an AI finding can say, best first
+const RESULTS = [
+  { key: "compliant", color: "bg-compliant", Icon: Check },
+  { key: "partially_compliant", color: "bg-review", Icon: TriangleAlert },
+  { key: "non_compliant", color: "bg-noncompliant", Icon: X },
+  { key: "insufficient_evidence", color: "bg-brand-navy", Icon: CircleHelp },
+  { key: "not_applicable", color: "bg-border", Icon: Minus },
+] as const;
+const PRIORITIES = ["high", "medium", "low"] as const;
+const DOCUMENTS = [
+  { type: "contract", key: "contract" },
+  { type: "risk_assessment", key: "riskAssessment" },
+  { type: "commercial_registration", key: "commercialRegistration" },
+  { type: "practice_license", key: "practiceLicense" },
+] as const;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
@@ -45,17 +69,22 @@ export default async function Page({ params, searchParams }: Props) {
   setRequestLocale(locale);
   const t = await getTranslations("officer.dashboard");
   const status = await getTranslations("status");
+  const result = await getTranslations("assistant.compliance");
+  const documents = await getTranslations("requests.form.documents");
   const asked = Number((await searchParams).days);
   const period = PERIODS.includes(asked) ? asked : 14;
   // Read on every visit, not once at build time.
   await connection();
-  const [requests, daily, hours, cited, decisions] = await Promise.all([
-    listRequests(),
-    dailyCounts(period),
-    averageDecisionHours(),
-    citedRegulations(period, 6),
-    latestDecisions(LIST_LENGTH),
-  ]);
+  const [requests, daily, totals, hours, cited, decisions, assessments] =
+    await Promise.all([
+      listRequests(),
+      dailyCounts(period),
+      periodTotals(period),
+      averageDecisionHours(),
+      citedRegulations(period, 6),
+      latestDecisions(LIST_LENGTH),
+      assessmentFindings(),
+    ]);
 
   const number = (value: number) => formatNumber(locale, value);
   const duration = (value: number, unit: "day" | "hour") =>
@@ -86,7 +115,38 @@ export default async function Page({ params, searchParams }: Props) {
     )
     .sort((a, b) => a.since - b.since)
     .map((r) => ({ ...r, days: Math.floor((now - r.since) / DAY) }));
-  const questions = daily.reduce((sum, d) => sum + d.questions, 0);
+
+  const assessed = new Set(assessments.requests);
+  const waitingAssessed = waiting.filter((r) => assessed.has(r.id)).length;
+  const sum = (rows: { count: number }[]) =>
+    rows.reduce((total, row) => total + row.count, 0);
+  const results = RESULTS.map(({ key, color, Icon }) => ({
+    key,
+    color,
+    Icon,
+    label: result(`status.${key}`),
+    value: sum(assessments.findings.filter((f) => f.status === key)),
+  }));
+  const gaps = assessments.findings.filter(
+    (f) => f.status === "non_compliant" || f.status === "partially_compliant",
+  );
+  const priorities = [
+    ...PRIORITIES.map((key) => ({
+      key: key as string,
+      label: result(`severity.${key}`),
+      value: sum(gaps.filter((f) => f.severity === key)),
+    })),
+    {
+      key: "undecided",
+      label: t("undecided"),
+      value: sum(gaps.filter((f) => f.severity === null)),
+    },
+  ].filter((p) => p.key !== "undecided" || p.value > 0);
+  const gapDocuments = DOCUMENTS.map((d) => ({
+    key: d.type,
+    label: documents(d.key),
+    value: sum(gaps.filter((f) => f.document === d.type)),
+  }));
 
   const figures = [
     {
@@ -113,6 +173,16 @@ export default async function Page({ params, searchParams }: Props) {
       value: waiting.length ? waited(waiting[0].days) : null,
       note: waiting.length ? waiting[0].id : t("waitingEmpty"),
     },
+    {
+      label: t("assessed"),
+      value: waiting.length
+        ? t("assessedValue", {
+            done: number(waitingAssessed),
+            total: number(waiting.length),
+          })
+        : null,
+      note: t("assessedNote"),
+    },
   ];
 
   const day = (iso: string) =>
@@ -134,6 +204,11 @@ export default async function Page({ params, searchParams }: Props) {
   const decided = { label: t("decided"), color: "bg-brand-teal" };
   const asks = { label: t("questions"), color: "bg-brand-navy" };
   const tableLabel = t("table");
+  const activity = [
+    { key: "received", label: received.label },
+    { key: "decided", label: decided.label },
+    { key: "questions", label: t("chat") },
+  ] as const;
 
   return (
     <NavyPage
@@ -143,6 +218,13 @@ export default async function Page({ params, searchParams }: Props) {
         <ReviewRunning tone="navy" label={null} className="h-auto w-48" />
       }
     >
+      <div className="section-navy -mb-2 bg-transparent!">
+        <LiveLabel>
+          {t("live", {
+            time: formatDate(locale, now, { timeStyle: "short" }),
+          })}
+        </LiveLabel>
+      </div>
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {STAGES.map((stage) => (
           <li key={stage.status}>
@@ -164,7 +246,7 @@ export default async function Page({ params, searchParams }: Props) {
         ))}
       </ul>
 
-      <dl className="bg-card divide-border grid divide-y rounded-2xl border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <dl className="bg-card divide-border grid divide-y rounded-2xl border sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {figures.map((figure) => (
           <div key={figure.label} className="flex flex-col gap-1 p-6">
             <dt className="text-muted-foreground text-sm">{figure.label}</dt>
@@ -182,7 +264,17 @@ export default async function Page({ params, searchParams }: Props) {
             key: r.id,
             id: r.id,
             title: r.title,
-            end: waited(r.days),
+            tag: assessed.has(r.id) ? t("assessedTag") : undefined,
+            end: (
+              <span
+                className={cn(
+                  "tabular-nums",
+                  r.days > 10 && "text-noncompliant-foreground font-semibold",
+                )}
+              >
+                {waited(r.days)}
+              </span>
+            ),
           }))}
         />
         <List
@@ -199,6 +291,62 @@ export default async function Page({ params, searchParams }: Props) {
             end: <StatusBadge status={toStage(d.decision)} />,
           }))}
         />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <ChartCard
+          className="lg:col-span-2"
+          title={t("findings")}
+          note={t("findingsNote", { count: number(assessed.size) })}
+          tableLabel={tableLabel}
+          head={[t("result"), t("count")]}
+          rows={[...results, ...priorities, ...gapDocuments].map((r) => ({
+            key: r.key,
+            cells: [r.label, number(r.value)],
+          }))}
+        >
+          {assessed.size === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {t("findingsEmpty")}
+            </p>
+          ) : (
+            <>
+              <SplitBar items={results} format={number} />
+              {gaps.length === 0 ? (
+                <p className="text-muted-foreground border-t pt-5 text-sm">
+                  {t("gapsEmpty")}
+                </p>
+              ) : (
+                <div className="grid gap-6 border-t pt-5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-3">
+                    <h3 className="text-sm font-semibold">
+                      {t("gapsPriority")}
+                    </h3>
+                    <Bars items={priorities} format={number} />
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    <h3 className="text-sm font-semibold">
+                      {t("gapsDocument")}
+                    </h3>
+                    <Bars items={gapDocuments} format={number} />
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </ChartCard>
+        <ChartCard
+          title={t("wait")}
+          note={t("waitNote")}
+          tableLabel={tableLabel}
+          head={[t("waitColumn"), t("requests")]}
+          rows={waits.map((w) => ({
+            key: w.key,
+            cells: [w.label, number(w.value)],
+          }))}
+        >
+          <Bars items={waits} format={number} />
+        </ChartCard>
       </div>
 
       <div className="section-navy mt-4 flex flex-wrap items-center justify-between gap-4 bg-transparent!">
@@ -226,8 +374,23 @@ export default async function Page({ params, searchParams }: Props) {
         </nav>
       </div>
 
+      <dl className="bg-card divide-border grid divide-y rounded-2xl border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {activity.map(({ key, label }) => (
+          <div key={key} className="flex flex-col gap-1 p-6">
+            <dt className="text-muted-foreground text-sm">{label}</dt>
+            <dd className="text-3xl font-semibold tabular-nums">
+              <Ticker value={totals.current[key]} locale={locale} />
+            </dd>
+            <dd className="text-muted-foreground text-xs">
+              {t("previous", { count: number(totals.previous[key]) })}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <ChartCard
+          className="lg:col-span-2"
           title={t("flow")}
           note={t("flowNote")}
           tableLabel={tableLabel}
@@ -250,7 +413,7 @@ export default async function Page({ params, searchParams }: Props) {
         </ChartCard>
         <ChartCard
           title={t("chat")}
-          note={t("chatNote", { count: number(questions) })}
+          note={t("flowNote")}
           tableLabel={tableLabel}
           head={[t("day"), asks.label]}
           rows={daily.map((d) => ({
@@ -287,18 +450,6 @@ export default async function Page({ params, searchParams }: Props) {
             </p>
           )}
         </ChartCard>
-        <ChartCard
-          title={t("wait")}
-          note={t("waitNote")}
-          tableLabel={tableLabel}
-          head={[t("waitColumn"), t("requests")]}
-          rows={waits.map((w) => ({
-            key: w.key,
-            cells: [w.label, number(w.value)],
-          }))}
-        >
-          <Bars items={waits} format={number} />
-        </ChartCard>
       </div>
     </NavyPage>
   );
@@ -316,6 +467,7 @@ function List({
     id: string;
     title: string;
     date?: string;
+    tag?: string;
     end: React.ReactNode;
   }[];
 }) {
@@ -333,10 +485,18 @@ function List({
                 className="hover:bg-muted focus-visible:ring-ring/40 flex items-center justify-between gap-4 px-6 py-3.5 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
               >
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <bdi className="truncate font-semibold">{item.title}</bdi>
+                  <bdi className="max-w-full self-start truncate font-semibold">
+                    {item.title}
+                  </bdi>
                   <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
                     <bdi dir="ltr">{item.id}</bdi>
                     {item.date && <span>{item.date}</span>}
+                    {item.tag && (
+                      <span className="text-compliant-foreground flex items-center gap-1 font-medium">
+                        <Check aria-hidden className="size-3" />
+                        {item.tag}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="text-muted-foreground shrink-0">

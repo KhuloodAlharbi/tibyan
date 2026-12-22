@@ -7,7 +7,7 @@ import {
   UPLOAD_PROBLEMS,
   type UploadProblem,
 } from "@backend/regulations/config";
-import { CheckCircle2, FileText, UploadCloud } from "lucide-react";
+import { Check, CheckCircle2, FileText, UploadCloud } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
@@ -87,19 +87,28 @@ export function RegulationUpload() {
     <form
       onSubmit={submit}
       noValidate
-      className="bg-card shadow-raised flex flex-col gap-6 rounded-2xl p-6"
+      aria-labelledby="regulation-upload"
+      className="bg-card shadow-raised flex flex-col gap-6 rounded-2xl p-6 lg:sticky lg:top-20"
     >
-      <fieldset disabled={busy} className="flex flex-col gap-3">
-        <legend className="mb-3 text-lg font-semibold">{t("group")}</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <h2 id="regulation-upload" className="text-lg font-semibold">
+        {t("add")}
+      </h2>
+
+      <fieldset disabled={busy} className="flex flex-col">
+        <legend className="mb-3">
+          <Step number={formatNumber(locale, 1)} done={group !== null}>
+            {t("group")}
+          </Step>
+        </legend>
+        <div className="flex flex-col gap-2">
           {regulationConfig.groups.map((value) => (
             <label
               key={value}
               className={cn(
-                "has-focus-visible:ring-ring/40 flex cursor-pointer flex-col gap-0.5 rounded-xl border px-4 py-3 transition-colors has-focus-visible:ring-[3px]",
+                "has-focus-visible:ring-ring/40 flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition-colors has-focus-visible:ring-[3px]",
                 group === value
-                  ? "border-primary bg-secondary"
-                  : "hover:bg-muted",
+                  ? "border-brand bg-compliant-tint/60"
+                  : "hover:border-brand/60 hover:bg-muted",
               )}
             >
               <input
@@ -113,18 +122,38 @@ export function RegulationUpload() {
                 }}
                 className="sr-only"
               />
-              <span className="text-sm font-semibold">
-                {t(`groups.${value}.name`)}
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-sm font-semibold">
+                  {t(`groups.${value}.name`)}
+                </span>
+                <span className="text-muted-foreground text-xs">
+                  {t(`groups.${value}.body`)}
+                </span>
               </span>
-              <span className="text-muted-foreground text-xs">
-                {t(`groups.${value}.body`)}
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                  group === value &&
+                    "bg-brand text-brand-foreground border-transparent",
+                )}
+              >
+                {group === value && <Check className="size-3.5" />}
               </span>
             </label>
           ))}
         </div>
+        {problem === "group" && (
+          <p role="alert" className="text-destructive mt-2 text-sm">
+            {t("problems.group")}
+          </p>
+        )}
       </fieldset>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
+        <Step number={formatNumber(locale, 2)} done={file !== null}>
+          {t("file")}
+        </Step>
         <button
           type="button"
           disabled={busy}
@@ -140,22 +169,28 @@ export function RegulationUpload() {
             choose(e.dataTransfer.files[0]);
           }}
           className={cn(
-            "focus-visible:ring-ring/40 flex w-full items-center gap-4 rounded-xl border-2 border-dashed px-5 py-6 text-start transition-colors outline-none focus-visible:ring-[3px]",
+            "group focus-visible:ring-ring/40 flex min-h-40 w-full flex-col items-center justify-center gap-3 rounded-xl border-2 px-4 py-5 text-center transition-colors outline-none focus-visible:ring-[3px]",
+            file ? "border-brand border-solid" : "border-dashed",
             dragging
-              ? "border-brand-teal bg-compliant-tint"
-              : "border-input bg-muted/60 hover:border-brand-teal hover:bg-compliant-tint/60",
+              ? "border-brand bg-compliant-tint"
+              : !file &&
+                  "border-input bg-muted/60 hover:border-brand hover:bg-compliant-tint/60",
           )}
         >
-          {file ? (
-            <FileText className="text-brand-teal size-7 shrink-0" aria-hidden />
-          ) : (
-            <UploadCloud
-              className="text-brand-teal size-7 shrink-0"
-              aria-hidden
-            />
-          )}
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <bdi className="truncate text-sm font-semibold">
+          <span
+            className={cn(
+              "bg-brand/15 text-brand-navy flex size-12 items-center justify-center rounded-full transition-transform duration-300 group-hover:-translate-y-1",
+              dragging && "-translate-y-1 scale-110",
+            )}
+          >
+            {file ? (
+              <FileText className="size-6" aria-hidden />
+            ) : (
+              <UploadCloud className="size-6" aria-hidden />
+            )}
+          </span>
+          <span className="flex max-w-full min-w-0 flex-col gap-1">
+            <bdi className="line-clamp-2 text-sm font-semibold break-words">
               {file ? file.name : t("drop")}
             </bdi>
             <span className="text-muted-foreground text-xs">
@@ -175,6 +210,14 @@ export function RegulationUpload() {
             e.target.value = "";
           }}
         />
+        {problem && problem !== "group" && (
+          <p role="alert" className="text-destructive text-sm">
+            {t(`problems.${problem}`, { size: maxSize })}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-3">
         {busy && (
           <div
             role="progressbar"
@@ -185,21 +228,27 @@ export function RegulationUpload() {
             className="bg-muted h-1.5 overflow-hidden rounded-full"
           >
             <div
-              className="bg-brand-teal h-full rounded-full transition-[width]"
+              className="bg-brand h-full rounded-full transition-[width]"
               style={{ width: `${progress * 100}%` }}
             />
           </div>
         )}
-        {problem && (
-          <p role="alert" className="text-destructive text-sm">
-            {t(`problems.${problem}`, { size: maxSize })}
-          </p>
-        )}
+        <Button
+          type="submit"
+          size="lg"
+          disabled={busy}
+          className="bg-brand text-brand-foreground hover:bg-brand/85 focus-visible:ring-ring/40 h-12 w-full rounded-xl bg-none text-base font-semibold shadow-none focus-visible:ring-[3px]"
+        >
+          {!busy && <UploadCloud className="size-5!" aria-hidden />}
+          {busy
+            ? `${t("uploading")} ${formatNumber(locale, progress, { style: "percent" })}`
+            : t("upload")}
+        </Button>
         <p role="status" className="text-sm empty:hidden">
           {saved && (
-            <span className="text-compliant-foreground flex items-start gap-2">
+            <span className="bg-compliant-tint text-compliant-foreground flex items-start gap-2 rounded-lg p-3">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>
+              <span className="min-w-0 break-words">
                 {t.rich("saved", {
                   file: () => <bdi className="font-semibold">{saved}</bdi>,
                 })}
@@ -208,12 +257,34 @@ export function RegulationUpload() {
           )}
         </p>
       </div>
-
-      <div className="flex flex-wrap items-center gap-4">
-        <Button type="submit" disabled={busy}>
-          {busy ? t("uploading") : t("upload")}
-        </Button>
-      </div>
     </form>
+  );
+}
+
+/** A step's name, with its number until it is done. */
+function Step({
+  number,
+  done,
+  children,
+}: {
+  number: string;
+  done: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="flex items-center gap-2.5 text-sm font-semibold">
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-6 shrink-0 items-center justify-center rounded-full text-xs tabular-nums transition-colors duration-300",
+          done
+            ? "bg-brand text-brand-foreground"
+            : "bg-secondary text-secondary-foreground",
+        )}
+      >
+        {done ? <Check className="size-3.5" /> : number}
+      </span>
+      {children}
+    </span>
   );
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "TIBYAN",
-    "description": "AI regulatory assessment for bank requests. TIBYAN checks outsourcing and new-product requests against the regulations, cites every finding, and leaves the decision to your compliance officer."
+    "description": "AI regulatory assessment for bank requests. TIBYAN assesses outsourcing requests against the regulations, shows the source of every gap, and leaves the decision to your compliance officer."
   },
   "common": {
     "brand": "TIBYAN",
@@ -35,80 +35,97 @@
     "uploading": "Upload not finished"
   },
   "hero": {
-    "title": "Regulatory assessment for every bank request",
-    "description": "TIBYAN checks outsourcing and new-product requests against the regulations before they reach compliance. Employees fix the flagged gaps. Officers review the cited findings and decide.",
+    "title": "Regulatory assessment for every outsourcing request",
+    "description": "Submit an outsourcing request with its documents. TIBYAN assesses it against the regulations and shows its sources. The compliance officer reviews the result and decides.",
     "howItWorks": "How it works"
   },
   "logos": {
     "title": "Assessed against"
   },
   "roles": {
-    "title": "Two roles. One review.",
-    "description": "The employee prepares the request, the AI checks it against the regulations, and the compliance officer makes the call.",
-    "step": "Step {step}",
-    "employee": {
-      "name": "Bank employee",
-      "description": "Submits the request and fixes what the AI flags.",
-      "f1": "Outsourcing or new-product request form",
-      "f2": "Request details and four documents: contract, risk assessment, commercial registration and practice license",
-      "f3": "Sees each flagged gap with its regulation",
-      "f4": "Tracks status from draft to decision"
+    "title": "From upload to decision",
+    "description": "Loose papers become one reviewed file, in six steps.",
+    "stamp": "Decided",
+    "play": "Play",
+    "pause": "Pause",
+    "replay": "Watch again",
+    "documents": {
+      "contract": "Contract",
+      "riskAssessment": "Risk assessment",
+      "commercialRegistration": "Commercial registration",
+      "practiceLicense": "Practice license"
     },
-    "ai": {
-      "name": "AI review",
-      "description": "Checks the request against the regulations. Advisory only.",
-      "f1": "Every finding cites its regulation and clause",
-      "f2": "Gaps link to their source",
-      "f3": "Sends the request back for revision or on to compliance",
-      "f4": "Never approves or rejects on its own"
-    },
-    "officer": {
-      "name": "Compliance officer",
-      "description": "Reviews the cited findings and decides.",
-      "f1": "Review queue of incoming requests",
-      "f2": "Request name, ID and AI findings on one page",
-      "f3": "One decision control per request",
-      "f4": "Analytics on volumes and common gap types"
+    "steps": {
+      "submit": {
+        "who": "Bank employee",
+        "title": "Submit the request",
+        "description": "Fills in the request and uploads its four documents."
+      },
+      "read": {
+        "who": "TIBYAN",
+        "title": "Read the documents",
+        "description": "Reads each document and extracts its statements and details."
+      },
+      "search": {
+        "who": "TIBYAN",
+        "title": "Search the regulations",
+        "description": "Finds the regulation texts that apply to the request."
+      },
+      "assess": {
+        "who": "TIBYAN",
+        "title": "Assess and verify",
+        "description": "Assesses each requirement and checks every finding against its evidence."
+      },
+      "decide": {
+        "who": "Compliance officer",
+        "title": "Make the decision",
+        "description": "Reviews the findings, then approves, rejects or asks for changes."
+      },
+      "receive": {
+        "who": "Bank employee",
+        "title": "Receive the decision",
+        "description": "Sees the decision and the officer's notes."
+      }
     }
   },
   "features": {
     "title": "Built for how bank requests are actually reviewed",
-    "preAssessment": {
-      "title": "AI pre-assessment",
-      "description": "Outsourcing and new-product requests are checked against the regulations before they reach compliance."
+    "assessment": {
+      "title": "AI assessment",
+      "description": "Once a request is submitted, TIBYAN reads its documents and assesses them against the regulations."
     },
     "cited": {
-      "title": "Every finding cited",
-      "description": "Each gap the AI raises links to the regulation and clause it comes from. No citation, no finding."
+      "title": "Every gap has a source",
+      "description": "Each gap TIBYAN finds shows the regulation text it is based on."
     },
-    "fixFlags": {
-      "title": "Fix flags before submitting",
-      "description": "Employees see what the AI flagged, correct the request and track its status step by step."
+    "follow": {
+      "title": "Follow every request",
+      "description": "Employees see the status of each request, the officer's decision and any notes."
     },
-    "hosting": {
-      "title": "Hosting and sub-contractors",
-      "description": "Requests capture where the provider hosts data and who it sub-contracts to, so the review covers them."
+    "documents": {
+      "title": "Four documents, one review",
+      "description": "The contract, risk assessment, commercial registration and practice license are reviewed together."
     },
     "officerDecides": {
       "title": "The officer decides",
-      "description": "AI findings are advisory. The compliance officer reviews them and records one decision per request."
+      "description": "AI findings are advisory. The compliance officer reviews them and records the decision."
     },
     "analytics": {
       "title": "Officer analytics",
-      "description": "Requests received versus decided over time, and the gap types that come up most often."
+      "description": "Requests received and decided over time, gaps by priority and document, and the most cited regulations."
     }
   },
   "stats": {
-    "cited": "of AI findings cite the regulation they come from",
+    "cited": "of the gaps found by AI cite the regulation they come from",
     "aiDecisions": "decisions made by the AI. The officer always decides",
-    "requestTypes": "request types: outsourcing and new products",
+    "documents": "documents reviewed in every request",
     "roles": "roles: bank employee and compliance officer"
   },
   "faq": {
     "title": "Questions and answers",
     "what": {
       "q": "What is TIBYAN?",
-      "a": "TIBYAN is an AI regulatory assessment tool for banks. It reviews internal requests, such as outsourcing arrangements and new products, against the applicable regulations before they reach the compliance team."
+      "a": "TIBYAN helps banks review outsourcing requests. It assesses each request and its documents against the regulations, then the compliance officer reviews the result and decides."
     },
     "decide": {
       "q": "Does the AI approve or reject requests?",
@@ -116,11 +133,11 @@
     },
     "source": {
       "q": "How do I know where a finding comes from?",
-      "a": "Every finding cites the regulation it is based on, with a link to the source. Gaps carry their source link too, so employees and officers can check the text themselves."
+      "a": "Every gap shows the regulation text it is based on, with a link to the source, so the compliance officer can check it."
     },
     "who": {
       "q": "Who uses TIBYAN?",
-      "a": "Two roles. Bank employees submit requests, track their status and fix what the AI flags. Compliance officers work through the review queue and decide. Your role comes from your account."
+      "a": "Two roles. Bank employees submit requests and follow them until the decision. Compliance officers review the requests and decide. You choose your role when you start."
     },
     "info": {
       "q": "What information does a request need?",
@@ -128,7 +145,7 @@
     }
   },
   "cta": {
-    "title": "Bring your next request to compliance ready",
+    "title": "Try TIBYAN with your compliance team",
     "description": "Questions or a pilot for your bank: {email}",
     "contact": "Contact us"
   },
@@ -229,8 +246,9 @@
     "skipToContent": "Skip to content",
     "changeRole": "Change role",
     "officerPortal": "Officer portal",
-    "hideSidebar": "Hide sidebar",
-    "showSidebar": "Show sidebar"
+    "hideSidebar": "Collapse sidebar",
+    "showSidebar": "Expand sidebar",
+    "waiting": "{count} waiting for review"
   },
   "officer": {
     "requests": {
@@ -242,6 +260,21 @@
       "emptyFilter": "No requests have this status."
     },
     "dashboard": {
+      "live": "Updated at {time}",
+      "assessed": "Assessed by TIBYAN",
+      "assessedNote": "Of requests pending review",
+      "assessedValue": "{done} of {total}",
+      "assessedTag": "Assessment ready",
+      "findings": "What the AI assessments found",
+      "findingsNote": "Latest assessment of each request. Requests assessed: {count}. The decision is yours.",
+      "findingsEmpty": "No assessment has finished yet.",
+      "result": "Result",
+      "count": "Count",
+      "gapsPriority": "Gaps by priority",
+      "gapsDocument": "Gaps by document",
+      "gapsEmpty": "No gaps found.",
+      "undecided": "Priority not set",
+      "previous": "Previous period: {count}",
       "title": "Dashboard",
       "description": "What needs your review, and how the work is going.",
       "today": "Today",
@@ -263,7 +296,6 @@
       "received": "Requests received",
       "decided": "Decisions made",
       "chat": "Questions to Ask TIBYAN",
-      "chatNote": "{count} in this period",
       "questions": "Questions",
       "regulations": "Most cited regulations",
       "regulationsNote": "Number of answers that cite each one in this period",
@@ -282,8 +314,8 @@
       }
     },
     "regulations": {
-      "title": "Upload regulations",
-      "body": "Add regulations for the assistant to search.",
+      "title": "Regulations",
+      "body": "The regulations TIBYAN searches and assesses requests against.",
       "group": "Who issued it?",
       "groups": {
         "sama": {
@@ -314,7 +346,6 @@
       "empty": "No regulation files yet.",
       "cantList": "The regulation files couldn't be loaded. Refresh the page.",
       "size": "{size} MB",
-      "regulations": "{count, plural, one {{n} regulation} other {{n} regulations}}",
       "ready": "Ready for the assistant",
       "waiting": "Waiting to be processed",
       "update": {
@@ -341,7 +372,15 @@
           "protected": "This is one of the original regulations and can't be deleted.",
           "storage": "The file couldn't be deleted. Try again."
         }
-      }
+      },
+      "add": "Add a regulation",
+      "file": "Which file?",
+      "search": "Search by name",
+      "filter": "Filter by issuer",
+      "all": "All",
+      "original": "Original",
+      "noMatch": "No files match your search.",
+      "summary": "{ready} of {total} ready"
     },
     "decision": {
       "title": "Your decision",
@@ -527,7 +566,7 @@
       "document": "Your document"
     },
     "sidebar": {
-      "label": "Conversations and search settings",
+      "label": "Conversations",
       "close": "Close",
       "conversations": "Conversations",
       "new": "New conversation",
@@ -537,22 +576,28 @@
       "save": "Save name",
       "delete": "Delete conversation",
       "confirmDelete": "Delete?",
-      "request": "About a request",
-      "noRequest": "No specific request",
-      "regulations": "Search in",
-      "searchAll": "All",
-      "searchSome": "Choose",
-      "upload": "Upload a regulation",
       "complianceTitle": "Compliance review",
-      "unread": "New assessment result"
+      "unread": "New assessment result",
+      "search": "Search conversations",
+      "noMatch": "No conversation matches.",
+      "empty": "Your conversations appear here.",
+      "groups": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "week": "Last 7 days",
+        "older": "Earlier"
+      }
     },
     "composer": {
       "field": "Your question",
-      "placeholder": "Ask a question",
-      "attach": "Attach a document",
+      "placeholder": "Ask about a regulation or a document",
+      "attach": "Attach a file",
       "remove": "Remove {name}",
       "send": "Send question",
-      "stop": "Stop answering"
+      "stop": "Stop answering",
+      "request": "Request",
+      "allRegulations": "All regulations",
+      "someRegulations": "{count, plural, one {# regulation} other {# regulations}}"
     },
     "answer": {
       "searching": "Searching the regulations",
@@ -567,7 +612,8 @@
       "failed": "The assistant didn't answer. Try again in a moment.",
       "incomplete": "The connection dropped, so this answer may be incomplete.",
       "notConnected": "The assistant isn't connected yet, so this question wasn't sent.",
-      "aboutVersion": "About version {version}"
+      "aboutVersion": "About version {version}",
+      "basedOn": "Based on"
     },
     "sources": {
       "issuer": {
@@ -892,6 +938,25 @@
       "panel": "Evidence",
       "closePanel": "Close",
       "unreadable": "The assessment can't be read right now."
-    }
+    },
+    "scope": {
+      "requestTitle": "Which request is it about?",
+      "noRequest": "No specific request",
+      "regulationsTitle": "Which regulations to search?",
+      "all": "All regulations",
+      "search": "Search",
+      "noMatch": "Nothing matches.",
+      "upload": "Upload a regulation"
+    },
+    "starters": {
+      "label": "Questions to start with",
+      "documents": "What documents are needed to outsource a task to a third party?",
+      "approval": "When does a bank need SAMA's no objection?",
+      "data": "What must a contract say about protecting personal data?",
+      "gaps": "Find the gaps in a request's contract",
+      "gapsQuestion": "What are the gaps in this contract?"
+    },
+    "closeEvidence": "Close",
+    "toEnd": "Go to the latest answer"
   }
 }

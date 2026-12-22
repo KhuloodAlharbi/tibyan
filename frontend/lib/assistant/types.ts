@@ -16,6 +16,8 @@ export interface Conversation
       "kind" | "requestTitle" | "latestVersion" | "viewedVersion"
     > {
   firstQuestion: string | null;
+  /** When it last changed, as an ISO time. Missing on a new one. */
+  updatedAt?: string;
   /** Null until opened: saved messages are loaded one chat at a time */
   turns: Turn[] | null;
 }

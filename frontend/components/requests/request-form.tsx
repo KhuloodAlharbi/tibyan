@@ -297,7 +297,7 @@ export function RequestForm({
   ).length;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pt-3 pb-8 sm:px-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {t("title")}
