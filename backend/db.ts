@@ -3,6 +3,8 @@
 
 import "server-only";
 
+import { setTimeout as delay } from "node:timers/promises";
+
 import { DefaultAzureCredential } from "@azure/identity";
 import { Client, Pool, type QueryResultRow } from "pg";
 
@@ -47,10 +49,38 @@ function pool() {
       // Stops idle connections being silently dropped by the network.
       keepAlive: true,
     });
+    // An idle connection the server or network closed. The pool replaces it;
+    // without a listener the event would be an uncaught error.
+    g.tibyanDb.on("error", (error) =>
+      void logEvent("db", "next.connection.failed", { code: errorCode(error) }));
     void logEvent("db", "next.pool.created");
   }
 
   return g.tibyanDb;
+}
+
+const CONNECTION_CODES = new Set(["ECONNRESET", "ETIMEDOUT", "EPIPE", "ECONNREFUSED", "EAI_AGAIN"]);
+/** Shutdowns, too many connections, serialization and deadlock. */
+const TRANSIENT_STATES = new Set(["57P01", "57P02", "57P03", "53300", "40001", "40P01"]);
+const RETRY_DELAYS_MS = [200, 1_000];
+
+/** A code safe to log: a SQLSTATE or a known socket error. Never the message. */
+function errorCode(error: unknown): string {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (CONNECTION_CODES.has(code) || /^[0-9A-Z]{5}$/.test(code)) return code;
+  // The driver gives no code when the server closes the socket.
+  return error instanceof Error && /^(Connection terminated|Client has encountered a connection error)/.test(error.message)
+    ? "CONNECTION_LOST"
+    : "UNKNOWN";
+}
+
+function isTransient(code: string) {
+  return code === "CONNECTION_LOST" || CONNECTION_CODES.has(code) || TRANSIENT_STATES.has(code) || code.startsWith("08");
+}
+
+/** Only a plain read is safe to send twice: a lost write may have been saved. */
+function isRead(text: string) {
+  return /^\s*SELECT\b/i.test(text) && !/\b(nextval|setval|pg_\w*lock\w*|for\s+(no\s+key\s+)?update)\b/i.test(text);
 }
 
 /** Always pass values as params, never inside the text. */
@@ -59,13 +89,20 @@ export async function query<T extends QueryResultRow>(
   params: unknown[] = [],
 ) {
   const start = Date.now();
-  try {
-    const result = await pool().query<T>(text, params);
-    void logEvent("db", "next.query.done", { rows: result.rows.length, ms: Date.now() - start });
-    return result.rows;
-  } catch (error) {
-    void logEvent("db", "next.query.failed", { ms: Date.now() - start });
-    throw error;
+  for (let retries = 0; ; retries++) {
+    try {
+      const result = await pool().query<T>(text, params);
+      void logEvent("db", "next.query.done", { rows: result.rows.length, ms: Date.now() - start });
+      return result.rows;
+    } catch (error) {
+      const code = errorCode(error);
+      if (retries >= RETRY_DELAYS_MS.length || !isTransient(code) || !isRead(text)) {
+        void logEvent("db", "next.query.failed", { code, ms: Date.now() - start });
+        throw error;
+      }
+      void logEvent("db", "next.query.retry", { code, attempt: retries + 1 });
+      await delay(RETRY_DELAYS_MS[retries]);
+    }
   }
 }
 

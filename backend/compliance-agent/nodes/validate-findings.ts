@@ -44,7 +44,9 @@ export async function validateFindings(
     }
 
     // The validated findings are kept, but the assessment is not complete.
-    if (failed.size > 0) {
+    const extractionFailed = state.evidence.documents.some((document) =>
+      document.issues.includes("CLAUSE_EXTRACTION_FAILED"));
+    if (failed.size > 0 || extractionFailed) {
       return {
         status: "failed",
         errors: ["ASSESSMENT_INCOMPLETE"],

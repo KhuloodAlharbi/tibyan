@@ -49,7 +49,7 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
         return storage.files.has(path) ? { path, kind: "pdf" } : null;
       };`,
     "../pdf": "export const renderReportPdf = () => {};",
-    "../assessment/summarizer": "export const generateSummary = () => { throw Error('no summary'); };",
+    "../assessment/summarizer": "export const validateSummary = () => null; export const generateSummary = () => { throw Error('no summary'); };",
     "./nodes/load-request": "export const loadRequest = () => ({status:'loading_request'});",
     "./nodes/validate-documents":
       "export const validateDocuments = (state) => { globalThis.pinned = state.pinned_paths; return {status:'retrieving_evidence'}; };",
@@ -58,7 +58,7 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
     "./nodes/gap-analysis": "export const gapAnalysis = () => globalThis.assess();",
     "./nodes/validate-findings": "export const validateFindings = (state) => ({status: state.errors.length ? 'failed' : 'completed'});",
     "./nodes/recommendations": "export const generateRecommendations = () => {};",
-    "../qa/search": "export const searchRegulations = async () => globalThis.searchHits;",
+    "../qa/search": "export const searchRegulations = async () => globalThis.searchHits; export const chunkLayouts = async () => new Map();",
     "../qa/llm": "export const parseJson = JSON.parse; export const chatJson = async (messages) => globalThis.model(messages);",
   });
   Object.assign(process.env, { PGHOST: "127.0.0.1", PGDATABASE: database, PGUSER: "postgres" });
@@ -83,12 +83,12 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
     const { runWorkerOnce, assessIfReady } = await import("../compliance-agent/worker.ts");
     const chat = await import("../compliance-agent/chat.ts");
     const chats = await import("../assistant/chats.ts");
-    const { answerFromAnalysis } = await import("../compliance-agent/answer.ts");
 
     const finding = {
       finding_id: "F-1", requirement_id: "A", requirement: "Yearly review", document_type: "contract",
-      status: "non_compliant", severity: "high", observation: "Missing", gap: "No yearly review",
-      document_evidence: [{ document_type: "contract", document_ref: "REQ-001/contract", page: 1, text: "Excerpt", boxes: [] }],
+      verification: { status: "verified", reason_code: null, reason: null },
+      grounding: "supported", status: "non_compliant", severity: "high", observation: "Missing", gap: "No yearly review",
+      document_evidence: [{ document_type: "contract", document_ref: "REQ-001/contract", page: 1, text: "Excerpt", scope: "clause", boxes: [] }],
       regulation_evidence: [{ chunk_id: "C", regulation_id: "R", regulation_title: "Regulation", article_label: "1",
         page_start: 1, page_end: 1, official_source_url: null, text: "Review required" }],
     };
@@ -106,26 +106,24 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
       documents: SLOTS.map((slot) => ({ slot, source_blob_path: rawPath(id, slot),
         file_sha256: sha(`${slot} ${version}`), output_path: pagesPath(id, slot) })),
     }));
-    const chatOf = async (id) => (await chats.listChats()).find((c) => c.requestId === id && c.kind === "compliance");
+    const viewed = async (id) => (await db.query(
+      "SELECT viewed_version FROM chat_conversations WHERE request_id = $1 AND kind = 'compliance'", [id],
+    ))[0]?.viewed_version ?? null;
     const analyses = () => db.query("SELECT * FROM compliance_analysis ORDER BY request_id, analysis_version");
 
-    // Conversations exist before any result, once, and not for closed requests.
+    // The page reads by request number, and no conversation is created.
     globalThis.assess = succeed;
     submit("REQ-001", "v1");
     await runWorkerOnce();
-    await chat.ensureComplianceChats();
-    const first = await chatOf("REQ-001");
-    assert.equal(first.requestTitle, "Cloud hosting");
-    assert.equal(first.latestVersion, null);
-    assert.equal(await chatOf("REQ-003"), undefined);
-    assert.equal((await chats.listChats()).length, 2);
-    let thread = await chat.complianceThread(first.id, "en");
-    assert.deepEqual([thread.results.length, thread.processing.state], [0, "processing"]);
+    assert.equal((await chats.listChats()).length, 0);
+    let thread = await chat.complianceThread("REQ-001", "en");
+    assert.deepEqual([thread.results.length, thread.processing.state, thread.closed], [0, "processing", false]);
+    assert.equal((await chat.complianceThread("REQ-003", "en")).closed, true);
 
     // Not ready, or files that no longer match the report: nothing starts.
     report("REQ-001", "v1", "not_ready");
     await runWorkerOnce();
-    thread = await chat.complianceThread(first.id, "en");
+    thread = await chat.complianceThread("REQ-001", "en");
     assert.deepEqual(thread.processing, { state: "not_ready", reasons: ["contract:not_passed"], automatic: false });
     report("REQ-001", "other");
     await runWorkerOnce();
@@ -145,9 +143,9 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
     assert.equal((await analyses()).length, 0);
     // The waiting message promises an assessment only to an eligible request.
     process.env.COMPLIANCE_WORKER_ENABLED = "true";
-    assert.equal((await chat.complianceThread(first.id, "en")).processing.automatic, false);
+    assert.equal((await chat.complianceThread("REQ-001", "en")).processing.automatic, false);
     await db.query("UPDATE requests SET submitted_at = '2026-01-01T00:00:00Z' WHERE request_id = 'REQ-001'");
-    assert.equal((await chat.complianceThread(first.id, "en")).processing.automatic, true);
+    assert.equal((await chat.complianceThread("REQ-001", "en")).processing.automatic, true);
     delete process.env.COMPLIANCE_WORKER_ENABLED;
 
     // Ready and submitted at the activation time or later: assessed once, with
@@ -159,7 +157,7 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
     globalThis.assess = async () => { started(); await hold; return succeed(); };
     const pass = runWorkerOnce();
     await running;
-    thread = await chat.complianceThread(first.id, "en");
+    thread = await chat.complianceThread("REQ-001", "en");
     assert.deepEqual(thread.results.map((r) => r.status), ["running"]);
     // A second worker at the same time starts nothing more.
     await runWorkerOnce();
@@ -175,23 +173,25 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
     assert.equal(runs, 1);
 
     // Unread until viewed; the result names what was not covered.
-    let item = await chatOf("REQ-001");
-    assert.deepEqual([item.latestVersion, item.viewedVersion], [1, null]);
-    thread = await chat.complianceThread(first.id, "en");
+    assert.equal(await viewed("REQ-001"), null);
+    assert.deepEqual(await chat.unreadRequests(), ["REQ-001"]);
+    thread = await chat.complianceThread("REQ-001", "en");
     assert.equal(thread.results[0].requirements.find((item) => item.outcome === "gap").assessments[0].detail, "No yearly review");
     assert.deepEqual(thread.results[0].rejected, ["Source text not found: x"]);
     assert.equal(thread.processing, null);
-    await chat.markViewed(first.id, 7);
-    assert.equal((await chatOf("REQ-001")).viewedVersion, null);
-    await chat.markViewed(first.id, 1);
-    assert.equal((await chatOf("REQ-001")).viewedVersion, 1);
+    await chat.markViewed("REQ-001", 7);
+    assert.equal(await viewed("REQ-001"), null);
+    await chat.markViewed("REQ-001", 1);
+    assert.equal(await viewed("REQ-001"), 1);
+    assert.deepEqual(await chat.unreadRequests(), []);
 
-    // New files: a new version in the same conversation, unread again.
+    // New files: a new version, and the read mark stays on the old one.
     submit("REQ-001", "v2");
     report("REQ-001", "v2");
     await runWorkerOnce();
-    item = await chatOf("REQ-001");
-    assert.deepEqual([item.id, item.latestVersion, item.viewedVersion], [first.id, 2, 1]);
+    assert.deepEqual([(await analyses()).length, await viewed("REQ-001")], [2, 1]);
+    // The conversation row that holds the mark is never listed in the chat.
+    assert.equal((await chats.listChats()).length, 0);
 
     // A failed version is kept and not retried by itself.
     submit("REQ-001", "v3");
@@ -200,56 +200,18 @@ test("automatic assessment and the compliance conversation", { skip: !process.en
     await runWorkerOnce();
     await runWorkerOnce();
     assert.equal(runs, 3);
-    thread = await chat.complianceThread(first.id, "en");
+    thread = await chat.complianceThread("REQ-001", "en");
     assert.deepEqual(thread.results.map((r) => [r.version, r.status]), [[1, "completed"], [2, "completed"], [3, "failed"]]);
     assert.match(thread.results[2].limitations[0], /model service failed/);
-    assert.equal((await chatOf("REQ-001")).latestVersion, 2);
     assert.equal(await assessIfReady("REQ-001", 2), "not-retryable");
     globalThis.assess = succeed;
     assert.equal(await assessIfReady("REQ-001", 3), "assessed");
     assert.equal(runs, 4);
 
-    // Questions are stored with their version, and only this request's.
-    const [v1] = await analyses();
-    const turn = { id: randomUUID(), question: "Why?", fileName: null, documents: [], text: "Because",
-      sources: [], highlights: [], status: "done", error: null, analysisId: v1.analysis_id };
-    const info = { id: first.id, name: null, requestId: "REQ-002", regulationIds: null, documents: [] };
-    await chats.saveTurn(info, turn, null);
-    assert.equal((await chats.getTurns(first.id))[0].analysisId, v1.analysis_id);
-    const other = await chatOf("REQ-002");
-    await assert.rejects(chats.saveTurn({ ...info, id: other.id }, { ...turn, id: randomUUID() }, null), /ANALYSIS_NOT_IN_CONVERSATION/);
-    await chats.updateChat(info);
-    assert.equal((await chats.getTurns(first.id)).length, 1);
-    assert.equal((await chatOf("REQ-001")).requestId, "REQ-001");
-    await chats.deleteChat(first.id);
-    assert.ok(await chatOf("REQ-001"));
-
-    // An answer about version 1 cites its evidence; search results are marked.
-    let prompt;
-    globalThis.searchHits = [{ chunk_id: "S", regulation_id: "R", regulation_title_ar: null, article_label: "9",
-      article_number: null, page_start: 2, page_end: 2, official_source_url: null, chunk_text: "Extra rule",
-      final_rank: 1, rrf_score: null, source_blob_path: null, file: null, regions: [] }];
-    globalThis.model = (messages) => {
-      prompt = messages.at(-1).content;
-      return JSON.stringify({ found: true, parts: [
-        { kind: "sentence", text: "The contract has no yearly review.", clause_ids: ["C1"], chunk_ids: ["C"] },
-        { kind: "sentence", text: "Another rule applies.", clause_ids: [], chunk_ids: ["S", "made-up"] },
-      ] });
-    };
-    const ask = { question: "What is missing?", history: [], language: "en", request_id: "REQ-001",
-      regulation_ids: null, documents: [], analysis_id: v1.analysis_id };
-    const events = [];
-    for await (const event of answerFromAnalysis(ask, new AbortController().signal)) events.push(event);
-    const sources = events.find((e) => e.type === "sources").sources;
-    assert.deepEqual(sources.map((s) => s.chunk_id), ["C", "S"]);
-    assert.match(events.find((e) => e.type === "text").text, /References \[2\] come from an additional regulation search/);
-    assert.equal(events.find((e) => e.type === "highlights").highlights[0].status, "non-compliant");
-    assert.match(prompt, /^Assessment version 1/);
-    assert.equal(events.at(-1).type, "done");
-    // Another request cannot read this analysis.
-    const refused = [];
-    for await (const event of answerFromAnalysis({ ...ask, request_id: "REQ-002" }, new AbortController().signal)) refused.push(event);
-    assert.deepEqual(refused.map((e) => e.type), ["error"]);
+    // A closed request is refused before any version is reserved.
+    await db.query("UPDATE requests SET request_status = 'Approved' WHERE request_id = 'REQ-001'");
+    assert.equal(await assessIfReady("REQ-001", 4), "not-retryable");
+    assert.deepEqual([runs, (await analyses()).length], [4, 4]);
   } finally {
     await bootstrap.end();
     await globalThis.tibyanDb?.end();

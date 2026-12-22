@@ -5,6 +5,7 @@ import {
   type AssessmentContext,
   ComplianceReportSchema,
   type Finding,
+  groundingUnconfirmed,
   type MadeBy,
   type RequestInfo,
 } from "../schemas";
@@ -23,11 +24,14 @@ function statisticsSummary(findings: Finding[], language: "ar" | "en"): string {
 function completenessNote(results: RequirementResult[], rejected: number, language: "ar" | "en"): string {
   const { concluded, applicable, manualReview, severityReview } = coverageSummary(results);
   const incomplete = results.some((result) => !result.complete) || rejected > 0;
+  const unconfirmed = results.filter((result) =>
+    result.assessments.some((item) => item.outcome === "grounding_unconfirmed")).length;
   const lines = language === "ar"
     ? [
         incomplete && `متطلبات منطبقة توصل التقييم الآلي إلى نتيجة بشأنها: ${concluded} من ${applicable}.`,
         manualReview && `متطلبات تتطلب مراجعة يدوية: ${manualReview}.`,
         rejected && `متطلبات مستخرجة استُبعدت لتعذر التحقق منها: ${rejected}.`,
+        unconfirmed && `متطلبات لم يتأكد أساسها التنظيمي وتتطلب مراجعة يدوية: ${unconfirmed}.`,
         severityReview && `فجوات تتطلب مراجعة المسؤول لتحديد أولويتها: ${severityReview}.`,
         incomplete && "ما لم يُحسم لا يُعد مخالفة مثبتة ولا مستوفى. هذا التحليل غير مكتمل ولا يُعد تأكيدًا على الامتثال التنظيمي الكامل.",
       ]
@@ -35,6 +39,7 @@ function completenessNote(results: RequirementResult[], rejected: number, langua
         incomplete && `Applicable requirements with an automated conclusion: ${concluded} of ${applicable}.`,
         manualReview && `Requirements requiring manual review: ${manualReview}.`,
         rejected && `Extracted requirements discarded as unverifiable: ${rejected}.`,
+        unconfirmed && `Requirements whose regulatory basis was not confirmed, for manual review: ${unconfirmed}.`,
         severityReview && `Gaps whose severity requires officer review: ${severityReview}.`,
         incomplete && "What is unresolved is neither a confirmed violation nor met. This analysis is incomplete and does not confirm full regulatory compliance.",
       ];
@@ -73,7 +78,8 @@ export async function prepareReport(
   const statistics = statisticsSummary(assessed, language);
   const summary = incomplete
     ? { text: null, error: "INCOMPLETE_ASSESSMENT" }
-    : await generateSummary(state.findings, language, limitations.length > 0);
+    // Left out so the model cannot call them a lack of evidence: the note counts them.
+    : await generateSummary(state.findings.filter((finding) => !groundingUnconfirmed(finding)), language, limitations.length > 0);
   if (!summary.text && !incomplete) limitations.push("REPORT_SUMMARY_FALLBACK");
   const note = completenessNote(results, coverage?.rejected_requirements.length ?? 0, language);
 

@@ -487,7 +487,8 @@
       },
       "viewDetails": "View details",
       "viewDetailsNamed": "View details of request {id}",
-      "loading": "Loading requests…"
+      "loading": "Loading requests…",
+      "unread": "Unread assessment result"
     },
     "detail": {
       "metaTitle": "Request {id}",
@@ -641,17 +642,45 @@
       "waiting": "Waiting for the documents to be processed",
       "title": "Assessment, version {version}",
       "failedTitle": "Version {version}: the assessment did not finish",
-      "failedBody": "Part of the assessment failed for a technical reason. What is shown below is not a complete result.",
+      "failedBody": "The assessment could not be completed. No validated result was produced for this version.",
+      "clauseConsistent": "Consistent with the articles checked",
+      "contractClauses": "Extracted document statements",
+      "noClauseReview": "This version has no separate assessments of extracted document statements.",
+      "unresolvedEvidence": "The available evidence could not establish whether this requirement was met.",
       "coverageTitle": "Not every requirement is covered",
       "coverage": "Automated conclusion for {concluded} of {applicable} applicable requirements. Require manual review: {manualReview}. Extracted requirements discarded as unverifiable: {rejected}. This does not mean full compliance.",
       "rejected": "Extracted requirements rejected as unverified",
-      "limitations": "Analysis limitations",
+      "limitations": "Notes on this assessment",
       "report": "Generate Compliance Report",
       "remediation": "Suggest Remediation Solutions",
       "ask": "Ask about this version",
       "asking": "Asking about this version",
       "askingVersion": "Questions are about version {version}",
       "noVersion": "Questions open once an assessment is complete.",
+      "steps": {
+        "label": "Assessment steps",
+        "done": "done",
+        "reading_documents": "Read documents",
+        "extracting_clauses": "Extract statements",
+        "retrieving": "Search regulations",
+        "assessing": "Assess",
+        "verifying": "Verify",
+        "writing": "Write analysis",
+        "complete": "Complete"
+      },
+      "progress": {
+        "starting": "Starting the assessment",
+        "reading_documents": "Reading the submitted documents",
+        "extracting_clauses": "Extracting statements from the documents",
+        "retrieving": "Searching the regulations",
+        "assessing": "Assessing the requirements and document statements",
+        "verifying": "Verifying the findings against their evidence",
+        "writing": "Writing the final analysis",
+        "count": "{done} of {total}",
+        "interrupted": "This assessment was interrupted before it ended. It continues by itself if automatic assessment is on, or you can continue it now. Finished checks are kept while the files and settings are unchanged.",
+        "resume": "Continue the assessment"
+      },
+      "retryBusy": "Two assessments are already running. Try again when one of them ends.",
       "retryFailed": "The retry couldn't start. Check that the documents are ready and try again.",
       "status": {
         "compliant": "Compliant",
@@ -670,6 +699,7 @@
         "not_ready": "The documents are not ready for assessment.",
         "stale": "The files changed. Waiting for them to be processed again.",
         "queued": "The documents are ready. The assessment has not started yet.",
+        "worker_retry": "The previous automatic assessment attempt encountered a technical error. The worker will check this request again in a later cycle if it remains eligible.",
         "unavailable": "The document status can't be read right now.",
         "off": "This request is not assessed automatically."
       },
@@ -689,11 +719,14 @@
         "doneEditing": "Done editing",
         "file": "Solutions file, version {version}",
         "fileFailed": "The PDF couldn't be prepared.",
-        "noGaps": "This version has no gaps that need remediation.",
+        "offerPdf": "Would you like to prepare a PDF of the proposed solutions and send it to the employee with the formal response?",
+        "preparePdf": "Yes, prepare the PDF for review and sending",
+        "cancelPdf": "Cancel sending",
+        "noGaps": "The assessment identified no confirmed gaps in the requirements it concluded.",
         "action": "Action",
         "rationale": "Rationale",
         "summary": "Plan summary",
-        "defaultSummary": "Remediation plan for the gaps in assessment version {version}.",
+        "defaultSummary": "Follow-up and remediation actions for assessment version {version}.",
         "attachment": "Attach a file (optional: PDF, PNG or JPG)",
         "sent": "Response sent",
         "sentBody": "The employee can now see your decision and files."
@@ -724,7 +757,8 @@
           "status": "Document supports the status",
           "gap": "Evidence supports the gap",
           "severity": "Severity is justified",
-          "applicability": "Applicability and obligations"
+          "applicability": "Applicability and obligations",
+          "materiality": "The gap matters to the regulation"
         },
         "result": {
           "passed": "passed",
@@ -741,18 +775,20 @@
         "gap": "Gap found",
         "technical_failure": "Not assessed: technical failure",
         "verifier_rejected": "Unresolved: reviewer disagreed with the interpretation",
+        "grounding_unconfirmed": "Manual review: regulatory basis not confirmed",
         "insufficient_evidence": "Unresolved: insufficient evidence",
         "input_unavailable": "Not assessed: input not available",
         "input_too_long": "Not assessed: content too long",
         "unsupported_document": "Not assessed: unsupported document",
         "compliant": "Met",
         "not_applicable": "Not applicable",
-        "evidence_invalid": "Unresolved: evidence failed validation"
+        "evidence_invalid": "Unresolved: evidence failed validation",
+        "not_material": "Reviewer judged this not a regulatory gap"
       },
       "severityReview": "Severity requires officer review",
       "proposedSeverity": "proposed: {severity}",
       "severityReviewCount": "Gaps whose severity you need to decide: {count}",
-      "manualReview": "Requires manual review",
+      "manualReview": "Manual review",
       "alsoManual": "Also requires manual review",
       "partlyManual": "Partly assessed above, rest needs manual review: {list}",
       "requiredDocument": "Required document: one outside the four supported types, named in the requirement above.",
@@ -760,12 +796,102 @@
       "retrySelective": "Retry failed checks only ({count})",
       "retryFull": "Full reassessment",
       "retryHint": "Retrying only the failed checks keeps every other result. If the documents, regulations or settings have changed, a full reassessment runs instead. Both use paid model calls.",
-      "retryFullHint": "A full reassessment checks every requirement again and uses paid model calls.",
+      "retryFullHint": "A full reassessment creates a new version using the saved files, checks extracted statements and regulatory requirements, and uses paid model calls.",
       "origin": {
         "selective": "Selective retry: {retried} failed checks run again, {carried} findings kept from version {from}.",
         "fallback": "Full reassessment: the previous results could not be reused because something changed or could not be checked.",
         "full": "Full reassessment."
-      }
+      },
+      "summaryLine": "Gaps: {gaps} · Insufficient evidence: {unresolved} · Manual review: {manual}",
+      "technicalCount": "· Not assessed, technical failure: {count}",
+      "noGaps": "The assessment identified no gaps in the requirements it concluded. This does not mean full compliance.",
+      "result": {
+        "retrievalFailed": "Regulatory evidence could not be prepared before assessment. Check the retrieval service before retrying.",
+        "extractionFailed": "{document}: statement extraction failed technically. Regulatory checks may continue, but statement-driven review remains incomplete.",
+        "unresolvedCount": "Undecided: {count}",
+        "writtenCoverage": "The written analysis covers all saved gap findings ({count}).",
+        "gapBreakdown": "Confirmed gaps: {requirements} regulatory requirement checks and {clauses} extracted document statement checks.",
+        "unresolvedBreakdown": "Undecided checks: {requirements} regulatory requirement checks and {clauses} extracted document statement checks. These are not confirmed gaps.",
+        "clauseCoverage": "A conclusion was reached for {concluded} of {total} extracted document statements accepted for assessment.",
+        "unmatchedClauses": "{document}: {count} proposed statements could not be linked to valid source evidence and were not assessed.",
+        "evidenceTitle": "Assessment findings and references",
+        "additionalRequirements": "Additional request-level requirements",
+        "write": "Generate analysis",
+        "retryWriting": "Retry analysis generation",
+        "rewrite": "Regenerate analysis",
+        "rewriting": "Writing the analysis…",
+        "rewriteHint": "Uses saved findings without reassessment (model call).",
+        "rewriteFailed": "The analysis could not be written. Any earlier text is kept.",
+        "noAnalysis": "This version has no written analysis. It can be written from the saved results without reassessing.",
+        "heading": "Assessment result",
+        "verdict": {
+          "incomplete": "The assessment did not finish.",
+          "gapsOpen": "Confirmed gaps were found, and not every requirement is concluded.",
+          "gaps": "Confirmed gaps were found.",
+          "open": "Compliance cannot be confirmed at this stage. No violations were established, but some findings require further review.",
+          "none": "No gaps were identified in the assessed requirements. This automated result is subject to your review."
+        },
+        "coverage": "A conclusion was reached for {concluded} of {applicable} extracted, accepted applicable regulatory requirements (excluding document statement checks).",
+        "unreviewed": "Some content may not have been reviewed. See the assessment details.",
+        "stats": {
+          "gaps": "Confirmed gaps",
+          "review": "Need your review",
+          "scope": "Outside automated scope"
+        },
+        "aiSummary": "AI-generated summary",
+        "summaryPending": "The findings below are final. Their written analysis is being prepared and will appear here.",
+        "summaryFailed": "The analysis could not be written. The saved results are shown below.",
+        "gaps": "Confirmed compliance gaps",
+        "unresolved": "Requirements needing further review",
+        "groups": {
+          "insufficient": {
+            "title": "The document does not give enough evidence",
+            "explain": "The requirement is clear, but what the document says is not enough to judge."
+          },
+          "grounding": {
+            "title": "Regulatory basis not confirmed",
+            "explain": "It could not be confirmed that the regulation imposes this requirement as worded. Compare it with the original text before asking for anything."
+          },
+          "disagreement": {
+            "title": "Findings that did not pass verification",
+            "explain": "Evidence or conclusions did not pass verification and require further review."
+          },
+          "scope": {
+            "title": "Requirements needing separate review",
+            "explain": "Not evaluated within the current document scope. This does not establish non-compliance or missing uploads."
+          },
+          "not_assessed": {
+            "title": "Could not be assessed",
+            "explain": "No judgement was made, for the reason shown on each item."
+          },
+          "not_material": {
+            "title": "Remarks judged not to be regulatory gaps",
+            "explain": "The independent review found these to be ordinary remarks rather than regulatory gaps. Check them only if you disagree."
+          }
+        },
+        "requirement": "Regulatory requirement",
+        "statement": "Document statement",
+        "clause": "Contract clause",
+        "reason": "Reason",
+        "evidence": "Evidence and reference",
+        "details": "Details",
+        "showItems": "Show requirements ({count})",
+        "partly": "Also need manual review for a document outside the supported set:",
+        "met": "Met checks ({count})",
+        "notApplicable": "Not applicable ({count})",
+        "about": "Assessment details",
+        "versionLine": "Version {version}",
+        "verification": "Second automated review of check results: {verified} passed, {rejected} did not pass, and {other} have no recorded pass or rejection. These are not gap counts.",
+        "warnings": "Notes and warnings",
+        "systemMessages": "Technical diagnostics",
+        "actions": "Actions",
+        "paid": "A retry or reassessment uses paid model calls."
+      },
+      "section": "Compliance assessment",
+      "versionLabel": "Version",
+      "panel": "Evidence",
+      "closePanel": "Close",
+      "unreadable": "The assessment can't be read right now."
     }
   }
 }

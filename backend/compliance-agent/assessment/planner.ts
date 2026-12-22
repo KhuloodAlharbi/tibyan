@@ -1,8 +1,9 @@
 import "server-only";
 
 import { agentConfig } from "../config";
+import { clauseReviewId } from "../clause-review";
 
-import type { DocumentType } from "../schemas";
+import type { DocumentType, Finding } from "../schemas";
 
 import type {
   ComplianceRetrievalResponse,
@@ -27,6 +28,9 @@ export interface AssessmentTask {
   source_evidence: RetrievedEvidence[];
 
   issues: string[];
+
+  /** Already assessed by the version being retried; only its review failed */
+  evaluated?: Finding;
 }
 
 export interface AssessmentPlan {
@@ -48,6 +52,21 @@ function uniqueEvidence(
   }
 
   return [...unique.values()];
+}
+
+/** A retrieved passage in the shape findings keep it. */
+export function toRegulationEvidence(item: RetrievedEvidence) {
+  return {
+    chunk_id: item.chunk_id,
+    regulation_id: item.regulation_id,
+    regulation_title: item.regulation_title_ar ?? item.regulation_id,
+    article_label: item.article_label,
+    article_number: item.article_number,
+    page_start: item.page_start,
+    page_end: item.page_end,
+    official_source_url: item.official_source_url,
+    text: item.chunk_text,
+  };
 }
 
 export function buildAssessmentPlan(
@@ -72,8 +91,9 @@ export function buildAssessmentPlan(
     ),
   );
 
+  // The chunk read by its ID wins over a search hit's copy.
   const evidenceById = new Map(
-    allEvidence.map((item) => [
+    [...allEvidence, ...(evidence.source_chunks ?? [])].map((item) => [
       item.chunk_id,
       item,
     ]),
@@ -252,6 +272,22 @@ export function buildAssessmentPlan(
           uniqueEvidence(sourceEvidence),
 
         issues: taskIssues,
+      });
+    }
+  }
+
+  for (const document of evidence.documents) {
+    for (const clause of document.clauses) {
+      const id = clauseReviewId(clause.clause_id);
+      const searches = document.retrievals.filter((r) => r.query.origins.some((o) =>
+        o.path === "clause" && o.document_id === document.document_id && o.clause_id === clause.clause_id));
+      const passages = uniqueEvidence(searches.filter((r) => !r.error).flatMap((r) => r.results));
+      tasks.push({
+        task_id: `${id}:${document.document_type}`, document_type: document.document_type, document_id: document.document_id,
+        clauses: [clause], regulation_evidence: passages, source_evidence: passages,
+        requirement: { requirement_id: id, text: clause.text, document_types: [document.document_type],
+          source_text: "", source_chunk_ids: passages.map((hit) => hit.chunk_id) },
+        issues: searches.some((r) => r.error !== null) ? ["REQUIREMENT_RETRIEVAL_FAILED"] : [],
       });
     }
   }

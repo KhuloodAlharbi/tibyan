@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
-import { DecisionForm } from "@/components/requests/decision-form";
+import { ComplianceAssessment } from "@/components/requests/compliance-assessment";
 import { RequestDetail } from "@/components/requests/request-detail";
 
 type Props = { params: Promise<{ locale: string; id: string }> };
@@ -29,7 +29,7 @@ export default async function Page({ params }: Props) {
       request={request}
       back={{ href: "/officer/requests", label: t("title") }}
     >
-      {open && <DecisionForm requestId={request.id} />}
+      <ComplianceAssessment requestId={request.id} open={open} />
     </RequestDetail>
   );
 }

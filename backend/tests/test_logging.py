@@ -33,7 +33,7 @@ class LoggingTests(unittest.TestCase):
         rows = self.records("rag")
         self.assertEqual(len(rows), 2)
         for i, row in enumerate(rows):
-            self.assertIn(f"UTC [INFO] [RAG] Starting hybrid search | Index {i}", row)
+            self.assertIn(f"UTC+03:00 [INFO] [RAG] Starting hybrid search | Index {i}", row)
         self.assertEqual(
             {path.name for path in self.directory.iterdir()},
             {"db.log", "rag.log", "llm.log"},
@@ -58,18 +58,18 @@ class LoggingTests(unittest.TestCase):
         self.assertFalse(self.records("rag"))
 
     def test_output(self) -> None:
-        """Preserve Arabic output and suppress prompts and sensitive fields."""
+        """Log only counts: model output is submitted document text."""
         client = Mock()
         text = "\u0628\u0646\u062f\n2"
         client.with_structured_output.return_value.invoke.return_value = ClauseDrafts(
-            clauses=[{"text": text}]
+            clauses=[{"text": text, "page_numbers": [1]}]
         )
         with open_logs(self.directory):
             ask(ClauseDrafts, "excluded", "excluded", client=client)
             event("llm", "structured.done", output="password: excluded")
         rows = self.records("llm")
-        self.assertIn(text.splitlines()[0], " ".join(rows))
-        self.assertTrue(any(row.startswith(" ") and row.strip() == "2" for row in rows))
+        self.assertNotIn(text.splitlines()[0], " ".join(rows))
+        self.assertIn("Items 1", rows[1])
         self.assertIn("Details redacted", rows[-1])
         self.assertNotIn("excluded", str(rows))
 

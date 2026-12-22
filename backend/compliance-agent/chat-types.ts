@@ -2,7 +2,8 @@
 import type { z } from "zod";
 
 import type { CoverageSummary, Outcome } from "./coverage";
-import type { AssessmentStatusSchema, DocumentType, MadeBy, SeveritySchema } from "./schemas";
+import type { Progress } from "./progress";
+import type { AssessmentStatusSchema, DocumentType, FinalAssessment, MadeBy, SeveritySchema } from "./schemas";
 
 type Status = z.infer<typeof AssessmentStatusSchema>;
 type Severity = z.infer<typeof SeveritySchema>;
@@ -18,7 +19,7 @@ export interface FindingEvidence {
     reason: string | null;
     /** Empty for versions saved before checks were kept */
     checks: {
-      check: "evidence" | "requirement" | "status" | "gap" | "severity" | "applicability";
+      check: "evidence" | "requirement" | "status" | "gap" | "severity" | "applicability" | "materiality";
       result: "passed" | "failed" | "not_run";
       reason: string | null;
     }[];
@@ -49,6 +50,7 @@ export interface FindingEvidence {
 
 /** What one requirement's check against one document came to */
 export interface AssessmentCard {
+  findingId: string | null;
   document: DocumentType | null;
   outcome: Outcome;
   status: Status | null;
@@ -72,6 +74,8 @@ export interface RequirementCard {
   complete: boolean;
   manualReview: boolean;
   assessments: AssessmentCard[];
+  /** Regulation passages of a requirement no document was assessed for */
+  sources: FindingEvidence["regulations"];
 }
 
 /** One analysis version, built from its saved row */
@@ -81,6 +85,8 @@ export interface AnalysisCard {
   status: "running" | "waiting_for_documents" | "completed" | "failed";
   /** Failed technically, but the findings that passed are kept */
   partial: boolean;
+  /** Safe phase flag; not an exception message or response body. */
+  retrievalFailed?: boolean;
   /** ISO time it finished, or started if it hasn't */
   at: string;
   requirements: RequirementCard[];
@@ -93,20 +99,34 @@ export interface AnalysisCard {
   rejected: string[];
   documentIssues: { document: DocumentType; issues: string[] }[];
   limitations: string[];
+  /** The limitations that affect how far the result can be trusted */
+  notes: string[];
+  /** The written analysis; null for older versions or if it failed */
+  summary: FinalAssessment | null;
+  /** It was attempted and could not be produced */
+  summaryFailed: boolean;
+  /** The findings are final, and their written analysis is on its way */
+  summaryPending: boolean;
+  /** What a running version is doing now; null if this server doesn't know */
+  progress: Progress | null;
+  /** Marked as running, but nothing is working on it any more */
+  interrupted: boolean;
   /** A report PDF has been made for this version */
   reportReady: boolean;
 }
 
 /** Why there is no result yet */
 export interface Processing {
-  state: "processing" | "not_ready" | "stale" | "queued" | "unavailable";
+  state: "processing" | "not_ready" | "stale" | "queued" | "unavailable" | "worker_retry";
   reasons: string[];
   /** False when assessments are not started automatically */
   automatic: boolean;
 }
 
 export interface ComplianceThread {
-  chatId: string;
+  requestId: string;
   results: AnalysisCard[];
   processing: Processing | null;
+  /** The request was approved or rejected: it cannot be assessed again */
+  closed: boolean;
 }

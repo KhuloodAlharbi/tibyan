@@ -14,6 +14,7 @@ import type {
   ComplianceReport,
   DocumentReadiness,
   DocumentType,
+  FinalAssessment,
   Finding,
   MadeBy,
   NotAssessed,
@@ -139,6 +140,17 @@ export const AgentState = Annotation.Root({
   coverage: Annotation<AssessmentContext["coverage"] | null>({
     reducer: (_, next) => next,
     default: () => null,
+  }),
+
+  // The model's final assessment, for the chat
+  final_assessment: Annotation<FinalAssessment | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
+
+  narrative_failed: Annotation<boolean>({
+    reducer: (_, next) => next,
+    default: () => false,
   }),
 
   // Compliance findings

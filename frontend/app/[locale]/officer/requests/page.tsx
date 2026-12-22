@@ -1,3 +1,4 @@
+import { unreadRequests } from "@backend/compliance-agent/chat";
 import { listRequests } from "@backend/requests/store";
 import type { Metadata } from "next";
 import { connection } from "next/server";
@@ -27,6 +28,8 @@ export default async function Page({ params, searchParams }: Props) {
   // Read on every visit, not once at build time.
   await connection();
   const requests = await listRequests();
+  // The list still shows if the marks can't be read.
+  const unread = await unreadRequests().catch(() => []);
   return (
     <NavyPage
       title={t("title")}
@@ -35,6 +38,7 @@ export default async function Page({ params, searchParams }: Props) {
     >
       {/* Drafts and unfinished uploads stay with the employee. */}
       <RequestReviews
+        unread={unread}
         // The dashboard links here with one status chosen.
         initialFilter={STAGES.find((s) => s.status === status)?.status}
         requests={requests.filter(

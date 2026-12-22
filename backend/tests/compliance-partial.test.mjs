@@ -20,6 +20,7 @@ loadBackendTs({
   "../azure/storage": storage,
   "../../azure/storage": storage,
   "../pdf": "export const renderReportPdf = async (report) => { globalThis.rendered = report; return Buffer.from('%PDF'); };",
+  "./pdf": "export const renderReportPdf = async (report) => { globalThis.rendered = report; return Buffer.from('%PDF'); };",
   "../qa/search": "export const searchRegulations = async () => [];",
 });
 process.env.LLM_API_KEY = "test-only";
@@ -28,8 +29,7 @@ const { isPartial, requirementResults } = await import("../compliance-agent/cove
 const { reportTemplate } = await import("../compliance-agent/report-template.ts");
 const { reportFile } = await import("../compliance-agent/files.ts");
 const { completedAnalysis, answerableAnalysis } = await import("../compliance-agent/repository.ts");
-const { prepareResponseFiles } = await import("../compliance-agent/response.ts");
-const { answerFromAnalysis } = await import("../compliance-agent/answer.ts");
+const { draftPlanPdf, prepareResponseFiles } = await import("../compliance-agent/response.ts");
 const { commandReply } = await import("../compliance-agent/intent.ts");
 
 const ID = "00000000-0000-4000-8000-000000000000";
@@ -95,6 +95,24 @@ test("a gap stays visible when another document could not be assessed", () => {
   assert.deepEqual([result.outcome, result.complete], ["gap", false]);
 });
 
+test("a review-only plan keeps the contract and all nine manual requirements from the saved version", async () => {
+  const manual = Array.from({ length: 9 }, (_, i) => skipped(`FORM-${i + 1}`, null, "UNMAPPED_REQUIREMENT"));
+  globalThis.row = {
+    ...partialRow(), analysis_status: "completed", generated_at: new Date(0),
+    findings: [finding("CONTRACT", "contract", "insufficient_evidence"),
+      finding("REGISTRATION", "commercial_registration", "compliant"), finding("RISK", "risk_assessment", "compliant")],
+    assessment_context: { ...context([]), coverage: { ...coverage, not_assessed: manual, rejected_requirements: [] } },
+  };
+  const plan = { summary: "Review outstanding documents", recommendations: [] };
+  await draftPlanPdf("REQ-1", ID, plan);
+  const html = reportTemplate(globalThis.rendered, { ...plan, status: "draft" });
+  assert.match(html, /Assessment follow-up \(10\)/);
+  assert.match(html, /CONTRACT text/);
+  assert.match(html, /Contract — Check the document/);
+  for (const item of manual) assert.ok(html.includes(item.requirement));
+  assert.doesNotMatch(html, /REGISTRATION text|RISK text/);
+});
+
 test("a requirement with an unsupported document is never shown as met", () => {
   const [result] = requirementResults([finding("U", "contract", "compliant")], undefined,
     ["UNSUPPORTED_DOCUMENT_MAPPING:U"]);
@@ -150,20 +168,4 @@ test("the draft is made on demand, marked incomplete, and stored nowhere", async
   assert.doesNotMatch(html, /CONTEXT_LIMIT_EXCEEDED/);
   assert.throws(() => reportTemplate(report, { status: "draft", summary: "s", recommendations: [{}] }),
     /INCOMPLETE_ASSESSMENT/);
-});
-
-test("an answer about a partial assessment always says it is incomplete", async () => {
-  let sent;
-  globalThis.fetch = async (_url, { body }) => {
-    sent = JSON.parse(body).messages;
-    return Response.json({ choices: [{ message: { content: JSON.stringify({ found: false, parts: [] }) } }] });
-  };
-  const events = [];
-  const ask = { request_id: "REQ-1", analysis_id: ID, question: "Is it compliant?", history: [], language: "en" };
-  for await (const event of answerFromAnalysis(ask, new AbortController().signal)) events.push(event);
-  const text = events.find((event) => event.type === "text").text;
-  assert.match(text, /^_Note: this assessment is incomplete/);
-  assert.match(sent[0].content, /Never say or imply that the request is fully compliant/);
-  assert.match(sent.at(-1).content, /Assessment complete: no/);
-  assert.match(sent.at(-1).content, /"verified":false/);
 });

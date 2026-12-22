@@ -5,14 +5,16 @@ to the worker's shared resources. Ranking and PDF rendering stay outside
 the HTTP layer.
 """
 
+import json
 import os
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from . import workflow
 from .infrastructure.errors import ConfigurationError
 from .infrastructure.fingerprint import compliance_fingerprint
+from .infrastructure.metrics import METRICS_HEADER, RUN_HEADER, collect_metrics, current_progress
 from .schemas import (
     ChatbotRequest,
     ChatbotResponse,
@@ -64,6 +66,20 @@ def health() -> HealthResponse:
     return HealthResponse(compliance_fingerprint=compliance_fingerprint())
 
 
+@router.get("/compliance/progress")
+def compliance_progress(run: str) -> dict[str, str | int | None]:
+    """Report how far a running compliance retrieval is, in counts only.
+
+    Args:
+        run: Request ID and analysis version, as sent in the run header.
+
+    Returns:
+        The phase with its done and total items. A null phase means none is known.
+    """
+    phase, done, total = current_progress(run) or (None, 0, 0)
+    return {"phase": phase, "done": done, "total": total}
+
+
 @router.post("/retrieve", responses=ERRORS)
 def retrieve(body: ChatbotRequest, request: Request) -> ChatbotResponse:
     """Retrieve evidence for one chatbot question.
@@ -91,12 +107,16 @@ def retrieve(body: ChatbotRequest, request: Request) -> ChatbotResponse:
 
 
 @router.post("/compliance/retrieve", responses=ERRORS)
-def retrieve_compliance(body: ComplianceRequest, request: Request) -> ComplianceResponse:
+def retrieve_compliance(
+    body: ComplianceRequest, request: Request, response: Response,
+) -> ComplianceResponse:
     """Load four processed submissions and retrieve their regulatory evidence.
 
     Args:
         body: Document paths, source regulation and evidence search options.
-        request: HTTP request providing the shared worker resources.
+        request: HTTP request providing the shared worker resources and, in a
+            header, the analysis its log lines belong to.
+        response: Carries the stage totals back in a header.
 
     Returns:
         Grouped evidence with local origins and shared requirement references.
@@ -106,6 +126,14 @@ def retrieve_compliance(body: ComplianceRequest, request: Request) -> Compliance
         TibyanError: If infrastructure is unavailable.
         RuntimeError: If an external operation fails.
     """
+    with collect_metrics(request.headers.get(RUN_HEADER)) as metrics:
+        result = _retrieve_compliance(body, request)
+    response.headers[METRICS_HEADER] = json.dumps(metrics.stages)
+    return result
+
+
+def _retrieve_compliance(body: ComplianceRequest, request: Request) -> ComplianceResponse:
+    """Load the submissions and run the compliance workflow."""
     resources = request.app.state.resources
     try:
         documents = workflow.load_outsourcing_documents(_blob_urls(body.documents), resources)

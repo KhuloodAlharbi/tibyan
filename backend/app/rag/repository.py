@@ -80,3 +80,21 @@ def fetch_regulation_chunks(regulation_id: str) -> list[SearchResult]:
         DatabaseQueryError: If PostgreSQL cannot complete the read.
     """
     return to_results(fetch_eligible_chunks([regulation_id]))
+
+
+def fetch_chunks(chunk_ids: list[str]) -> list[SearchResult]:
+    """Read eligible passages by ID. A withdrawn passage is left out.
+
+    Raises:
+        DatabaseConnectionError: If the read-only connection fails.
+        DatabaseQueryError: If PostgreSQL cannot complete the read.
+    """
+    return to_results(fetch_all(
+        f"""
+        SELECT {RESULT_COLUMNS}
+        FROM rag.regulation_chunks
+        WHERE chunk_id = ANY(%(ids)s::text[]) AND {ELIGIBLE_SQL}
+        ORDER BY chunk_id
+        """,
+        {"ids": chunk_ids},
+    ))

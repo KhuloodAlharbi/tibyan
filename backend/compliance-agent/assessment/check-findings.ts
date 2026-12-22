@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { DocumentText } from "../../assistant/documents";
+import { isClauseReview } from "../clause-review";
 import { type Finding, FindingSchema, needsSeverityReview } from "../schemas";
 import type { AssessmentTask } from "./planner";
 
@@ -90,6 +91,21 @@ export function findingErrors(
             item.ref ===
             `${requestId}/${finding.document_type}`,
         );
+
+      // Absence may only be claimed when every original extracted page was
+      // preserved for independent review. A subset of quotes cannot prove it.
+      if (finding.absence_review && finding.status !== "insufficient_evidence") {
+        if ((finding.status !== "non_compliant" && finding.status !== "partially_compliant") || finding.gap_type !== "missing_provision"
+          || finding.grounding !== "supported" || task.requirement.document_types.length !== 1
+          || task.requirement.document_types[0] !== finding.document_type
+          || !document || document.problem || document.cut || !document.pages.length
+          || finding.document_evidence.length !== document.pages.length
+          || !document.pages.every((page, index) => page.page === index + 1 && page.text.trim()
+            && finding.document_evidence.some((item) => item.page === page.page && item.scope === "page"
+              && normalize(item.text) === normalize(page.text)))) {
+          errors.push(`INVALID_ABSENCE_REVIEW:${id}`);
+        }
+      }
 
       // Validate document citations.
       for (const evidence of finding.document_evidence) {
@@ -208,7 +224,14 @@ export function findingErrors(
         }
       }
 
-      if (
+      // Only a clause review may say that no article governs it, and then it
+      // concludes nothing about a regulation.
+      if (finding.no_applicable_rule) {
+        if (!isClauseReview(task.requirement.requirement_id) || finding.status !== "not_applicable"
+          || finding.regulation_evidence.length > 0 || finding.document_evidence.length === 0) {
+          errors.push(`INVALID_NO_RULE_FINDING:${id}`);
+        }
+      } else if (
         finding.status !== "insufficient_evidence"
       ) {
         const hasSource =

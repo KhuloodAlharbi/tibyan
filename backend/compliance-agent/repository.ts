@@ -10,16 +10,20 @@ import {
   writeComplianceFile,
 } from "../azure/storage";
 import { query, transaction, withAnalysisOwner } from "../db";
-import { isPartial } from "./coverage";
+import { Checkpoint, type RunHooks } from "./checkpoint";
+import { isPartial, runCoverage } from "./coverage";
 import { requestInfo } from "./nodes/generate-report";
+import { clearProgress } from "./progress";
 import {
   type AgentInput,
   type AssessmentContext,
+  AssessmentContextSchema,
   type ComplianceReport,
   ComplianceReportSchema,
   type Finding,
+  FindingSchema,
 } from "./schemas";
-import type { ComplianceAgentState } from "./state";
+import type { ComplianceAgentState, ComplianceAgentUpdate } from "./state";
 
 type AnalysisStatus =
   "running" | "waiting_for_documents" | "completed" | "failed";
@@ -119,6 +123,50 @@ async function reserve(input: AgentInput, again?: Reanalysis, identity: string |
   });
 }
 
+/** The written analysis, or that it failed. Empty when none was needed. */
+function textOf(state: ComplianceAgentState): Partial<AssessmentContext> {
+  return {
+    ...(state.final_assessment ? { final_assessment: state.final_assessment } : {}),
+    ...(state.narrative_failed ? { narrative_failed: true } : {}),
+  };
+}
+
+/** Replaces the running version's checkpoint with its result. */
+async function saveResult(
+  run: typeof query,
+  id: string,
+  state: ComplianceAgentState,
+  /** Its analysis is still to be written */
+  textPending: boolean,
+) {
+  const status =
+    state.status === "completed" || state.status === "waiting_for_documents"
+      ? state.status
+      : "failed";
+  const context: AssessmentContext = {
+    request: requestInfo(state.request),
+    documents: state.documents,
+    limitations: [...new Set(state.limitations)],
+    errors: state.errors,
+    coverage: runCoverage(state),
+    ...(status === "failed" && state.retry ? { retry: state.retry } : {}),
+    ...(state.made_by ? { made_by: state.made_by } : {}),
+    ...(textPending ? { narrative_pending: new Date().toISOString() } : textOf(state)),
+  };
+  // A failed run may still hold findings that passed validation.
+  const findings = state.findings?.length
+    ? JSON.stringify(state.findings)
+    : null;
+  const [saved] = await run<Analysis>(
+    `UPDATE compliance_analysis SET analysis_status=$2, findings=$3::jsonb,
+     assessment_context=$4::jsonb,
+     generated_at=CASE WHEN $2='completed' THEN now() END
+     WHERE analysis_id=$1 RETURNING *`,
+    [id, status, findings, JSON.stringify(context)],
+  );
+  return saved;
+}
+
 /**
  * Runs an assessment once per version and saves its result. No report is made.
  * A failed version is returned as it is: only an explicit reanalysis retries it.
@@ -129,6 +177,8 @@ export async function executeAnalysis(
   assess: (
     analysisId: string,
     signal: AbortSignal,
+    version: number,
+    hooks: RunHooks,
   ) => Promise<ComplianceAgentState>,
   /** Fingerprint of the submitted files, when a readiness file named them */
   identity: string | null = null,
@@ -145,50 +195,86 @@ export async function executeAnalysis(
       "UPDATE compliance_analysis SET analysis_status='running', input_identity=COALESCE($2, input_identity) WHERE analysis_id=$1",
       [id, identity],
     );
-    try {
-      const state = await assess(id, signal);
-      signal.throwIfAborted();
-      const status =
-        state.status === "completed" || state.status === "waiting_for_documents"
-          ? state.status
-          : "failed";
-      const context: AssessmentContext = {
-        request: requestInfo(state.request),
-        documents: state.documents,
-        limitations: [...new Set(state.limitations)],
-        errors: state.errors,
-        // A selective retry has no retrieval response: it brings its own.
-        coverage: state.coverage ?? {
-          rejected_requirements: state.evidence?.issues ?? [],
-          document_issues: (state.evidence?.documents ?? [])
-            .filter((document) => document.issues.length > 0)
-            .map(({ document_type, issues }) => ({ document_type, issues })),
-          not_assessed: state.not_assessed ?? [],
-        },
-        ...(status === "failed" && state.retry ? { retry: state.retry } : {}),
-        ...(state.made_by ? { made_by: state.made_by } : {}),
-      };
-      // A failed run may still hold findings that passed validation.
-      const findings = state.findings?.length
-        ? JSON.stringify(state.findings)
-        : null;
-      const [saved] = await run<Analysis>(
-        `UPDATE compliance_analysis SET analysis_status=$2, findings=$3::jsonb,
-         assessment_context=$4::jsonb,
-         generated_at=CASE WHEN $2='completed' THEN now() END
-         WHERE analysis_id=$1 RETURNING *`,
-        [id, status, findings, JSON.stringify(context)],
+    const checkpoint = new Checkpoint(row.assessment_context, (patch) => run(
+      `UPDATE compliance_analysis SET assessment_context = coalesce(assessment_context, '{}'::jsonb) || $2::jsonb
+       WHERE analysis_id = $1 AND analysis_status = 'running'`,
+      [id, JSON.stringify(patch)],
+    ));
+    // Validated findings are saved before their analysis is written, so that a
+    // slow or failed text never holds them back or loses them.
+    let saved: Analysis | null = null;
+    const addText = async (text: Partial<AssessmentContext>) => {
+      const [updated] = await run<Analysis>(
+        `UPDATE compliance_analysis SET assessment_context = (assessment_context - 'narrative_pending') || $2::jsonb
+         WHERE analysis_id = $1 RETURNING *`,
+        [id, JSON.stringify(text)],
       );
-      return saved;
+      return updated;
+    };
+    try {
+      const state = await assess(id, signal, row.analysis_version, {
+        checkpoint,
+        saveFindings: async (current) => {
+          signal.throwIfAborted();
+          await checkpoint.settle();
+          saved = await saveResult(run, id, current as ComplianceAgentState, true);
+        },
+      });
+      signal.throwIfAborted();
+      await checkpoint.settle();
+      if (saved) return await addText(textOf(state));
+      return await saveResult(run, id, state, false);
     } catch (error) {
+      await checkpoint.settle();
+      if (saved) {
+        console.error(`[compliance] analysis text failed: ${error instanceof Error ? error.name : "unknown"}`);
+        return await addText({ narrative_failed: true });
+      }
       await run(
-        "UPDATE compliance_analysis SET analysis_status='failed' WHERE analysis_id=$1",
+        `UPDATE compliance_analysis SET analysis_status='failed',
+         assessment_context = nullif(assessment_context - 'checkpoint' - 'checkpoint_results', '{}'::jsonb)
+         WHERE analysis_id=$1`,
         [id],
       );
       throw error;
+    } finally {
+      clearProgress(input.request_id, row.analysis_version);
     }
   });
   return result ?? getAnalysis(input.request_id, id);
+}
+
+/**
+ * Writes a saved version's analysis again. Only the text changes: findings,
+ * status and everything else stay. A failed attempt keeps the old text.
+ */
+export async function rewriteNarrative(
+  requestId: string,
+  analysisId: string,
+  compose: (state: ComplianceAgentState, signal: AbortSignal) => Promise<ComplianceAgentUpdate>,
+): Promise<"written" | "failed" | "busy"> {
+  await answerableAnalysis(requestId, analysisId);
+  const result = await withAnalysisOwner(analysisId, async (run, signal) => {
+    const row = await answerableAnalysis(requestId, analysisId, run);
+    const context = AssessmentContextSchema.parse(row.assessment_context);
+    const { final_assessment } = await compose({
+      input: { request_id: requestId, language: row.language },
+      findings: FindingSchema.array().parse(row.findings),
+      documents: context.documents,
+      limitations: context.limitations,
+      coverage: context.coverage ?? null,
+      not_assessed: [],
+      evidence: null,
+    } as unknown as ComplianceAgentState, signal);
+    if (!final_assessment) return "failed" as const;
+    await run(
+      `UPDATE compliance_analysis
+       SET assessment_context = (assessment_context - 'narrative_failed' - 'narrative_pending') || $2::jsonb WHERE analysis_id = $1`,
+      [analysisId, JSON.stringify({ final_assessment })],
+    );
+    return "written" as const;
+  });
+  return result ?? "busy";
 }
 
 /** A completed or partial version: enough to ask about or to draft from. */

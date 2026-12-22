@@ -48,7 +48,7 @@ const gap = (extra = {}) => ({
 /** A reviewer that fails exactly the named checks. */
 function reviewer(...failing) {
   globalThis.fetch = async () => Response.json({ choices: [{ message: { content: JSON.stringify(Object.fromEntries(
-    ["requirement", "status", "gap", "severity", "applicability"].map((check) =>
+    ["requirement", "status", "gap", "severity", "applicability", "materiality"].map((check) =>
       [check, { passed: !failing.includes(check), reason: `about ${check}` }]),
   )) } }] });
 }
@@ -85,7 +85,7 @@ test("every check is kept, and any other disagreement is not a confirmed gap", a
   const finding = await review("status", "severity");
   assert.deepEqual([finding.status, finding.severity, finding.gap], ["insufficient_evidence", null, null]);
   assert.deepEqual(results(finding.verification.checks), {
-    evidence: "passed", requirement: "passed", status: "failed", gap: "passed", severity: "failed", applicability: "passed",
+    evidence: "passed", requirement: "passed", status: "failed", gap: "passed", severity: "failed", applicability: "passed", materiality: "passed",
   });
   assert.equal(finding.verification.reason, "about status\nabout severity");
   assert.equal(needsSeverityReview(finding), false);
@@ -93,12 +93,39 @@ test("every check is kept, and any other disagreement is not a confirmed gap", a
   assert.equal(result.outcome, "verifier_rejected");
 });
 
+test("a gap judged an ordinary remark is its own category, kept apart from disagreements", async () => {
+  const finding = await review("materiality");
+  assert.deepEqual([finding.status, finding.severity, finding.gap], ["insufficient_evidence", null, null]);
+  assert.equal(finding.verification.status, "rejected");
+  assert.equal(finding.verification.reason_code, "NOT_MATERIAL");
+  assert.equal(finding.verification.reason, "about materiality");
+  // The evidence stays for the officer.
+  assert.equal(finding.document_evidence.length, 1);
+  const [result] = requirementResults([finding], undefined, []);
+  assert.equal(result.outcome, "not_material");
+  assert.equal(analysisCard(row([finding]), "en").requirements[0].outcome, "not_material");
+});
+
+test("materiality with severity is still not material; with any other check it is a disagreement", async () => {
+  assert.equal((await review("materiality", "severity")).verification.reason_code, "NOT_MATERIAL");
+  const mixed = await review("materiality", "gap");
+  assert.equal(mixed.verification.reason_code, "SEMANTIC_VERIFICATION_FAILED");
+  assert.equal(requirementResults([mixed], undefined, [])[0].outcome, "verifier_rejected");
+});
+
+test("a reviewer reply without the materiality check is not used", async () => {
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: JSON.stringify(Object.fromEntries(
+    ["requirement", "status", "gap", "severity", "applicability"].map((check) => [check, { passed: true, reason: "ok" }]),
+  )) } }] });
+  await assert.rejects(verifyFinding(task, gap(), "en"), (error) => error.code === "MODEL_INVALID_OUTPUT");
+});
+
 test("evidence that does not match its source is its own category, with no model call", async () => {
   globalThis.fetch = async () => assert.fail("no model call expected");
   const forged = gap({ regulation_evidence: [{ ...gap().regulation_evidence[0], text: "Something else" }] });
   const { finding } = await verifyFinding(task, forged, "en");
   assert.deepEqual(results(finding.verification.checks), {
-    evidence: "failed", requirement: "not_run", status: "not_run", gap: "not_run", severity: "not_run", applicability: "not_run",
+    evidence: "failed", requirement: "not_run", status: "not_run", gap: "not_run", severity: "not_run", applicability: "not_run", materiality: "not_run",
   });
   assert.equal(requirementResults([finding], undefined, [])[0].outcome, "evidence_invalid");
 });
@@ -108,7 +135,7 @@ test("the card, the PDF and the plan show the undecided severity", async () => {
   const [requirement] = analysisCard(row([finding]), "en").requirements;
   assert.equal(requirement.outcome, "gap");
   assert.deepEqual([requirement.assessments[0].severityReview, requirement.assessments[0].proposedSeverity], [true, "high"]);
-  assert.equal(requirement.assessments[0].evidence.verification.checks.length, 6);
+  assert.equal(requirement.assessments[0].evidence.verification.checks.length, 7);
 
   const html = reportTemplate(report([finding]));
   assert.match(html, /Priority · requires officer review/);

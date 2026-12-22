@@ -9,8 +9,6 @@ from app.infrastructure import config
 from app.infrastructure.dependencies import AppDependencies
 from app.rag.embeddings import EMBEDDING_QUERY_INSTRUCTION, embed_query
 from app.rag.models import HybridResult
-from app.rag.retrieval.multi_query import multi_query_retrieve
-from app.rag.understanding.models import QueryOrigin, SearchQuery
 from app.schemas import ChatbotResponse
 from app.workflow import retrieve_regulations
 
@@ -73,19 +71,4 @@ class RetrievalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 retrieve_regulations("q", resources, 4, 4, 0)
             search.assert_called_once()
-        self.session.post.assert_not_called()
-
-    def test_compliance_failure_isolation(self) -> None:
-        """Continue after a failed search and select the next query's Top-K."""
-        origin = QueryOrigin(document_id="d", path="clause", clause_id="c")
-        queries = {q: SearchQuery(query=q, origins=[origin]) for q in ("first", "next")}
-        with patch("app.rag.retrieval.multi_query.hybrid_search", side_effect=[
-            RuntimeError("provider detail"), self.hits,
-        ]) as search:
-            failed, success = multi_query_retrieve(queries, 4, 4, 2, session=self.session)
-        self.assertEqual(failed.error, "Hybrid search failed (RuntimeError)")
-        self.assertEqual(failed.results, [])
-        self.assertEqual(success.results, self.hits[:2])
-        self.assertEqual([hit.final_rank for hit in success.results], [1, 2])
-        self.assertEqual([call.args[0] for call in search.call_args_list], list(queries))
         self.session.post.assert_not_called()

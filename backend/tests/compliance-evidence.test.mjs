@@ -47,13 +47,14 @@ const document = {
 
 const reply = (value) => Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
 const assessment = (ids) => ({
-  status: "compliant", severity: null, observation: "Observed", gap: null,
+  grounding: "supported", status: "compliant", severity: null, observation: "Observed", gap: null,
   document_evidence_ids: ids, regulation_chunk_ids: ["C"],
 });
 const verdict = (supported, reason) => ({
   requirement: { passed: true, reason: "ok" }, status: { passed: supported, reason: reason },
   gap: { passed: true, reason: "ok" }, severity: { passed: true, reason: "ok" },
   applicability: { passed: true, reason: "ok" },
+  materiality: { passed: true, reason: "ok" },
 });
 const model = (...replies) => {
   globalThis.fetch = async () => reply(replies.shift());
@@ -102,6 +103,31 @@ const row = (findings, limitations = []) => ({
   analysis_id: "00000000-0000-4000-8000-000000000000", analysis_version: 1, analysis_status: "failed",
   analysis_report_path: null, generated_at: null, created_at: new Date(0), findings,
   assessment_context: { request: null, documents: [], limitations, errors: [] },
+});
+
+test("a missing mandatory textual provision uses all extracted pages internally and no document citation in the card", async () => {
+  const direct = { ...task, requirement: { ...task.requirement, document_types: ["contract"] } };
+  const full = { ...document, pages: [...document.pages, { page: 2, text: "No further terms." }] };
+  const draft = { ...assessment([]), status: "non_compliant", severity: "medium",
+    gap: "Required audit access not stated", gap_type: "missing_provision" };
+  model(draft);
+  const finding = await evaluateTask(direct, full, "en");
+  assert.equal(finding.absence_review, true);
+  assert.deepEqual(finding.document_evidence.map((item) => item.page), [1, 2]);
+  assert.equal(finding.regulation_evidence[0].chunk_id, "C");
+  model(verdict(true, "Both pages reviewed"));
+  const result = await verifyFinding(direct, finding, "en");
+  assert.equal(result.finding.verification.status, "verified");
+  const card = analysisCard(row([result.finding]), "en");
+  assert.deepEqual(evidenceIn(card).documents, []);
+  assert.equal(evidenceIn(card).regulations.length, 1);
+  model(draft);
+  const incomplete = await evaluateTask({ ...direct, requirement: { ...direct.requirement, document_types: ["contract", "risk_assessment"] } }, full, "en");
+  assert.equal(incomplete.status, "insufficient_evidence");
+  assert.equal(incomplete.absence_review, undefined);
+  model(draft);
+  const blank = await evaluateTask(direct, { ...full, pages: [...full.pages, { page: 3, text: "" }] }, "en");
+  assert.equal(blank.status, "insufficient_evidence");
 });
 
 test("the card carries evidence for every finding, compliant ones included", async () => {

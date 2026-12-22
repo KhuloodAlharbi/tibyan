@@ -1,3 +1,5 @@
+import { followUpLabels, planFollowUp } from "./plan-follow-up";
+import { isClauseReview } from "./clause-review";
 import {
   ASSESSED_OUTCOMES,
   coverageSummary,
@@ -12,12 +14,12 @@ import { type ComplianceReport, type Finding, gapsBySeverity, needsSeverityRevie
 const labels = {
   ar: {
     analysis: "تقرير تحليل الالتزام", plan: "خطة معالجة فجوات الالتزام", findings: "نتائج التقييم", limits: "قيود التحليل", summary: "الملخص", review: "بانتظار المراجعة", draft: "مسودة للمراجعة", approved: "خطة معتمدة", request: "الطلب", run: "معرّف نسخة التحليل", date: "تاريخ إنشاء التحليل", page: "صفحة", gap: "الفجوة", priority: "الأولوية", documents: "أدلة المستند", sources: "المراجع التنظيمية", action: "الإجراء المقترح", rationale: "مبرر الإجراء", riyadh: "بتوقيت الرياض", requirement: "المتطلب",
-    overview: "معلومات الطلب", requestTitle: "عنوان الطلب", provider: "مقدم الخدمة", requestDate: "تاريخ الطلب", submitted: "تاريخ الإرسال", document: "المستند", documentStatus: "الحالة", pagesRead: "الصفحات المقروءة", ready: "جاهز", missing: "مفقود", processing: "قيد المعالجة", failed: "تعذرت قراءته", statistics: "إحصاءات التقييم", keyFindings: "أبرز الفجوات", coverage: "نطاق التقييم: كل متطلب مرة واحدة", notFull: "يغطي هذا التقرير المتطلبات المذكورة أدناه فقط، ولا يُعد تأكيدًا على الامتثال التنظيمي الكامل.", incompleteTitle: "مسودة تقرير تحليل الالتزام (تقييم غير مكتمل)", incompleteStatus: "مسودة غير مكتملة", incompleteBanner: "تعذر تقييم بعض المتطلبات لسبب تقني. هذه مسودة وليست نتيجة نهائية، ولا تُعتمد لخطة معالجة أو رد رسمي.", rejectedExtracted: "متطلبات مستخرجة استُبعدت لتعذر التحقق منها", partly: "لم يكتمل تقييمه لكل المستندات", noDocument: "لا يوجد مستند مدعوم", madeSelective: "إعادة محاولة انتقائية: أُعيد تنفيذ {retried} من الفحوص المتعثرة، ونُقلت {carried} نتائج كما هي من الإصدار {from}.", madeFull: "إعادة تقييم كاملة.", manualReview: "تتطلب مراجعة يدوية", requiredDocument: "المستند المطلوب", outsideTypes: "مستند خارج الأنواع الأربعة المدعومة، ونص المتطلب يحدده", whyNot: "سبب تعذر التقييم الآلي", noUpload: "لا يجمع النظام هذا المستند، فلم يُقيَّم المتطلب. ليس مستوفى ولا مخالفًا ولا خطأً تقنيًا.", partlyManual: "متطلبات قُيِّم جزء منها أعلاه ويتطلب الباقي مراجعة يدوية", alsoManual: "يتطلب أيضًا مراجعة يدوية", severityReview: "تتطلب مراجعة المسؤول", concluded: "متطلبات منطبقة توصل التقييم الآلي إلى نتيجة بشأنها", of: "من", checks: "فحوص المراجعة", passed: "ناجح", failedCheck: "لم ينجح", not_run: "لم يُنفَّذ", check_evidence: "مطابقة الأدلة لمصدرها", check_requirement: "دعم النص التنظيمي للمتطلب", check_status: "دعم المستند للحالة", check_gap: "دعم الأدلة للفجوة", check_severity: "تبرير الأولوية", check_applicability: "الانطباق والالتزامات", unverified: "أدلة لم يتم التحقق منها", unverifiedNote: "لم يتم التحقق من الأدلة أدناه، ولا تُعد داعمة لأي حكم.", verifierReason: "سبب رفض المراجعة",
+    overview: "معلومات الطلب", requestTitle: "عنوان الطلب", provider: "مقدم الخدمة", requestDate: "تاريخ الطلب", submitted: "تاريخ الإرسال", document: "المستند", documentStatus: "الحالة", pagesRead: "الصفحات المقروءة", ready: "جاهز", missing: "مفقود", processing: "قيد المعالجة", failed: "تعذرت قراءته", statistics: "إحصاءات التقييم", keyFindings: "أبرز الفجوات", coverage: "نطاق التقييم: كل متطلب مرة واحدة", notFull: "يغطي هذا التقرير المتطلبات المذكورة أدناه فقط، ولا يُعد تأكيدًا على الامتثال التنظيمي الكامل.", incompleteTitle: "مسودة تقرير تحليل الالتزام (تقييم غير مكتمل)", incompleteStatus: "مسودة غير مكتملة", incompleteBanner: "تعذر تقييم بعض المتطلبات لسبب تقني. هذه مسودة وليست نتيجة نهائية، ولا تُعتمد لخطة معالجة أو رد رسمي.", rejectedExtracted: "متطلبات مستخرجة استُبعدت لتعذر التحقق منها", partly: "لم يكتمل تقييمه لكل المستندات", noDocument: "لا يوجد مستند مدعوم", madeSelective: "إعادة محاولة انتقائية: أُعيد تنفيذ {retried} من الفحوص المتعثرة، ونُقلت {carried} نتائج كما هي من الإصدار {from}.", madeFull: "إعادة تقييم كاملة.", manualReview: "تتطلب مراجعة يدوية", requiredDocument: "المستند المطلوب", outsideTypes: "مستند خارج الأنواع الأربعة المدعومة، ونص المتطلب يحدده", whyNot: "سبب تعذر التقييم الآلي", noUpload: "لا يجمع النظام هذا المستند، فلم يُقيَّم المتطلب. ليس مستوفى ولا مخالفًا ولا خطأً تقنيًا.", partlyManual: "متطلبات قُيِّم جزء منها أعلاه ويتطلب الباقي مراجعة يدوية", alsoManual: "يتطلب أيضًا مراجعة يدوية", severityReview: "تتطلب مراجعة المسؤول", concluded: "متطلبات منطبقة توصل التقييم الآلي إلى نتيجة بشأنها", of: "من", checks: "فحوص المراجعة", passed: "ناجح", failedCheck: "لم ينجح", not_run: "لم يُنفَّذ", check_evidence: "مطابقة الأدلة لمصدرها", check_requirement: "دعم النص التنظيمي للمتطلب", check_status: "دعم المستند للحالة", check_gap: "دعم الأدلة للفجوة", check_severity: "تبرير الأولوية", check_applicability: "الانطباق والالتزامات", check_materiality: "الفجوة ذات أثر تنظيمي", unverified: "أدلة لم يتم التحقق منها", unverifiedNote: "لم يتم التحقق من الأدلة أدناه، ولا تُعد داعمة لأي حكم.", verifierReason: "سبب رفض المراجعة",
     contract: "العقد", risk_assessment: "تقييم المخاطر", commercial_registration: "السجل التجاري", practice_license: "ترخيص مزاولة النشاط", compliant: "ملتزم", partially_compliant: "ملتزم جزئياً", non_compliant: "غير ملتزم", insufficient_evidence: "أدلة غير كافية", not_applicable: "غير منطبق", high: "عالية", medium: "متوسطة", low: "منخفضة",
   },
   en: {
     analysis: "Compliance analysis report", plan: "Compliance remediation plan", findings: "Assessment findings", limits: "Analysis limitations", summary: "Summary", review: "Pending review", draft: "Draft for review", approved: "Approved plan", request: "Request", run: "Analysis version ID", date: "Analysis generated", page: "Page", gap: "Gap", priority: "Priority", documents: "Document evidence", sources: "Regulatory references", action: "Proposed action", rationale: "Rationale", riyadh: "Riyadh time", requirement: "Requirement",
-    overview: "Request information", requestTitle: "Request title", provider: "Service provider", requestDate: "Request date", submitted: "Submitted", document: "Document", documentStatus: "Status", pagesRead: "Pages read", ready: "Ready", missing: "Missing", processing: "Processing", failed: "Could not be read", statistics: "Assessment statistics", keyFindings: "Key findings", coverage: "Assessment coverage: each requirement once", notFull: "This report covers only the requirements listed below. It does not confirm full regulatory compliance.", incompleteTitle: "Draft compliance analysis report (incomplete assessment)", incompleteStatus: "Incomplete draft", incompleteBanner: "Some requirements could not be assessed for a technical reason. This is a draft, not a final result, and is not a basis for a remediation plan or a formal response.", rejectedExtracted: "Extracted requirements discarded as unverifiable", partly: "Not assessed for every document", noDocument: "No supported document", madeSelective: "Selective retry: {retried} failed checks were run again, and {carried} findings were carried over unchanged from version {from}.", madeFull: "Full reassessment.", manualReview: "Requires manual review", requiredDocument: "Required document", outsideTypes: "A document outside the four supported types, named in the requirement text", whyNot: "Why it was not assessed automatically", noUpload: "The system does not collect this document, so the requirement was not assessed. It is not met, not violated and not a technical failure.", partlyManual: "Partly assessed above, with the rest requiring manual review", alsoManual: "Also requires manual review", severityReview: "requires officer review", concluded: "Applicable requirements with an automated conclusion", of: "of", checks: "Review checks", passed: "passed", failedCheck: "failed", not_run: "not run", check_evidence: "Evidence matches its source", check_requirement: "Regulation supports the requirement", check_status: "Document supports the status", check_gap: "Evidence supports the gap", check_severity: "Severity is justified", check_applicability: "Applicability and obligations", unverified: "Unverified evidence", unverifiedNote: "The evidence below was not verified and does not support any conclusion.", verifierReason: "Why review rejected it",
+    overview: "Request information", requestTitle: "Request title", provider: "Service provider", requestDate: "Request date", submitted: "Submitted", document: "Document", documentStatus: "Status", pagesRead: "Pages read", ready: "Ready", missing: "Missing", processing: "Processing", failed: "Could not be read", statistics: "Assessment statistics", keyFindings: "Key findings", coverage: "Assessment coverage: each requirement once", notFull: "This report covers only the requirements listed below. It does not confirm full regulatory compliance.", incompleteTitle: "Draft compliance analysis report (incomplete assessment)", incompleteStatus: "Incomplete draft", incompleteBanner: "Some requirements could not be assessed for a technical reason. This is a draft, not a final result, and is not a basis for a remediation plan or a formal response.", rejectedExtracted: "Extracted requirements discarded as unverifiable", partly: "Not assessed for every document", noDocument: "No supported document", madeSelective: "Selective retry: {retried} failed checks were run again, and {carried} findings were carried over unchanged from version {from}.", madeFull: "Full reassessment.", manualReview: "Requires manual review", requiredDocument: "Required document", outsideTypes: "A document outside the four supported types, named in the requirement text", whyNot: "Why it was not assessed automatically", noUpload: "The system does not collect this document, so the requirement was not assessed. It is not met, not violated and not a technical failure.", partlyManual: "Partly assessed above, with the rest requiring manual review", alsoManual: "Also requires manual review", severityReview: "requires officer review", concluded: "Applicable requirements with an automated conclusion", of: "of", checks: "Review checks", passed: "passed", failedCheck: "failed", not_run: "not run", check_evidence: "Evidence matches its source", check_requirement: "Regulation supports the requirement", check_status: "Document supports the status", check_gap: "Evidence supports the gap", check_severity: "Severity is justified", check_applicability: "Applicability and obligations", check_materiality: "The gap matters to the regulation", unverified: "Unverified evidence", unverifiedNote: "The evidence below was not verified and does not support any conclusion.", verifierReason: "Why review rejected it",
     contract: "Contract", risk_assessment: "Risk assessment", commercial_registration: "Commercial registration", practice_license: "Practice license", compliant: "Compliant", partially_compliant: "Partially compliant", non_compliant: "Non-compliant", insufficient_evidence: "Insufficient evidence", not_applicable: "Not applicable", high: "High", medium: "Medium", low: "Low",
   },
 };
@@ -40,9 +42,12 @@ const limitationMessages: Record<string, { ar: string; en: string }> = {
   RETRIEVAL_FAILED: { ar: "لم يُقيَّم المتطلب لفشل البحث عن أدلته.", en: "The requirement was not assessed because searching for its evidence failed." },
   CONTEXT_LIMIT_EXCEEDED: { ar: "لم يُقيَّم المتطلب لأن حجم المحتوى يتجاوز الحد المسموح للتقييم الآلي.", en: "The requirement was not assessed because the content is too long for automated assessment." },
   INSUFFICIENT_EVIDENCE: { ar: "الأدلة غير كافية لإصدار تقييم.", en: "The evidence is not sufficient for an assessment." },
+  REQUIREMENT_UNSUPPORTED: { ar: "النص التنظيمي المصدر لا يدعم المتطلب المستخرج. راجعه يدويًا.", en: "The source regulation text does not support the extracted requirement. Review it manually." },
+  REQUIREMENT_UNCERTAIN: { ar: "تعذر التأكد من أن النص التنظيمي المصدر يدعم المتطلب المستخرج. راجعه يدويًا.", en: "It could not be confirmed that the source regulation text supports the extracted requirement. Review it manually." },
   ASSESSMENT_TASK_MISMATCH: { ar: "لم يتطابق التقييم مع المتطلب المطلوب.", en: "The assessment did not match the requirement." },
   INVALID_FINDING_EVIDENCE: { ar: "تعذر التحقق من أدلة التقييم.", en: "The assessment evidence could not be validated." },
   SEMANTIC_VERIFICATION_FAILED: { ar: "لم تؤكد المراجعة أن الأدلة تدعم التقييم.", en: "Review did not confirm that the evidence supports the assessment." },
+  NOT_MATERIAL: { ar: "رأت المراجعة أن الملاحظة لا تمثل فجوة تنظيمية.", en: "Review judged the remark not to be a regulatory gap." },
   VERIFICATION_REQUEST_FAILED: { ar: "تعذر إكمال التحقق من التقييم.", en: "Verification of the assessment could not be completed." },
   VERIFICATION_NOT_COMPLETED: { ar: "لم يكتمل التحقق من التقييم.", en: "Verification of the assessment was not completed." },
   RECOMMENDATION_REQUIRES_REVIEW: { ar: "تتطلب التوصية مراجعة مسؤول الالتزام.", en: "A compliance officer needs to review the recommendation." },
@@ -53,7 +58,9 @@ const unresolvedReasons: Record<string, { ar: string; en: string }> = {
   DOCUMENT_UNAVAILABLE: { ar: "المستند غير متاح للتقييم.", en: "The document was not available for assessment." },
   INCOMPLETE_ASSESSMENT_INPUT: { ar: "بيانات التقييم غير مكتملة.", en: "The information needed for the assessment was incomplete." },
   REGULATORY_SOURCE_UNAVAILABLE: { ar: "النص التنظيمي المصدر غير متاح.", en: "The regulatory source text was not available." },
+  CLAUSE_SOURCE_UNCONFIRMED: { ar: "لم يتأكد أن المعلومة المستخرجة مدعومة بنص المستند.", en: "The extracted statement could not be confirmed from its source document." },
   NO_DOCUMENT_EVIDENCE: { ar: "لم يُعثر على أدلة في المستند.", en: "No evidence was found in the document." },
+  ABSENCE_REVIEW_INCOMPLETE: { ar: "تعذر إثبات غياب المتطلب من النص المستخرج الكامل أو تحديد ارتباطه بمستند واحد.", en: "Absence could not be established from the complete extracted text or scoped to a single document." },
   CONTEXT_LIMIT_EXCEEDED: { ar: "حجم المحتوى يتجاوز الحد المسموح للتقييم الآلي.", en: "The content is too long for automated assessment." },
   ASSESSMENT_VALIDATION_FAILED: { ar: "تعذر الحصول على تقييم آلي صالح.", en: "A valid automated assessment could not be produced." },
 };
@@ -86,10 +93,12 @@ const outcomeTitles: Record<Outcome, { ar: string; en: string }> = {
   technical_failure: { ar: "لم تُقيَّم: خطأ تقني", en: "Not assessed: technical failure" },
   evidence_invalid: { ar: "غير محسومة: تعذر التحقق من الأدلة", en: "Unresolved: evidence failed validation" },
   verifier_rejected: { ar: "غير محسومة: خالفت المراجعة التفسير", en: "Unresolved: reviewer disagreed with the interpretation" },
+  grounding_unconfirmed: { ar: "مراجعة يدوية: لم يتأكد الأساس التنظيمي", en: "Manual review: regulatory basis not confirmed" },
   insufficient_evidence: { ar: "غير محسومة: أدلة غير كافية", en: "Unresolved: insufficient evidence" },
   input_unavailable: { ar: "لم تُقيَّم: مدخلات غير متاحة", en: "Not assessed: input not available" },
   input_too_long: { ar: "لم تُقيَّم: المحتوى أطول من الحد", en: "Not assessed: content too long" },
   unsupported_document: { ar: "تتطلب مراجعة يدوية", en: "Requires manual review" },
+  not_material: { ar: "لم تُعدّ فجوة تنظيمية بعد المراجعة", en: "Reviewer judged this not a regulatory gap" },
   compliant: { ar: "تم تقييمها: مستوفاة", en: "Assessed: met" },
   not_applicable: { ar: "غير منطبقة", en: "Not applicable" },
 };
@@ -236,7 +245,8 @@ export function reportTemplate(input: ComplianceReport, plan?: RemediationPlan):
   const status = plan ? t[plan.status] : report.incomplete ? t.incompleteStatus : t.review;
   const sections: string[] = [];
   if (plan) {
-    if (!plan.recommendations.length || !plan.summary.trim()) throw new Error("INCOMPLETE_REMEDIATION_PLAN");
+    const followUp = planFollowUp(requirementResults(report.findings, report.coverage, report.limitations));
+    if ((!plan.recommendations.length && !followUp.length) || !plan.summary.trim()) throw new Error("INCOMPLETE_REMEDIATION_PLAN");
     for (const item of plan.recommendations) {
       const finding = report.findings.find((f) => f.finding_id === item.finding_id);
       if (!finding) throw new Error("UNKNOWN_PLAN_FINDING");
@@ -247,15 +257,25 @@ export function reportTemplate(input: ComplianceReport, plan?: RemediationPlan):
       });
       sections.push(`<section><div class="lead"><h2>${textLines(finding.requirement)}</h2><p class="meta">${t[finding.document_type]} · ${priority(report.language, item.priority, true)}</p><h3>${t.action}</h3><p>${textLines(item.action)}</p></div><h3>${t.rationale}</h3><p>${textLines(item.rationale)}</p><h3>${t.sources}</h3><p>${refs.join("<br>")}</p></section>`);
     }
+    if (followUp.length) {
+      const labels = followUpLabels[report.language];
+      sections.push(`<h2 class="part">${labels.title} (${followUp.length})</h2>`);
+      for (const item of followUp) {
+        const docs = item.evidenceDocuments.map((doc) => t[doc]).join(" · ");
+        sections.push(`<section><h2>${textLines(item.requirement)}</h2>${docs ? `<p>${docs} — ${labels.evidence}</p>` : ""}${item.manualReview ? `<p>${labels.manual}</p>` : ""}${item.confirmSource ? `<p>${labels.grounding}</p>` : ""}</section>`);
+      }
+    }
   } else {
     const results = requirementResults(report.findings, report.coverage, report.limitations);
     // Placeholders for what was not assessed are listed under coverage only.
     const detailed = new Set(results.flatMap((result) => result.assessments)
-      .filter((item) => ASSESSED_OUTCOMES.includes(item.outcome))
+      // Unconfirmed requirements are detailed too, so their source text is there.
+      .filter((item) => ASSESSED_OUTCOMES.includes(item.outcome) || item.outcome === "grounding_unconfirmed")
       .map((item) => item.finding?.finding_id));
-    sections.push(keyFindingsSection(report), coverageSection(report, results), manualReviewSection(report, results), `<h2 class="part">${t.findings}</h2>`);
+    sections.push(keyFindingsSection(report), coverageSection(report, results.filter((r) => !isClauseReview(r.requirementId))), manualReviewSection(report, results), `<h2 class="part">${t.findings}</h2>`);
     for (const f of report.findings.filter((item) => detailed.has(item.finding_id))) {
-      const quotes = f.document_evidence.map((e) => `<blockquote><small>${t[e.document_type]} · ${t.page} ${e.page}</small><p>${textLines(e.text)}</p></blockquote>`);
+      const quotes = (f.absence_review ? [] : f.document_evidence).map((e) => `<blockquote><small>${t[e.document_type]} · ${t.page} ${e.page}</small><p>${textLines(e.text)}</p></blockquote>`);
+      if (f.absence_review) quotes.push(`<p>${report.language === "ar" ? "استند الفحص إلى مراجعة النص المستخرج من جميع الصفحات، ولا يوجد اقتباس لبند غير وارد." : "The check reviewed the extracted text of all pages; there is no quotation of an absent provision."}</p>`);
       const refs = f.regulation_evidence.map((e) => `<blockquote><small>${sourceReference(e, t.page)}</small><p>${textLines(e.text)}</p></blockquote>`);
       const verification = verificationOf(f, report.limitations);
       const rejected = verification?.status === "rejected";

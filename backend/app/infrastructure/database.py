@@ -19,11 +19,19 @@ from psycopg_pool import ConnectionPool, PoolClosed, PoolTimeout, TooManyRequest
 from .config import DatabaseSettings, get_database_settings
 from .events import event, operation
 from .errors import DatabaseConnectionError, DatabaseQueryError
+from .metrics import record
+from .retry import Transient, with_retries
 
 
 # FastAPI opens one scope per worker before serving requests. Standalone
 # callers can use open_database_pool() to share connections across reads.
 _pool: ConnectionPool | None = None
+
+
+# Failures of the connection or server, not of the query: connection exceptions
+# (class 08), shutdowns, too many connections, serialization and deadlock.
+_TRANSIENT_STATES = {"57P01", "57P02", "57P03", "53300", "40001", "40P01"}
+_POOL_ERRORS = (PoolTimeout, PoolClosed, TooManyRequests)
 
 
 class _ReadOnlyConnection(psycopg.Connection):
@@ -161,24 +169,54 @@ def fetch_all(
         DatabaseQueryError: If execution, fetching or transaction cleanup fails.
     """
     with operation("db", "read", pooled=_pool is not None) as details:
-        rows = _read(query, params)
+        try:
+            rows = with_retries(lambda: _read(query, params), _classify, _on_retry)
+        except _POOL_ERRORS as exc:
+            raise DatabaseConnectionError(
+                "Could not borrow a database connection.", safe_code=type(exc).__name__,
+            ) from None
+        except psycopg.Error as exc:
+            failure = _classify(exc)
+            if failure is not None:
+                raise DatabaseConnectionError(
+                    "The database connection was lost.", safe_code=failure.code,
+                ) from None
+            raise DatabaseQueryError(
+                "Could not retrieve database rows.", safe_code=exc.sqlstate or type(exc).__name__,
+            ) from None
         details["rows"] = len(rows)
         return rows
+
+
+def _classify(exc: Exception) -> Transient | None:
+    """Tell a lost connection from a query that would fail again."""
+    # Pool errors are OperationalErrors too, but have already waited.
+    if not isinstance(exc, psycopg.Error) or isinstance(exc, _POOL_ERRORS):
+        return None
+    state = exc.sqlstate
+    if state is None:
+        # The driver noticed it, so the server sent no code.
+        lost = isinstance(exc, (psycopg.OperationalError, psycopg.InterfaceError))
+        return Transient("CONNECTION_LOST") if lost else None
+    return Transient(state) if state.startswith("08") or state in _TRANSIENT_STATES else None
+
+
+def _on_retry(attempt: int, failure: Transient) -> None:
+    """Log the driver's code and replace any other dead pooled connections."""
+    event("db", "read.retry", attempt=attempt, code=failure.code)
+    record("database", retries=1)
+    if _pool is not None:
+        _pool.check()
 
 
 def _read(
     query: str, params: Mapping[str, Any] | Sequence[Any] | None,
 ) -> list[dict[str, Any]]:
-    """Run a read with safe connection and query errors."""
+    """Run a read once. It is read-only, so running it again is safe."""
     pool = _pool
-    try:
-        # Both contexts commit on success and roll back on failure. Only a
-        # standalone connection closes its physical socket after each read.
-        scope = pool.connection() if pool is not None else get_connection()
-        with scope as connection, connection.cursor(row_factory=dict_row) as cursor:
-            cursor.execute(query, params)
-            return cursor.fetchall()
-    except (PoolTimeout, PoolClosed, TooManyRequests):
-        raise DatabaseConnectionError("Could not borrow a database connection.") from None
-    except psycopg.Error:
-        raise DatabaseQueryError("Could not retrieve database rows.") from None
+    # Both contexts commit on success and roll back on failure. Only a
+    # standalone connection closes its physical socket after each read.
+    scope = pool.connection() if pool is not None else get_connection()
+    with scope as connection, connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute(query, params)
+        return cursor.fetchall()
