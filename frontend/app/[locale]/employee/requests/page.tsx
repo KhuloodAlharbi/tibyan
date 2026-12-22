@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Suspense } from "react";
 
+import { Submit } from "@/components/brand/elements";
 import { NavyPage } from "@/components/portal/navy-page";
 import { RequestsTableSkeleton } from "@/components/requests/loading-skeletons";
 import { RequestsTable } from "@/components/requests/requests-table";
@@ -21,7 +22,11 @@ export default async function Page({ params }: Props) {
   setRequestLocale(locale);
   const t = await getTranslations("requests.list");
   return (
-    <NavyPage title={t("title")} description={t("description")}>
+    <NavyPage
+      title={t("title")}
+      description={t("description")}
+      picture={<Submit tone="navy" label={null} className="h-auto w-56" />}
+    >
       {/* The title shows at once; the table fills in when the data arrives. */}
       <Suspense fallback={<RequestsTableSkeleton />}>
         <Requests />
