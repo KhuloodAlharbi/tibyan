@@ -1,5 +1,6 @@
 import "server-only";
 
+import { logEvent } from "../../logs";
 import { buildAssessmentPlan, toRegulationEvidence } from "../assessment/planner";
 import { assessTasks } from "../assessment/run-tasks";
 import { hooksOf } from "../checkpoint";
@@ -33,6 +34,13 @@ export async function gapAnalysis(
         errors: ["NO_ASSESSMENT_TASKS"],
       };
     }
+    if (plan.folded_statements.length) {
+      // Counts by document type only: these statements are read by their
+      // document's requirement checks instead of being reviewed alone.
+      const counts: Record<string, number> = {};
+      for (const item of plan.folded_statements) counts[item.document_type] = (counts[item.document_type] ?? 0) + 1;
+      void logEvent("llm", "assessment.statements.folded", counts);
+    }
 
     const language = state.input.language;
     // The passages found by any search, to cite what a requirement came from
@@ -58,7 +66,14 @@ export async function gapAnalysis(
         }),
       }));
     const { checkpoint } = hooksOf(config);
-    const run = await assessTasks(plan.tasks, {
+    // What dates in the documents (validity, expiry) are judged against.
+    const day = (value: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(value);
+    const submittedAt = state.request?.submittedAt ? new Date(state.request.submittedAt) : null;
+    const dates = {
+      submission_date: submittedAt && !Number.isNaN(submittedAt.getTime()) ? day(submittedAt) : null,
+      assessment_date: day(new Date()),
+    };
+    const run = await assessTasks(plan.tasks.map((task) => ({ ...task, dates })), {
       requestId: state.input.request_id,
       documents: state.document_contents,
       language,

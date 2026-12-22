@@ -41,6 +41,13 @@ class Clause(BaseModel):
     text: str
     page_number: int
     page_numbers: list[int] = Field(default_factory=list)
+    # The provision's own wording as it is on the page, found by code; None
+    # when the model's quotation could not be found there.
+    quote: str | None = None
+    # Heading, clause number or the sentence the provision depends on.
+    context: str | None = None
+    # The model's label, lower-cased; None when missing. Only kept kinds reach here.
+    kind: str | None = None
 
 
 class RegulatoryRequirement(BaseModel):
@@ -95,6 +102,9 @@ class ClauseDraft(BaseModel):
     """A substantive statement and the pages supporting its meaning."""
 
     text: str
+    # Defaults, not required fields: a draft without them is still usable.
+    quote: str = Field(default="", description="The provision's exact wording, copied from the page")
+    context: str = Field(default="", description="Heading, clause number or sentence the provision depends on")
     # Plain text, not an enum: an unexpected label must not fail the whole
     # reply. Missing or unknown labels are kept (see SKIPPED_CLAUSE_KINDS).
     kind: str | None = Field(default=None, description=(

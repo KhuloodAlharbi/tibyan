@@ -15,12 +15,13 @@ import {
   ASSESSMENT_OUTPUT_SCHEMA,
   assessmentSystemPrompt,
   BATCH_ITEMS,
-  CLAUSE_REVIEW_RULES,
+  statementReviewSystemPrompt,
 } from "./assessment/prompts";
 import {
   BATCH_FINDINGS,
   BATCH_OUTPUT_SCHEMA,
-  CLAUSE_REVIEW_CHECKS,
+  STATEMENT_OUTPUT_SCHEMA,
+  STATEMENT_PROMPT,
   GROUNDING_OUTPUT_SCHEMA,
   GROUNDING_PROMPT,
   OUTPUT_SCHEMA,
@@ -41,7 +42,7 @@ import type { ComplianceAgentState } from "./state";
  * evaluator, verifier or classification rules). Prompts, schemas, settings and
  * the model name are fingerprinted by themselves.
  */
-export const ASSESSMENT_LOGIC_VERSION = "8";
+export const ASSESSMENT_LOGIC_VERSION = "11";
 
 const FingerprintSchema = z.object({
   /** The four submitted files */
@@ -138,7 +139,8 @@ export async function currentFingerprint(state: ComplianceAgentState): Promise<F
       assessment: sha([
         ASSESSMENT_LOGIC_VERSION, model, baseUrl, agentConfig,
         assessmentSystemPrompt(state.input.language), ASSESSMENT_OUTPUT_SCHEMA, SYSTEM_PROMPT, OUTPUT_SCHEMA,
-        GROUNDING_PROMPT, GROUNDING_OUTPUT_SCHEMA, CLAUSE_REVIEW_RULES, CLAUSE_REVIEW_CHECKS,
+        GROUNDING_PROMPT, GROUNDING_OUTPUT_SCHEMA, statementReviewSystemPrompt(state.input.language),
+        STATEMENT_PROMPT, STATEMENT_OUTPUT_SCHEMA,
         // Not how many run at once: that changes no answer.
         assessmentLimits().batchSize, BATCH_ITEMS, ASSESSMENT_BATCH_SCHEMA, BATCH_FINDINGS, BATCH_OUTPUT_SCHEMA,
       ]),

@@ -24,6 +24,7 @@ import {
   FindingSchema,
 } from "./schemas";
 import type { ComplianceAgentState, ComplianceAgentUpdate } from "./state";
+import { retrievalTrace } from "./trace";
 
 type AnalysisStatus =
   "running" | "waiting_for_documents" | "completed" | "failed";
@@ -151,6 +152,7 @@ async function saveResult(
     coverage: runCoverage(state),
     ...(status === "failed" && state.retry ? { retry: state.retry } : {}),
     ...(state.made_by ? { made_by: state.made_by } : {}),
+    ...(state.evidence ? { trace: retrievalTrace(state.evidence) } : {}),
     ...(textPending ? { narrative_pending: new Date().toISOString() } : textOf(state)),
   };
   // A failed run may still hold findings that passed validation.

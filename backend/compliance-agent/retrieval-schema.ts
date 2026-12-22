@@ -50,6 +50,12 @@ export const RetrievedClauseSchema = z.object({
   text: z.string(),
   page_number: z.number().int().positive(),
   page_numbers: z.array(z.number().int().positive()).optional(),
+  // The provision word for word, as code found it on the page (null if not found)
+  quote: z.string().nullish(),
+  // The heading or sentence the statement depends on
+  context: z.string().nullish(),
+  // The extraction's kind label (obligation, risk, licence_scope, ...)
+  kind: z.string().nullish(),
 });
 
 export const RegulatoryRequirementSchema = z.object({

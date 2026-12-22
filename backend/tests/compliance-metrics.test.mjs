@@ -3,6 +3,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { loadBackendTs } from "../scripts/load-backend-ts.mjs";
+import { upgradeFakeReplies } from "./helpers/model-replies.mjs";
+
+upgradeFakeReplies();
 
 const logs = "export const logEvent = (...args) => { globalThis.runLogs.push(args); };";
 globalThis.runLogs = [];

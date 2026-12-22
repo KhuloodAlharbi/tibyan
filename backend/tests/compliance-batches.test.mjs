@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { loadBackendTs } from "../scripts/load-backend-ts.mjs";
+import { upgradeFakeReplies } from "./helpers/model-replies.mjs";
+
+upgradeFakeReplies();
 
 const quiet = "export const logEvent = () => {};";
 loadBackendTs({
@@ -122,7 +125,7 @@ test("shared requests give exactly the results of single ones, in plan order, wi
   assert.deepEqual(shared.findings.map((f) => f.finding_id), tasks().map((task) => `F-${task.task_id}`));
   const byId = Object.fromEntries(shared.findings.map((f) => [f.requirement_id, f]));
   assert.deepEqual([byId.R2.status, byId.R2.gap_type], ["non_compliant", "missing_provision"]);
-  assert.equal(byId.R3.verification.reason_code, "SEMANTIC_VERIFICATION_FAILED");
+  assert.equal(byId.R3.verification.reason_code, "REVIEWER_DISPUTED");
   assert.equal(byId["clause/S2"].document_evidence[0].page, 2);
 });
 

@@ -86,6 +86,9 @@ export async function assessTasks(
     }
   }
 
+  const documentOf = (task: AssessmentTask) =>
+    input.documents.find((item) => item.ref === `${input.requestId}/${task.document_type}`);
+
   async function verify(items: Assessed[]) {
     const shared: Assessed[] = [];
     for (const { task, finding } of items) {
@@ -95,7 +98,8 @@ export async function assessTasks(
       else if (checked === "review") shared.push({ task, finding });
     }
     if (shared.length > 1) {
-      const outcomes = await verifyBatch(shared, language, signal);
+      // A shared review is always about one document.
+      const outcomes = await verifyBatch(shared, language, signal, documentOf(shared[0].task));
       for (const { task, finding } of shared) {
         const outcome = outcomes.get(task.task_id);
         if (outcome) finish(task, "failure" in outcome ? { ...outcome, evaluated: finding } : outcome);
@@ -104,7 +108,7 @@ export async function assessTasks(
     // Alone: a single finding, or one the shared review gave no usable verdict on.
     for (const { task, finding } of items) {
       if (results.has(task.task_id)) continue;
-      await attempt(task, async () => finish(task, await verifyFinding(task, finding, language, signal)), finding);
+      await attempt(task, async () => finish(task, await verifyFinding(task, finding, language, signal, documentOf(task))), finding);
     }
   }
 

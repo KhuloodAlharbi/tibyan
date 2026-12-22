@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { loadBackendTs } from "../scripts/load-backend-ts.mjs";
+import { upgradeFakeReplies } from "./helpers/model-replies.mjs";
+
+upgradeFakeReplies();
 
 // Events are kept so a test can see which rejection reason was logged.
 const quiet = "export const logEvent = (...event) => { (globalThis.loggedEvents ??= []).push(event); };";
@@ -67,16 +70,32 @@ const model = (...replies) => {
     return reply(replies.shift());
   };
 };
+// The user message of the n-th request, parsed back from its ASSESSMENT TASK line.
+const sentTask = (n = 0) => JSON.parse(
+  bodies[n].messages.at(-1).content.match(/ASSESSMENT TASK:\n(.*)\n/)[1]);
+const rejections = () => globalThis.loggedEvents
+  .filter(([, name]) => name === "assessment.reply.failed").map(([, , fields]) => fields.reason);
+
 const draft = (extra) => ({
   grounding: "supported", status: "compliant", severity: null, observation: "Observed", gap: null,
   gap_type: null, applicable_rule: true, document_evidence_ids: ["D-1"], regulation_chunk_ids: ["C"], ...extra,
 });
 const noRule = draft({
-  status: "non_compliant", severity: "low", gap: "Meeting minutes not stated",
+  status: "not_applicable", severity: null, gap: null,
   applicable_rule: false, regulation_chunk_ids: ["C"], observation: "An internal meeting routine.",
 });
 
-test("a clause review with no applicable rule is not_applicable, whatever status the model gave", async () => {
+test("'no rule applies' with a gap contradicts itself and is asked again", async () => {
+  const contradicting = { ...noRule, status: "non_compliant", severity: "low", gap: "Meeting minutes not stated",
+    conformity: "not_governed", grounding: null, statement_support: "supported", rule_basis: "" };
+  model(contradicting, noRule);
+  const finding = await evaluateTask(clauseTask, document, "en");
+  assert.deepEqual(rejections(), ["INCONSISTENT_VERDICT"]);
+  assert.match(bodies[1].messages.at(-1).content, /INCONSISTENT_VERDICT/);
+  assert.equal(finding.status, "not_applicable");
+});
+
+test("a clause review with no applicable rule is not_applicable, with no gap or severity", async () => {
   model(noRule);
   const finding = await evaluateTask(clauseTask, document, "en");
   assert.equal(finding.status, "not_applicable");
@@ -155,12 +174,6 @@ test("validation refuses the flag on a requirement check or with a cited regulat
   assert.deepEqual(findingErrors([cited], [clauseTask], [document], "REQ-1"),
     ["INVALID_NO_RULE_FINDING:F-clause/K1:contract"]);
 });
-
-// The user message of the n-th request, parsed back from its ASSESSMENT TASK line.
-const sentTask = (n = 0) => JSON.parse(
-  bodies[n].messages.at(-1).content.match(/ASSESSMENT TASK:\n(.*)\n/)[1]);
-const rejections = () => globalThis.loggedEvents
-  .filter(([, name]) => name === "assessment.reply.failed").map(([, , fields]) => fields.reason);
 
 test("a requirement naming two documents tells each check about the other", async () => {
   const both = { ...requirementTask, task_id: "REQ-4:commercial_registration", document_type: "commercial_registration",

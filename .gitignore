@@ -61,3 +61,6 @@ CLAUDE.local.md
 /frontend/public/pdfjs/
 
 AGENTS.md
+
+# Exported assessment runs (contain document text)
+/backend/evaluation/runs/

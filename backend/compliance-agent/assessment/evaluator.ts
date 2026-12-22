@@ -10,7 +10,8 @@ import {
   FindingSchema,
   withoutIds,
 } from "../schemas";
-import { TechnicalFailure, validatedReply } from "./model-call";
+import { findSpan } from "./arabic-match";
+import { rejection, TechnicalFailure, validatedReply } from "./model-call";
 import { type AssessmentTask, toRegulationEvidence } from "./planner";
 import {
   ASSESSMENT_BATCH_SCHEMA,
@@ -18,8 +19,10 @@ import {
   AssessmentDraftSchema,
   assessmentSystemPrompt,
   BATCH_ITEMS,
-  CLAUSE_REVIEW_RULES,
+  statementReviewSystemPrompt,
+  STATUSES_FOR,
 } from "./prompts";
+import { documentValidity, VALIDITY_DOCUMENT_TYPES } from "./validity";
 
 interface DocumentCandidate {
   id: string;
@@ -80,18 +83,23 @@ function buildCandidates(
     if (clauseReview && pages.some((page) => !page?.text.trim())) return [];
     for (const page of pages) {
       if (!page?.text.trim()) continue;
-      const quote = normalize(clause.text);
-      if (quote && normalize(page.text).includes(quote)) {
+      // The page's own wording of the statement, so the citation is an exact quote.
+      const span = findSpan(page.text, clause.quote ?? clause.text) ?? findSpan(page.text, clause.text);
+      if (span) {
+        const quote = normalize(span);
         const boxes = (page.blocks ?? [])
           .filter((block) => normalize(block.text).includes(quote))
           .map((block) => block.box);
-        add(page.page, clause.text, boxes, "clause");
+        add(page.page, span, boxes, "clause");
       }
       if (clauseReview) add(page.page, page.text, [], "page");
     }
   }
 
   if (clauseReview) return candidates;
+  // A stated expiry, found by code, can be cited word for word.
+  const validity = validityOf(task, document);
+  if (validity) add(validity.page, validity.text, [], "clause");
   // Also inspect the original extracted pages.
   // Clause extraction alone may miss relevant evidence.
   for (const page of document.pages) {
@@ -329,20 +337,54 @@ const otherDocumentTypes = (task: AssessmentTask) =>
   agentConfig.requiredDocuments.filter((type) =>
     type !== task.document_type && (task.requirement.document_types ?? []).includes(type));
 
-/** What the model is told about one check. */
-const describeTask = (task: AssessmentTask) => ({
-  requirement_id: task.requirement.requirement_id,
-  requirement: task.requirement.text,
-  source_text: task.requirement.source_text,
-  source_chunk_ids: task.requirement.source_chunk_ids,
-  document_type: task.document_type,
-  other_document_types: otherDocumentTypes(task),
-  retrieval_issues: task.issues,
+/** The dates a check is judged against: when the request was submitted, and today. */
+export const taskDates = (task: AssessmentTask) => ({
+  submission_date: task.dates?.submission_date ?? null,
+  assessment_date: task.dates?.assessment_date ?? new Date().toISOString().slice(0, 10),
 });
 
+/**
+ * A licence's or registration's stated expiry against the submission date
+ * (the assessment date when unknown). Requirement checks only.
+ */
+export function validityOf(task: AssessmentTask, document: { pages: { page: number; text: string }[] } | undefined) {
+  if (!document || isClauseReview(task.requirement.requirement_id) || !VALIDITY_DOCUMENT_TYPES.has(task.document_type)) return null;
+  const dates = taskDates(task);
+  return documentValidity(document.pages, dates.submission_date ?? dates.assessment_date);
+}
+
+/** What the model is told about one check. */
+const describeTask = (task: AssessmentTask, candidates: DocumentCandidate[] = []) => {
+  const clause = task.clauses[0];
+  const pages = candidates.filter((item) => item.scope === "page");
+  const validity = validityOf(task, { pages });
+  return {
+    requirement_id: task.requirement.requirement_id,
+    requirement: task.requirement.text,
+    source_text: task.requirement.source_text,
+    source_chunk_ids: task.requirement.source_chunk_ids,
+    document_type: task.document_type,
+    other_document_types: otherDocumentTypes(task),
+    retrieval_issues: task.issues,
+    ...taskDates(task),
+    ...(isClauseReview(task.requirement.requirement_id) ? {
+      // Code found the statement word for word: it is grounded in the document.
+      statement_found_on_page: candidates.some((item) => item.scope === "clause"),
+      ...(clause?.context ? { statement_context: clause.context } : {}),
+    } : {}),
+    // Read by code from the page: the model does not re-derive the date.
+    ...(validity ? { document_validity: {
+      stated: validity.text, expiry: validity.expiry, compared_with: validity.reference_date,
+      expired_before_submission: validity.expired_before_reference, hijri_not_compared: validity.hijri_only,
+    } } : {}),
+    ...(task.related_statements?.length ? { related_statements: task.related_statements } : {}),
+  };
+};
+
 const systemPrompt = (task: AssessmentTask, language: "ar" | "en") =>
-  assessmentSystemPrompt(language)
-  + (isClauseReview(task.requirement.requirement_id) ? CLAUSE_REVIEW_RULES : "");
+  isClauseReview(task.requirement.requirement_id)
+    ? statementReviewSystemPrompt(language)
+    : assessmentSystemPrompt(language);
 
 export async function evaluateTask(
   task: AssessmentTask,
@@ -370,7 +412,7 @@ export async function evaluatePrepared(
       role: "user" as const,
       content: `
 ASSESSMENT TASK:
-${JSON.stringify({ ...describeTask(task), complete_document_text: canReviewAbsence(prepared) })}
+${JSON.stringify({ ...describeTask(task, candidates), complete_document_text: canReviewAbsence(prepared) })}
 
 REGULATORY EVIDENCE:
 ${regulationContext(task.regulation_evidence)}
@@ -390,7 +432,29 @@ ${documentContext(candidates)}
     agentConfig.llm.temperature,
     (reply) => toFinding(prepared, reply, language),
     signal,
+    undefined,
+    // The second attempt is told what was wrong, instead of the same request again.
+    { correction: retryCorrection },
   );
+}
+
+/** What each rejection of a reply asks the model to fix. Fixed text, no reply content. */
+const CORRECTIONS: Record<string, string> = {
+  INVALID_EVIDENCE_IDS: "Cite only document_evidence_ids and regulation_chunk_ids that appear in this request.",
+  MISSING_DOCUMENT_EVIDENCE: "A status other than insufficient_evidence must cite at least one document_evidence_id, unless it reports a missing provision of a complete document.",
+  MISSING_REGULATION_EVIDENCE: "A status other than insufficient_evidence must cite at least one regulation_chunk_id.",
+  NO_RULE_WITHOUT_DOCUMENT_EVIDENCE: "When applicable_rule is false, cite the document_evidence_id that shows the statement.",
+  INCOMPLETE_GAP: "non_compliant and partially_compliant need a non-empty gap and a severity.",
+  INCONSISTENT_VERDICT: "The status must follow from conformity: meets -> compliant; conflicts -> non_compliant or partially_compliant; partly_meets -> partially_compliant; missing -> non_compliant or partially_compliant (requirement checks only); unclear -> insufficient_evidence; not_governed -> not_applicable with applicable_rule false. That the document contains a statement is not a conformity. A non-null confirmation_needed requires insufficient_evidence.",
+  MISSING_RULE_BASIS: "A compliant, non_compliant or partially_compliant status needs rule_basis: what the governing provision requires, permits or forbids.",
+  MISSING_GROUNDING: "A regulatory requirement check needs grounding: supported, unsupported or uncertain.",
+  EXPIRED_DOCUMENT_JUDGED: "document_validity shows the document expired before the submission date: use status insufficient_evidence, conformity unclear, and say in confirmation_needed what must be confirmed.",
+};
+
+export function retryCorrection(error: unknown): string {
+  const code = rejection(error);
+  const fix = CORRECTIONS[code] ?? "Return exactly one JSON object that matches the required output schema.";
+  return `Your previous reply could not be used (${code}). Answer the same task again. ${fix}`;
 }
 
 /** Checks one reply against its task. Throws if it cannot be used. */
@@ -403,13 +467,43 @@ function toFinding(
   const draft =
     AssessmentDraftSchema.parse(reply);
 
-  // Statement grounding tests document support, not regulatory extraction.
-  if (isClauseReview(task.requirement.requirement_id) && draft.grounding !== "supported") {
-    return fallbackFinding(task, language, "CLAUSE_SOURCE_UNCONFIRMED");
+  const clauseReview = isClauseReview(task.requirement.requirement_id);
+
+  // The status must follow from how the document stands against the rule.
+  // "The document says so" is not a conformity, so it can never yield compliant.
+  if (!STATUSES_FOR[draft.conformity].includes(draft.status)) throw new Error("INCONSISTENT_VERDICT");
+  const concluded = draft.status === "compliant" || draft.status === "non_compliant"
+    || draft.status === "partially_compliant";
+  if (concluded && !draft.rule_basis.trim()) throw new Error("MISSING_RULE_BASIS");
+
+  // Something only an official source can settle is an open question for the
+  // officer, never a confirmed gap or met.
+  let confirmation = draft.confirmation_needed?.trim() || null;
+  if (confirmation && draft.status !== "insufficient_evidence") throw new Error("INCONSISTENT_VERDICT");
+  // Code read the expiry: a document that expired before submission cannot
+  // establish the status it certifies, whatever the reply says.
+  const validity = validityOf(task, document);
+  if (validity?.expired_before_reference) {
+    if (draft.status !== "insufficient_evidence") throw new Error("EXPIRED_DOCUMENT_JUDGED");
+    confirmation ??= language === "ar"
+      ? `ينص المستند على انتهاء صلاحيته في ${validity.expiry}، قبل تاريخ ${validity.reference_date}؛ يلزم التحقق من سريانه من مصدر رسمي.`
+      : `The document states it expires on ${validity.expiry}, before ${validity.reference_date}; its current validity must be confirmed from an official source.`;
   }
-  const grounding = isClauseReview(task.requirement.requirement_id)
+
+  if (clauseReview) {
+    // A present statement cannot be a missing provision.
+    if (draft.conformity === "missing") throw new Error("INCONSISTENT_VERDICT");
+    // Document support: code's verbatim match first, the model's reading otherwise.
+    const onPage = candidates.some((item) => item.scope === "clause");
+    if (!onPage && draft.statement_support !== "supported") {
+      return fallbackFinding(task, language, "CLAUSE_SOURCE_UNCONFIRMED");
+    }
+  } else if (draft.grounding === null) {
+    throw new Error("MISSING_GROUNDING");
+  }
+  const grounding = clauseReview
     ? undefined
-    : draft.grounding;
+    : draft.grounding ?? undefined;
 
   // Whatever else the reply says, an unconfirmed requirement is not
   // held against the document.
@@ -461,7 +555,9 @@ function toFinding(
 
   // The model only says that no article governs the statement; code decides
   // what follows. Ignored on requirement checks, which always have a rule.
-  if (isClauseReview(task.requirement.requirement_id) && draft.applicable_rule === false) {
+  const noRule = clauseReview && (draft.applicable_rule === false || draft.conformity === "not_governed");
+  if (noRule && draft.conformity !== "not_governed") throw new Error("INCONSISTENT_VERDICT");
+  if (noRule) {
     const cited = candidates.filter((item) => documentIds.includes(item.id));
     // The statement must still be shown to be in the document.
     if (cited.length === 0) throw new Error("NO_RULE_WITHOUT_DOCUMENT_EVIDENCE");
@@ -471,7 +567,10 @@ function toFinding(
   const substantive =
     draft.status !==
     "insufficient_evidence";
-  const absence = (draft.status === "non_compliant" || draft.status === "partially_compliant") && draft.gap_type === "missing_provision"
+  // The gap's type follows from conformity where that decides it.
+  const gapType = draft.conformity === "missing" ? "missing_provision"
+    : draft.conformity === "conflicts" ? "conflict" : draft.gap_type;
+  const absence = (draft.status === "non_compliant" || draft.status === "partially_compliant") && gapType === "missing_provision"
     && documentIds.length === 0;
   if (absence && !canReviewAbsence({ task, document, candidates })) {
     return fallbackFinding(task, language, "ABSENCE_REVIEW_INCOMPLETE");
@@ -535,6 +634,14 @@ function toFinding(
       scope: item.scope,
     }));
 
+  // The stated expiry is always shown with an open validity question.
+  const expiry = validity?.expired_before_reference
+    ? candidates.find((item) => item.scope === "clause" && item.text === validity.text) : undefined;
+  if (confirmation && expiry && !documentEvidence.some((item) => item.text === expiry.text && item.page === expiry.page)) {
+    documentEvidence.push({ document_type: task.document_type, document_ref: document.ref!, page: expiry.page,
+      text: expiry.text, boxes: expiry.boxes, scope: expiry.scope });
+  }
+
   const regulationEvidence =
     task.regulation_evidence
       .filter(
@@ -567,8 +674,11 @@ function toFinding(
       ? draft.gap && withoutIds(draft.gap)
       : null,
 
-    ...(hasGap && draft.gap_type ? { gap_type: draft.gap_type } : {}),
+    ...(hasGap && gapType ? { gap_type: gapType } : {}),
+    // The evaluator's reading of the governing rule, shown to the reviewer.
+    ...(draft.rule_basis.trim() ? { rule_basis: withoutIds(draft.rule_basis) } : {}),
     ...(absence ? { absence_review: true as const } : {}),
+    ...(confirmation ? { confirmation_needed: withoutIds(confirmation) } : {}),
 
     document_evidence: documentEvidence,
 
@@ -606,8 +716,17 @@ export function itemsById(reply: Record<string, unknown>, keys: string[]) {
   return items;
 }
 
-export function logBatch(step: string, items: number, answered: number) {
-  void logEvent("llm", "assessment.batch", { ...runFields(), step, items, dropped: items - answered });
+/**
+ * One line per shared request. drop_reasons counts why answers were left out
+ * (NOT_ANSWERED: missing or repeated; otherwise the rejection code), never text.
+ */
+export function logBatch(step: string, items: number, answered: number, reasons: string[] = []) {
+  const counts = new Map<string, number>();
+  for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  const dropReasons = [...counts].sort().map(([code, n]) => `${code}:${n}`).join(" ");
+  void logEvent("llm", "assessment.batch", {
+    ...runFields(), step, items, dropped: items - answered, ...(dropReasons ? { drop_reasons: dropReasons } : {}),
+  });
 }
 
 /**
@@ -633,7 +752,7 @@ export async function evaluateBatch(
     task.regulation_evidence.map((item) => [item.chunk_id, item] as const)));
   const keys = batch.map((_, index) => `T${index + 1}`);
   const tasks = batch.map((prepared, index) => ({
-    ...describeTask(prepared.task),
+    ...describeTask(prepared.task, prepared.candidates),
     item_id: keys[index],
     complete_document_text: canReviewAbsence(prepared),
     document_evidence_ids: [...own[index].keys()],
@@ -675,9 +794,13 @@ ${JSON.stringify(tasks)}
   }
 
   const findings: BatchOutcome<Finding> = new Map();
+  const dropped: string[] = [];
   batch.forEach((prepared, index) => {
     const item = items.get(keys[index]);
-    if (!item) return;
+    if (!item) {
+      dropped.push("NOT_ANSWERED");
+      return;
+    }
     const cited = Array.isArray(item.document_evidence_ids) ? item.document_evidence_ids : [];
     try {
       findings.set(prepared.task.task_id, toFinding(prepared, {
@@ -685,10 +808,11 @@ ${JSON.stringify(tasks)}
         // An excerpt listed only for another check stays unknown, and is rejected.
         document_evidence_ids: cited.map((id) => own[index].get(id) ?? "UNKNOWN"),
       }, language));
-    } catch {
-      // Asked about alone, with the usual attempts.
+    } catch (error) {
+      // Asked about alone, with the usual attempts. Only the code is kept.
+      dropped.push(rejection(error));
     }
   });
-  logBatch("evaluation", batch.length, findings.size);
+  logBatch("evaluation", batch.length, findings.size, dropped);
   return findings;
 }

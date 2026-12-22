@@ -7,15 +7,15 @@ import { z } from "zod";
 
 import { query } from "../db";
 import { chunkLayouts } from "../qa/search";
-import { VERSION_COLUMNS } from "./checkpoint";
 import type { AnalysisCard, ComplianceThread, FindingEvidence, Processing } from "./chat-types";
+import { VERSION_COLUMNS } from "./checkpoint";
 import { coverageSummary, isPartial, requirementResults, verificationOf } from "./coverage";
+import { officerReviewOf } from "./officer-review";
 import { type Progress, progressOf } from "./progress";
 import { activatedAt, checkReadiness, workerEnabled } from "./readiness";
-import { retrievalBaseUrl } from "./retry-state";
-import { workerFailure } from "./worker-status";
 import { describeLimitation } from "./report-template";
 import type { Analysis } from "./repository";
+import { retrievalBaseUrl } from "./retry-state";
 import {
   AssessmentContextSchema,
   type Finding,
@@ -24,6 +24,7 @@ import {
   type RegulationEvidence,
   withoutIds,
 } from "./schemas";
+import { workerFailure } from "./worker-status";
 
 type Language = "ar" | "en";
 type Layouts = Awaited<ReturnType<typeof chunkLayouts>>;
@@ -145,7 +146,9 @@ export function analysisCard(row: Analysis, language: Language, layouts: Layouts
         .filter((item) => item.requirement_id === result.requirementId)
         .flatMap((item) => item.sources ?? [])
         .map((item) => regulationCard(item, layouts)),
-      assessments: result.assessments.map(({ document, outcome, finding, reasonCode }) => ({
+      assessments: result.assessments.map(({ document, outcome, finding, reasonCode }) => {
+        const review = officerReviewOf(finding, outcome, reasonCode, language);
+        return {
         findingId: finding?.finding_id ?? null,
         document,
         outcome,
@@ -153,12 +156,15 @@ export function analysisCard(row: Analysis, language: Language, layouts: Layouts
         severity: finding?.severity ?? null,
         severityReview: finding ? needsSeverityReview(finding) : false,
         proposedSeverity: finding?.verification?.proposed_severity ?? null,
-        detail: reasonCode && outcome !== "verifier_rejected" && outcome !== "evidence_invalid"
+        detail: review ? review.concern : reasonCode && outcome !== "verifier_rejected" && outcome !== "evidence_invalid"
           ? describeLimitation(reasonCode, language, false)
           : withoutIds(finding?.gap ?? finding?.observation ?? ""),
-        observation: finding?.gap && finding.observation !== finding.gap ? withoutIds(finding.observation) : null,
+        observation: review ? review.context : finding?.gap && finding.observation !== finding.gap ? withoutIds(finding.observation) : null,
         evidence: finding ? findingEvidence(finding, limitations, language, layouts) : null,
-      })),
+        reasonCode,
+        review,
+        };
+      }),
     })),
     rejected: context?.coverage?.rejected_requirements ?? [],
     documentIssues: (context?.coverage?.document_issues ?? []).map((item) => ({

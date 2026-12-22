@@ -158,6 +158,11 @@ class ClauseResponse(BaseModel):
     text: str
     page_number: int
     page_numbers: list[int] = Field(default_factory=list)
+    # Verbatim wording found on the page by code (None if not found), and the
+    # heading or sentence the provision depends on.
+    quote: str | None = None
+    context: str | None = None
+    kind: str | None = None
 
 
 class RequirementResponse(BaseModel):
