@@ -63,14 +63,10 @@ function noise(seed: number) {
   return x - Math.floor(x);
 }
 
-type Pose = {
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  rz: number;
-  s: number;
-};
+const POSE = ["x", "y", "rx", "ry", "rz", "s"] as const;
+/** Where a page is, how it is turned (degrees) and its size */
+type Pose = Record<(typeof POSE)[number], number>;
+const FLAT = { rx: 0, ry: 0 };
 type Sheet = {
   from: Pose;
   now: Pose;
@@ -84,7 +80,21 @@ type Sheet = {
   near: number;
 };
 
-export type ProcessStep = { who: string; title: string; description: string };
+type ProcessStep = { who: string; title: string; description: string };
+
+function Tick({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <path
+        d="M5 12.5l4.5 4.5L19 7.5"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function ProcessStage({
   steps,
@@ -231,8 +241,7 @@ export function ProcessStage({
         return {
           x: middleOf(1, 275) + ((i % 4) - 1.5) * 128 * u + level * 3 * u,
           y: mid - 14 * u - level * 3.5 * u,
-          rx: 0,
-          ry: 0,
+          ...FLAT,
           rz: (a - 0.5) * 7,
           s: 0.74 * u,
         };
@@ -256,8 +265,7 @@ export function ProcessStage({
         return {
           x: middleOf(ASSESS, 310) + ((i % 7) - 3) * 80 * u,
           y: mid + (Math.floor(i / 7) - 1) * 116 * u,
-          rx: 0,
-          ry: 0,
+          ...FLAT,
           rz: flagged ? (b > 0.5 ? 5 : -5) : 0,
           s: (flagged ? 0.55 : 0.48) * u,
         };
@@ -267,8 +275,7 @@ export function ProcessStage({
         return {
           x: middleOf(LAST, 150) + (i - COUNT / 2) * 1.3 * u,
           y: mid - 22 * u - (i - COUNT / 2) * 1.5 * u,
-          rx: 0,
-          ry: 0,
+          ...FLAT,
           rz: -3 + (a - 0.5) * 1.2,
           s: 1.12 * u,
         };
@@ -357,16 +364,13 @@ export function ProcessStage({
         if (sheet.entering) {
           pose = started && t > 0 ? entry(i, to, t) : { ...to, x: -9999 };
         } else {
-          const e = ease(t);
-          const f = sheet.from;
-          pose = {
-            x: mix(f.x, to.x, e),
-            y: mix(f.y, to.y, e) - Math.sin(t * Math.PI) * 26 * u,
-            rx: mix(f.rx, to.rx, e),
-            ry: mix(f.ry, to.ry, e),
-            rz: mix(f.rz, to.rz, e),
-            s: mix(f.s, to.s, e) * (1 + Math.sin(t * Math.PI) * 0.12),
-          };
+          const hop = Math.sin(t * Math.PI);
+          pose = { ...to };
+          for (const key of POSE) {
+            pose[key] = mix(sheet.from[key], to[key], ease(t));
+          }
+          pose.y -= hop * 26 * u;
+          pose.s *= 1 + hop * 0.12;
         }
         sheet.now = pose;
         // Dropped and pushed pages appear on the way, not over the words.
@@ -545,18 +549,28 @@ export function ProcessStage({
       grabbed = null;
       if (event.pointerType !== "mouse") pointer.inside = false;
     }
-    function leave() {
-      if (!grabbed) pointer.inside = false;
-    }
-    function cancel() {
-      grabbed = null;
-      pointer.inside = false;
-    }
-    box.addEventListener("pointermove", track);
-    box.addEventListener("pointerdown", down);
-    box.addEventListener("pointerup", up);
-    box.addEventListener("pointerleave", leave);
-    box.addEventListener("pointercancel", cancel);
+    // One signal takes all the listeners away again.
+    const gone = new AbortController();
+    const { signal } = gone;
+    box.addEventListener("pointermove", track, { signal });
+    box.addEventListener("pointerdown", down, { signal });
+    box.addEventListener("pointerup", up, { signal });
+    box.addEventListener(
+      "pointerleave",
+      () => {
+        if (!grabbed) pointer.inside = false;
+      },
+      { signal },
+    );
+    box.addEventListener(
+      "pointercancel",
+      () => {
+        grabbed = null;
+        pointer.inside = false;
+      },
+      { signal },
+    );
+    still.addEventListener("change", run, { signal });
 
     draw();
     // Starts when it is in view, and costs nothing while it is not.
@@ -573,17 +587,11 @@ export function ProcessStage({
       draw();
     });
     resized.observe(box);
-    still.addEventListener("change", run);
     return () => {
       cancelAnimationFrame(frame);
       view.disconnect();
       resized.disconnect();
-      still.removeEventListener("change", run);
-      box.removeEventListener("pointermove", track);
-      box.removeEventListener("pointerdown", down);
-      box.removeEventListener("pointerup", up);
-      box.removeEventListener("pointerleave", leave);
-      box.removeEventListener("pointercancel", cancel);
+      gone.abort();
     };
   }, [ready, direction]);
 
@@ -637,11 +645,11 @@ export function ProcessStage({
                 // Each page keeps its own shape, centred in its place.
                 const width = Math.min(1, (image.ratio * HEIGHT) / WIDTH);
                 const height = Math.min(1, WIDTH / image.ratio / HEIGHT);
-                const verdict = GAPS.includes(i)
-                  ? "gap"
+                const [color, sign] = GAPS.includes(i)
+                  ? ["bg-review", "!"]
                   : UNSURE.includes(i)
-                    ? "unsure"
-                    : "fine";
+                    ? ["bg-white", "?"]
+                    : ["bg-compliant", <Tick key="tick" className="size-8" />];
                 return (
                   <div
                     key={i}
@@ -685,27 +693,11 @@ export function ProcessStage({
                       }}
                       className={cn(
                         "text-brand-navy absolute -end-3 -bottom-3 flex size-14 items-center justify-center rounded-full text-4xl leading-none font-bold shadow-md",
-                        verdict === "fine" && "bg-compliant",
-                        verdict === "gap" && "bg-review",
-                        verdict === "unsure" && "bg-white",
+                        color,
                       )}
                       style={{ opacity: 0 }}
                     >
-                      {verdict === "fine" ? (
-                        <svg viewBox="0 0 24 24" className="size-8" fill="none">
-                          <path
-                            d="M5 12.5l4.5 4.5L19 7.5"
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      ) : verdict === "gap" ? (
-                        "!"
-                      ) : (
-                        "?"
-                      )}
+                      {sign}
                     </div>
                   </div>
                 );
@@ -716,15 +708,7 @@ export function ProcessStage({
               style={{ width: WIDTH, height: HEIGHT, opacity: 0, zIndex: 300 }}
             >
               <div className="absolute start-4 bottom-5 flex size-[72px] rotate-[-14deg] flex-col items-center justify-center rounded-full border-[3px] border-double border-[#0e766e] bg-[rgb(46_196_182/0.16)] text-center text-[11px] leading-tight font-bold text-[#0e766e]">
-                <svg viewBox="0 0 24 24" className="size-4" fill="none">
-                  <path
-                    d="M5 12.5l4.5 4.5L19 7.5"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <Tick className="size-4" />
                 {stamp}
               </div>
             </div>

@@ -17,32 +17,56 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-const FIELD = "bg-muted/40 rounded-lg px-4 text-base";
-
-function Required() {
-  return (
-    <span aria-hidden className="text-noncompliant-foreground">
-      {" *"}
-    </span>
-  );
-}
-
 const CHECKED = ["name", "email", "message"] as const;
 type Errors = Partial<Record<(typeof CHECKED)[number], string>>;
 
-function FieldError({ id, text }: { id: string; text?: string }) {
-  if (!text) return null;
+/** A label, its box and its error. With `rows`, the box is a text area. */
+function Field({
+  name,
+  required,
+  error,
+  rows,
+  className,
+  ...input
+}: React.ComponentProps<"input"> & {
+  name: keyof typeof LIMITS;
+  error?: string;
+  rows?: number;
+}) {
+  const t = useTranslations("contact.form");
+  const id = useId();
+  const box = {
+    id,
+    name,
+    required,
+    maxLength: LIMITS[name],
+    "aria-invalid": Boolean(error),
+    "aria-describedby": error ? `${id}-error` : undefined,
+    className: cn("bg-muted/40 h-12 rounded-lg px-4 text-base", className),
+  };
   return (
-    <p id={id} className="text-noncompliant-foreground text-sm">
-      {text}
-    </p>
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id} className="gap-0">
+        {t(name)}
+        {required && (
+          <span aria-hidden className="text-noncompliant-foreground">
+            {" *"}
+          </span>
+        )}
+      </Label>
+      {rows ? <Textarea {...box} rows={rows} /> : <Input {...input} {...box} />}
+      {error && (
+        <p id={`${id}-error`} className="text-noncompliant-foreground text-sm">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
 /** Saves the message for the team (backend/contact). */
 export function ContactForm() {
   const t = useTranslations("contact.form");
-  const id = useId();
   const [topic, setTopic] = useState<Topic>("trial");
   const [state, setState] = useState<
     "idle" | "sending" | "sent" | "invalid" | "busy" | "storage"
@@ -107,39 +131,25 @@ export function ContactForm() {
         if (sending) return;
         const form = event.currentTarget;
         const data = new FormData(form);
-        const text = (name: string) => String(data.get(name) ?? "");
-        const message = {
-          topic,
-          name: text("name"),
-          email: text("email"),
-          bank: text("bank"),
-          message: text("message"),
-          website: text("website"),
-        };
-
-        const parsed = messageSchema.safeParse(message);
-        const wrong = CHECKED.filter((name) =>
-          parsed.error?.issues.some((issue) => issue.path[0] === name),
-        );
-        setErrors(
-          Object.fromEntries(
-            wrong.map((name) => [
-              name,
-              name === "email" && message.email.trim()
-                ? t("errors.email")
-                : t(`errors.${name}Required`),
-            ]),
-          ),
-        );
-        if (wrong.length > 0) {
-          setState("idle");
-          form.querySelector<HTMLElement>(`[name="${wrong[0]}"]`)?.focus();
+        const parsed = messageSchema.safeParse(Object.fromEntries(data));
+        const next: Errors = {};
+        for (const { path } of parsed.error?.issues ?? []) {
+          const name = CHECKED.find((key) => key === path[0]);
+          if (!name || next[name]) continue;
+          const empty = !String(data.get(name)).trim();
+          next[name] = t(empty ? `errors.${name}Required` : "errors.email");
+        }
+        setErrors(next);
+        if (!parsed.success) {
+          const first = CHECKED.find((name) => next[name]);
+          setState(first ? "idle" : "invalid");
+          form.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
           return;
         }
 
         setState("sending");
         try {
-          const result = await sendMessageAction(message);
+          const result = await sendMessageAction(parsed.data);
           setState(result.ok ? "sent" : result.reason);
         } catch {
           // No connection to the site.
@@ -174,70 +184,25 @@ export function ContactForm() {
         </div>
       </fieldset>
       <div className="grid gap-5 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-name`} className="gap-0">
-            {t("name")}
-            <Required />
-          </Label>
-          <Input
-            id={`${id}-name`}
-            aria-invalid={Boolean(errors.name)}
-            aria-describedby={errors.name ? `${id}-name-error` : undefined}
-            name="name"
-            autoComplete="name"
-            required
-            maxLength={LIMITS.name}
-            className={cn(FIELD, "h-12")}
-          />
-          <FieldError id={`${id}-name-error`} text={errors.name} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-bank`}>{t("bank")}</Label>
-          <Input
-            id={`${id}-bank`}
-            name="bank"
-            autoComplete="organization"
-            maxLength={LIMITS.bank}
-            className={cn(FIELD, "h-12")}
-          />
-        </div>
+        <Field name="name" required autoComplete="name" error={errors.name} />
+        <Field name="bank" autoComplete="organization" />
       </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-email`} className="gap-0">
-          {t("email")}
-          <Required />
-        </Label>
-        <Input
-          id={`${id}-email`}
-          aria-invalid={Boolean(errors.email)}
-          aria-describedby={errors.email ? `${id}-email-error` : undefined}
-          name="email"
-          type="email"
-          dir="ltr"
-          autoComplete="email"
-          required
-          maxLength={LIMITS.email}
-          className={cn(FIELD, "h-12 rtl:text-right")}
-        />
-        <FieldError id={`${id}-email-error`} text={errors.email} />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-message`} className="gap-0">
-          {t("message")}
-          <Required />
-        </Label>
-        <Textarea
-          id={`${id}-message`}
-          aria-invalid={Boolean(errors.message)}
-          aria-describedby={errors.message ? `${id}-message-error` : undefined}
-          name="message"
-          required
-          rows={4}
-          maxLength={LIMITS.message}
-          className={cn(FIELD, "min-h-28 py-3")}
-        />
-        <FieldError id={`${id}-message-error`} text={errors.message} />
-      </div>
+      <Field
+        name="email"
+        type="email"
+        dir="ltr"
+        autoComplete="email"
+        required
+        error={errors.email}
+        className="rtl:text-right"
+      />
+      <Field
+        name="message"
+        rows={4}
+        required
+        error={errors.message}
+        className="h-auto min-h-28 py-3"
+      />
       <input
         name="website"
         tabIndex={-1}

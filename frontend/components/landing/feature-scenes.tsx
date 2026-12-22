@@ -27,14 +27,19 @@ function Line({ width, className }: { width: string; className?: string }) {
   );
 }
 
-function Tick({ delay }: { delay: number }) {
+function Tick({ delay, gap }: { delay: number; gap?: boolean }) {
   return (
     <span
       data-f="pop"
       style={after(delay)}
-      className="bg-brand text-brand-foreground flex size-5 shrink-0 items-center justify-center rounded-full"
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+        gap
+          ? "bg-review-tint text-review-foreground"
+          : "bg-brand text-brand-foreground",
+      )}
     >
-      <Check className="size-3" strokeWidth={3} />
+      {gap ? "!" : <Check className="size-3" strokeWidth={3} />}
     </span>
   );
 }
@@ -47,17 +52,7 @@ export function AssessmentScene() {
     <div className="relative mx-auto flex h-full w-full max-w-md flex-col justify-between overflow-hidden rounded-xl border border-white/10 bg-white/5 p-5">
       {widths.map((width, i) => (
         <div key={width} className="flex items-center gap-4">
-          {i === 2 ? (
-            <span
-              data-f="pop"
-              style={after(0.5 + i * 0.45)}
-              className="bg-review-tint text-review-foreground flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-            >
-              !
-            </span>
-          ) : (
-            <Tick delay={0.5 + i * 0.45} />
-          )}
+          <Tick delay={0.5 + i * 0.45} gap={i === 2} />
           <div className="flex flex-1 flex-col gap-1.5">
             <Line width={width} />
             <Line width={`${40 + i * 6}%`} className="bg-white/8" />
