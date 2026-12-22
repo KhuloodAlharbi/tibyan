@@ -7,6 +7,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { loadBackendTs } from "../scripts/load-backend-ts.mjs";
+import { upgradeFakeReplies } from "./helpers/model-replies.mjs";
+
+upgradeFakeReplies();
 
 const quiet = "export const logEvent = () => {};";
 loadBackendTs({
@@ -78,15 +81,16 @@ test("the requirement's source passage is added when the model cites another", a
   assert.deepEqual(finding.regulation_evidence.map((item) => item.chunk_id), ["C", "OTHER"]);
 });
 
-test("a rejected finding keeps its evidence and the verifier's reason", async () => {
+test("a disputed finding keeps its evidence, the verifier's reason and the original verdict", async () => {
   const finding = await assess();
   model(verdict(false, "The clause does not mention a yearly cycle."));
   const result = await verifyFinding(task, finding, "en");
   assert.equal(result.finding.status, "insufficient_evidence");
   const { checks: _checks, ...verification } = result.finding.verification;
   assert.deepEqual(verification, {
-    status: "rejected", reason_code: "SEMANTIC_VERIFICATION_FAILED",
+    status: "rejected", reason_code: "REVIEWER_DISPUTED",
     reason: "The clause does not mention a yearly cycle.",
+    proposed_status: finding.status, proposed_gap: finding.gap, proposed_severity: finding.severity,
   });
   assert.equal(result.finding.document_evidence.length, 1);
   assert.equal(result.finding.regulation_evidence.length, 1);
@@ -175,8 +179,17 @@ test("the PDF warns about unverified evidence and shows why", async () => {
     executive_summary: "s", statistics_summary: "s", summary_source: "deterministic", documents: [],
     findings: [rejected], limitations: [],
   };
+  // A disputed reading goes to the officer in business language: the
+  // reviewer's own sentence is not shown.
   const html = reportTemplate(report);
-  assert.match(html, /Unverified evidence/);
-  assert.match(html, /No yearly cycle &lt;stated&gt;\./);
+  assert.equal(rejected.verification.reason_code, "REVIEWER_DISPUTED");
+  assert.match(html, /Needs officer review/);
+  assert.match(html, /Action required from the compliance officer/);
+  assert.doesNotMatch(html, /No yearly cycle/);
+  // Evidence that failed its check is still flagged as unverified, with why.
+  const unsupported = { ...rejected, verification: { ...rejected.verification, reason_code: "SEMANTIC_VERIFICATION_FAILED", checks: undefined } };
+  const flagged = reportTemplate({ ...report, findings: [unsupported] });
+  assert.match(flagged, /Unverified evidence/);
+  assert.match(flagged, /No yearly cycle &lt;stated&gt;\./);
   assert.doesNotMatch(reportTemplate({ ...report, findings: [finding] }), /Unverified evidence/);
 });

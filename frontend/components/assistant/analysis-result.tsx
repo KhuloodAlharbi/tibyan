@@ -8,8 +8,10 @@ import type {
 } from "@backend/compliance-agent/chat-types";
 import { isClauseReview } from "@backend/compliance-agent/clause-review";
 import { assessmentKey, REVIEW_GROUPS, reviewGroup } from "@backend/compliance-agent/coverage";
-import type { DocumentType, Recommendation } from "@backend/compliance-agent/schemas";
-import { FileText, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { DOCUMENT_HEADINGS } from "@backend/compliance-agent/narrative-documents";
+import { officerReviewLabels } from "@backend/compliance-agent/officer-review";
+import type { DocumentType } from "@backend/compliance-agent/schemas";
+import { FileText, Loader2, RotateCcw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { AUTH_PRIMARY, Notice } from "@/components/auth/auth-ui";
@@ -36,15 +38,29 @@ function Details({ item }: { item: Item }) {
   const { evidence } = item;
   const regulations = evidence?.regulations ?? item.requirement.sources;
   const verification = evidence?.verification;
+  const { review } = item;
+  const labels = officerReviewLabels[useLocale() === "ar" ? "ar" : "en"];
   return (
     <details>
       <summary className={FOLD}>{t("result.details")}</summary>
       <div className="mt-2 flex flex-col gap-3 text-xs leading-6">
         {item.outcome === "gap" && <p dir="auto"><b>{t("result.reason")}: </b>{item.detail}</p>}
         {item.observation && <p dir="auto">{item.observation}</p>}
+        {review && (
+          <>
+            <div className="flex flex-col gap-1">
+              <b>{labels.why}</b>
+              {review.reasons.map((reason) => <p key={reason} dir="auto">{reason}</p>)}
+            </div>
+            <div className="flex flex-col gap-1">
+              <b>{labels.action}</b>
+              <p dir="auto">{review.action}</p>
+            </div>
+          </>
+        )}
         {!!evidence?.documents.length && (
           <div className="flex flex-col gap-1">
-            <b>{t(verification?.status === "rejected" ? "evidence.unverifiedDocuments" : "evidence.documents")}</b>
+            <b>{t(verification?.status === "rejected" && !review ? "evidence.unverifiedDocuments" : "evidence.documents")}</b>
             {evidence.documents.map((quote, i) => (
               <blockquote key={i} dir="auto" className="text-muted-foreground max-h-40 overflow-y-auto border-s-2 ps-3 whitespace-pre-wrap">
                 {quote.text}
@@ -67,7 +83,7 @@ function Details({ item }: { item: Item }) {
             ))}
           </div>
         )}
-        {verification && (verification.reason || verification.checks.length > 0) && (
+        {!review && verification && (verification.reason || verification.checks.length > 0) && (
           <details>
             <summary className={FOLD}>{t("evidence.checks")}</summary>
             <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">
@@ -103,6 +119,8 @@ function ItemRow({
   const severity = item.outcome === "gap"
     ? item.severity ? t(`severity.${item.severity}`) : t("severityReview")
     : null;
+  const { review } = item;
+  const labels = officerReviewLabels[useLocale() === "ar" ? "ar" : "en"];
   return (
     <div className="bg-muted/40 flex flex-col gap-2 rounded-xl border px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -112,12 +130,24 @@ function ItemRow({
           </span>
         )}
         <span className="text-muted-foreground text-xs">{t(clause ? (item.document === "contract" ? "result.clause" : "result.statement") : "result.requirement")}</span>
-        {item.evidence?.verification.status === "rejected" && (
+        {review && (
+          <span className={`${BADGE} bg-review-tint text-review-foreground`}>{labels.status}</span>
+        )}
+        {review?.proposedSeverity && (
+          <span className="text-review-foreground text-xs">
+            {`${labels.proposedSeverity}: ${labels.severity[review.proposedSeverity]}`}
+          </span>
+        )}
+        {!review && item.evidence?.verification.status === "rejected" && (
           <span className="text-review-foreground text-xs">{t("evidence.badge.rejected")}</span>
         )}
       </div>
       <p dir="auto" className="text-sm font-medium">{item.requirement.requirement}</p>
-      <p dir="auto" className="text-sm leading-7">{item.detail}</p>
+      {review ? (
+        <p dir="auto" className="text-sm leading-7"><b>{labels.concern}: </b>{item.detail}</p>
+      ) : (
+        <p dir="auto" className="text-sm leading-7">{item.detail}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground text-xs">{t("result.evidence")}</span>
         <Citations
@@ -196,9 +226,7 @@ export function AnalysisResult({
   startProblem,
   requestId,
   report,
-  draft,
   onReport,
-  onDraft,
   rewrite,
   onRewrite,
   onShowEvidence,
@@ -208,10 +236,8 @@ export function AnalysisResult({
   onShowSources: ShowSources;
   requestId: string;
   report?: "busy" | "in-progress" | "failed";
-  draft?: "busy" | "failed" | Recommendation[];
-  /** Without these two, the report and remediation buttons are not shown */
+  /** Without it, the report button is not shown. Solutions are offered with the decision. */
   onReport?: () => void;
-  onDraft?: () => void;
   card: AnalysisCard;
   rewrite?: "busy" | "failed";
   /** Writes the analysis again from the saved findings; absent if not allowed */
@@ -351,6 +377,7 @@ export function AnalysisResult({
               <AnswerText
                 sections
                 collapsedHeadings={["البنود والمتطلبات المستوفاة", "Satisfied findings", "Compliant Findings", "النتائج الملتزمة"]}
+                foldableHeadings={DOCUMENT_HEADINGS}
                 text={card.summary.markdown}
                 counts={markers}
                 selected={null}
@@ -485,12 +512,6 @@ export function AnalysisResult({
             <Button size="sm" className={AUTH_PRIMARY} disabled={report === "busy" || card.summaryPending} onClick={onReport}>
               <FileText aria-hidden />
               {t(report === "busy" ? "reportRunning" : "report")}
-            </Button>
-          )}
-          {!failed && onDraft && (
-            <Button size="sm" className={AUTH_PRIMARY} disabled={draft === "busy" || Array.isArray(draft)} onClick={onDraft}>
-              <Sparkles aria-hidden />
-              {t(draft === "busy" ? "draftRunning" : "remediation")}
             </Button>
           )}
           {onRetry && card.retryTasks > 0 && (

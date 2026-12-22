@@ -96,7 +96,7 @@ test("every outcome is sent, listed by name, and mapped to its section", async (
   assert.deepEqual(final.documents.map((item) => item.page), [2, 3]);
   assert.match(final.markdown, /## Executive Assessment/);
   assert.match(final.markdown, /## contract\n/);
-  assert.match(final.markdown, /### Compliance Violations and Gaps/);
+  assert.match(final.markdown, /### Confirmed violations \(1\)\n\n\*\*Violation 1: /);
   assert.match(final.markdown, /Requirement A/);
   assert.match(final.markdown, /Requirement C/);
   assert.doesNotMatch(final.markdown, /Requirement C \[2, D2\]/);
@@ -113,10 +113,11 @@ test("a confirmed missing provision has its own section, apart from conflicts", 
     finding("N", "not_applicable"),
   ]));
   assert.deepEqual([section(final, "gaps"), section(final, "missing"), section(final, "met")], [["F-A"], ["F-M"], ["F-N"]]);
-  // A low-severity gap is one line written by code, not a full entry.
-  assert.match(final.markdown, /### Lower-severity gaps \(1\)\n\n- \*\*Partially compliant · Regulatory requirement:\*\* Requirement M — No exit plan/);
-  assert.doesNotMatch(final.markdown, /#### Issue with Requirement M/);
-  assert.doesNotMatch(final.markdown, /### Missing provisions within the document/);
+  // A low-severity gap is numbered after the others and written by code, not the model.
+  assert.match(final.markdown, /\*\*Violation 2: No exit plan\*\*\n\n- \*\*Status:\*\* Partially compliant · Low severity\n- \*\*Regulatory requirement:\*\* Requirement M/);
+  assert.doesNotMatch(final.markdown, /Violation \d: Issue with Requirement M/);
+  // One list per document, with no separate subsections.
+  assert.doesNotMatch(final.markdown, /### (Lower-severity gaps|Missing provisions within the document)/);
   assert.match(final.markdown, /#### Not applicable\n\n/);
   assert.doesNotMatch(final.markdown, /### Items Requiring Further Review/);
 });
@@ -141,7 +142,7 @@ test("submitted registration and licence remain distinct from inconclusive check
   assert.ok(final);
   assert.equal(inputOf().document_inventory.filter((item) => item.status === "ready").length, 4);
   assert.equal(Object.keys(good(inputOf(), calls[0]).met).length, 2);
-  assert.match(final.markdown, /## ترخيص النشاط\n\n\*\*حالة المستند:\*\* مرفق ومقروء/);
+  assert.match(final.markdown, /## رخصة مزاولة النشاط\n\n\*\*حالة المستند:\*\* مرفق ومقروء/);
   assert.match(final.markdown, /## السجل التجاري\n\n\*\*حالة المستند:\*\* مرفق ومقروء/);
   assert.doesNotMatch(final.markdown, /لم يتم تقديم ترخيص النشاط/);
   assert.match(final.markdown, /متطلبات إضافية على مستوى الطلب/);
@@ -152,7 +153,7 @@ test("submitted registration and licence remain distinct from inconclusive check
   }, extra);
   assert.ok(bad.final_assessment);
   assert.doesNotMatch(bad.final_assessment.markdown, /لم يتم تقديم ترخيص النشاط/);
-  assert.match(bad.final_assessment.markdown, /## ترخيص النشاط\n\n\*\*حالة المستند:\*\* مرفق ومقروء/);
+  assert.match(bad.final_assessment.markdown, /## رخصة مزاولة النشاط\n\n\*\*حالة المستند:\*\* مرفق ومقروء/);
   const overclaim = await run((draft, input) => {
     ar(draft, input);
     draft.conclusion = "جميع المتطلبات التنظيمية والشروط قد تم الوفاء بها بشكل كامل.";
@@ -224,8 +225,9 @@ test("a long assessment is written in parts, and no item is lost", async () => {
   assert.equal(final.gap_finding_ids.length, 19);
   assert.equal(final.sections.flatMap((item) => item.items).length, 63);
   for (const item of many) assert.ok(final.markdown.includes(item.requirement), item.requirement);
-  // The summary, key risks, four documents and the request-level section
-  assert.equal(final.markdown.match(/^## /gm).length, 7);
+  // The summary, key risks, four documents, the request-level section and the limits
+  // (top level, so folding the last document never hides them)
+  assert.equal(final.markdown.match(/^## /gm).length, 8);
 
   // One part that stays wrong fails the text, never publishes half of it.
   assert.deepEqual(await run((draft, input) => {
@@ -451,7 +453,7 @@ test("all confirmed regulatory and contract-clause gaps are included, even low s
   ];
   const { final_assessment: final } = await run(undefined, only(mixed));
   assert.deepEqual(new Set(final.gap_finding_ids), new Set(["F-A", "F-A-risk", "F-clause/C01"]));
-  assert.match(final.markdown, /- \*\*Non-compliant · Contract clause:\*\* Contract wording for audit — Clause omits an audit right/);
+  assert.match(final.markdown, /\*\*Violation 2: Clause omits an audit right\*\*\n\n- \*\*Status:\*\* Non-compliant · Low severity\n- \*\*Contract clause:\*\* Contract wording for audit/);
   // Key risks: high and medium only, highest first.
   assert.match(final.markdown, /## Key risks\n\n- \*\*Issue with Requirement A\*\* — contract · Non-compliant · High severity\n- \*\*Issue with Requirement A\*\* — risk assessment · Partially compliant · Medium severity\n\n/);
   // The disputed one is open, never a violation.
@@ -471,7 +473,9 @@ test("risk assessment statements are explained as document facts rather than con
   });
   const { final_assessment: final } = await run(undefined, only([risk]));
   assert.equal(inputOf().gaps[0].kind, "document statement");
-  assert.match(final.markdown, /risk assessment · Document statement · Non-compliant · Medium severity/);
+  // The document is the section heading, so the status line does not repeat it.
+  assert.match(final.markdown, /- \*\*Status:\*\* Non-compliant · Medium severity\n- \*\*Document statement:\*\* Residual risk is high/);
+  assert.doesNotMatch(final.markdown, /risk assessment · Document statement/);
   assert.match(final.markdown, /Document statement:\*\* Residual risk is high/);
 });
 
@@ -484,10 +488,12 @@ test("Arabic: the sections, categories and names are in Arabic", async () => {
     }
     draft.gaps.G1.title = "حق التدقيق";
   }, { input: { language: "ar" } });
-  for (const heading of ["التقييم التنفيذي", "العقد", "تقييم المخاطر", "السجل التجاري", "ترخيص النشاط", "متطلبات إضافية على مستوى الطلب"]) {
+  for (const heading of ["التقييم التنفيذي", "العقد", "تقييم المخاطر", "السجل التجاري", "رخصة مزاولة النشاط", "متطلبات إضافية على مستوى الطلب"]) {
     assert.ok(final.markdown.includes(`## ${heading}`), heading);
   }
   assert.match(final.markdown, /### إخفاق تقني/);
+  // Numbered in Arabic; the model's plain text becomes a bullet.
+  assert.match(final.markdown, /\*\*المخالفة الأولى: حق التدقيق\*\*\n\n- \*\*الحالة:\*\* عدم التزام · خطورة عالية\n- \*\*المتطلب التنظيمي:\*\* [^\n]+\n- لا ينص العقد على ذلك بوضوح\./);
 });
 
 test("no findings means no model call", async () => {
@@ -533,7 +539,7 @@ test("with only low-severity gaps, the key risks say so and nothing is explained
   assert.deepEqual(inputOf().gaps, []);
   assert.deepEqual(inputOf().minor_gaps.map((item) => item.item), ["G1"]);
   assert.match(final.markdown, /## Key risks\n\nNo high or medium severity gap was established/);
-  assert.match(final.markdown, /Requirement L — Reference format differs \[1\]/);
+  assert.match(final.markdown, /\*\*Violation 1: Reference format differs\*\*\n\n- \*\*Status:\*\* Non-compliant · Low severity\n- \*\*Regulatory requirement:\*\* Requirement L \[1\]/);
   assert.deepEqual(section(final, "gaps"), ["F-L"]);
 });
 

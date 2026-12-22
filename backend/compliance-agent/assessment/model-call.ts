@@ -39,7 +39,7 @@ export class TechnicalFailure extends Error {
  * Why a reply was unusable, safe to log: our own fixed codes, or the names of
  * the fields that had the wrong shape. Never the reply's text.
  */
-function rejection(error: unknown): string {
+export function rejection(error: unknown): string {
   if (error instanceof ZodError) {
     return `INVALID_SHAPE ${error.issues.map((issue) => issue.path.join(".")).join(" ")}`;
   }

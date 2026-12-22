@@ -161,8 +161,10 @@ test("the draft is made on demand, marked incomplete, and stored nowhere", async
   }
   const section = html.split("<section>")
     .filter((part) => /^<h2>(Assessment coverage|Requires manual review)/.test(part)).join("");
+  // Each requirement once, by its text: the PDF never prints internal IDs.
   for (const id of ["MET", "REJECTED", "THIN", "LONG", "BOTH", "OTHER"]) {
-    assert.equal(section.split(`<bdi>${id}</bdi>`).length - 1, 1, id);
+    assert.equal(section.split(`>${id} text<`).length - 1, 1, id);
+    assert.ok(!section.includes(`<bdi>${id}</bdi>`), id);
   }
   // The placeholder for content that was too long is not a detailed finding.
   assert.doesNotMatch(html, /CONTEXT_LIMIT_EXCEEDED/);

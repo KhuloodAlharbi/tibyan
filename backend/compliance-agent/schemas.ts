@@ -1,6 +1,8 @@
 
 import { z } from "zod";
 
+import { RetrievalTraceSchema } from "./trace";
+
 // Agent input
 export const AgentInputSchema = z.object({
   request_id: z.string().regex(/^REQ-\d{1,9}$/),
@@ -70,11 +72,17 @@ export const RegulationEvidenceSchema = z.object({
 });
 
 // What the second review checks, each on its own
-export const CheckNameSchema = z.enum(["evidence", "requirement", "status", "gap", "severity", "applicability", "materiality"]);
+export const CheckNameSchema = z.enum([
+  "evidence", "requirement", "status", "gap", "severity", "applicability", "materiality",
+  // Statement reviews: is the statement in the document, does a cited article
+  // govern it, and does the verdict follow from that article
+  "statement_in_document", "article_governs_topic", "verdict_matches_article",
+]);
 
 export const VerificationCheckSchema = z.object({
   check: CheckNameSchema,
-  result: z.enum(["passed", "failed", "not_run"]),
+  // uncertain: the reviewer could not tell (saved since the assessment-accuracy work)
+  result: z.enum(["passed", "failed", "uncertain", "not_run"]),
   // Why it failed
   reason: z.string().nullable(),
 });
@@ -90,6 +98,10 @@ export const VerificationSchema = z.object({
   checks: z.array(VerificationCheckSchema).optional(),
   // The severity the review disputed; never presented as the finding's own
   proposed_severity: SeveritySchema.nullable().optional(),
+  // REVIEWER_DISPUTED: what the evaluator concluded, kept for the officer and
+  // never presented as the finding's own status or gap
+  proposed_status: AssessmentStatusSchema.optional(),
+  proposed_gap: z.string().nullable().optional(),
 });
 
 // Whether the cited regulation chunks really impose the extracted requirement
@@ -121,6 +133,10 @@ export const FindingSchema = z.object({
   verification: VerificationSchema.optional(),
   // Absent on clause reviews, fallbacks and versions saved before it existed
   grounding: GroundingSchema.optional(),
+  // The evaluator's reading of what the governing provision requires
+  rule_basis: z.string().optional(),
+  // What only an official source can settle; the finding then needs officer review
+  confirmation_needed: z.string().optional(),
 });
 
 // Actionable recommendation
@@ -203,6 +219,8 @@ export const AssessmentContextSchema = z.object({
   made_by: MadeBySchema.optional(),
   // An unreadable shape loses only the text, never the rest of the context
   final_assessment: FinalAssessmentSchema.optional().catch(undefined),
+  // IDs, pages and ranks of what retrieval returned (trace.ts); no text
+  trace: RetrievalTraceSchema.optional().catch(undefined),
   narrative_failed: z.boolean().optional(),
   // When the findings were saved, while their analysis is still being written
   narrative_pending: z.string().optional(),

@@ -46,7 +46,35 @@ def _safe_failure(exc: Exception) -> tuple[str, int | None]:
                "APIResponseValidationError", "APIError", "ValueError", "TypeError",
                "AttributeError", "KeyError", "IndexError", "RuntimeError", "RemoteProtocolError"}
     status = getattr(exc, "status_code", None)
-    return kind if kind in allowed else "OtherError", status if type(status) is int and 100 <= status <= 599 else None
+    if kind not in allowed:
+        # A library's own subclass (e.g. langchain's OpenAIConnectionError of
+        # openai.APIConnectionError) is classified as its nearest known parent.
+        kind = next((cls.__name__ for cls in type(exc).__mro__ if cls.__name__ in allowed), "OtherError")
+    return kind, status if type(status) is int and 100 <= status <= 599 else None
+
+
+def _error_type(exc: BaseException) -> str:
+    """Class path of an unclassified error and of its cause, for diagnosis.
+
+    Only class names, which come from code, never the message or any data.
+    Anything that is not a plain identifier path is dropped.
+
+    Args:
+        exc: The error that was not in the allowed list.
+
+    Returns:
+        For example ``httpx.ReadError<-ssl.SSLError``, at most 160 characters.
+    """
+    import re
+
+    names: list[str] = []
+    current: BaseException | None = exc
+    while current is not None and len(names) < 3:
+        cls = type(current)
+        name = f"{cls.__module__}.{cls.__qualname__}"
+        names.append(name if re.fullmatch(r"[A-Za-z_][\w.]*", name) else "unknown")
+        current = current.__cause__ or current.__context__
+    return "<-".join(names)[:160]
 
 
 def _transient(exc: Exception) -> Transient | None:
@@ -111,15 +139,17 @@ def ask(
     from langchain_core.callbacks import UsageMetadataCallbackHandler
 
     retry_kind = "OtherError"
+    retry_type: str | None = None
 
     def on_retry(attempt: int, failure: Transient) -> None:
         event("llm", "structured.retry", stage=stage, attempt=attempt, code=failure.code,
-              failure_class=retry_kind)
+              failure_class=retry_kind, **({"error_type": retry_type} if retry_type else {}))
         record(stage, retries=1)
 
     def classify(exc: Exception) -> Transient | None:
-        nonlocal retry_kind
+        nonlocal retry_kind, retry_type
         retry_kind, status = _safe_failure(exc)
+        retry_type = _error_type(exc) if retry_kind == "OtherError" else None
         transient = _transient(exc)
         if transient is not None:
             return transient
@@ -162,7 +192,8 @@ def ask(
                 "UNCLASSIFIED" if kind == "OtherError" and status is None else "PERMANENT"
             )
             event("llm", "structured.provider.failed", schema=schema.__name__, stage=stage,
-                  failure_class=kind, http_status=status, code=code)
+                  failure_class=kind, http_status=status, code=code,
+                  **({"error_type": _error_type(exc)} if kind == "OtherError" else {}))
             record(stage, failed=1)
             raise StructuredRequestError("Structured LLM request failed.", safe_code=code) from None
         if not isinstance(result, schema):

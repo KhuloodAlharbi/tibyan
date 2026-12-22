@@ -18,7 +18,6 @@ import { RequestDocumentView } from "@/components/assistant/request-documents";
 import { ResponsePanel } from "@/components/assistant/response-panel";
 import { SourceList } from "@/components/assistant/source-list";
 import { Notice } from "@/components/auth/auth-ui";
-import { DecisionForm } from "@/components/requests/decision-form";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -112,7 +111,9 @@ export function ComplianceAssessment({
     if (openSource) document.getElementById(`source-${openSource}`)?.scrollIntoView({ block: "nearest" });
   }, [openSource]);
 
-  // The response rests on a completed version: the one on show, or the latest.
+  // The decision waits for the latest assessment to finish. It rests on a
+  // completed version: the one on show, or the latest.
+  const finished = results.at(-1)?.status === "completed";
   const answered = card?.status === "completed" ? card : results.findLast((item) => item.status === "completed");
   const draft = answered ? drafts[answered.analysisId] : undefined;
   const report = card ? reports[card.analysisId] : undefined;
@@ -214,9 +215,7 @@ export function ComplianceAssessment({
           requestId={requestId}
           card={card}
           report={report}
-          draft={drafts[card.analysisId]}
           onReport={() => makeReport(card.analysisId)}
-          onDraft={requestOpen ? () => makeDraft(card.analysisId) : undefined}
           rewrite={rewrites[card.analysisId]}
           onRewrite={!thread!.closed && (card.status === "completed" || card.partial)
             ? () => rewriteText(card.analysisId)
@@ -239,17 +238,17 @@ export function ComplianceAssessment({
           {t(report === "failed" ? "reportFailed" : "reportBusy")}
         </Notice>
       )}
-      {draft === "failed" && <Notice tone="error">{t("draftFailed")}</Notice>}
-
-      {/* One place to decide. Without a completed assessment it still works. */}
-      {requestOpen && (thread || unreadable) && (answered ? (
+      {/* One place to decide, once the assessment has finished. The solutions
+          PDF is offered there, with "needs adjustment". */}
+      {requestOpen && thread && (finished && answered ? (
         <ResponsePanel
           key={`response-${answered.analysisId}`}
           requestId={requestId}
           analysisId={answered.analysisId}
           version={answered.version}
           requirements={answered.requirements}
-          draft={Array.isArray(draft) ? draft : undefined}
+          draft={draft}
+          onDraft={() => makeDraft(answered.analysisId)}
           onEdit={(next) => setDrafts((all) => ({ ...all, [answered.analysisId]: next }))}
           onDiscard={() => setDrafts((all) => {
             const next = { ...all };
@@ -259,7 +258,7 @@ export function ComplianceAssessment({
           onSent={() => router.refresh()}
         />
       ) : (
-        <DecisionForm requestId={requestId} />
+        <Notice tone="pending">{t("decisionAfterAssessment")}</Notice>
       ))}
 
       {cited && (

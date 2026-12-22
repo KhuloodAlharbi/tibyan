@@ -7,6 +7,9 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { loadBackendTs } from "../scripts/load-backend-ts.mjs";
+import { upgradeFakeReplies } from "./helpers/model-replies.mjs";
+
+upgradeFakeReplies();
 
 const quiet = "export const logEvent = () => {};";
 loadBackendTs({
@@ -123,11 +126,11 @@ test("matched quote with a document that lacks evidence: no extra call", async (
   assert.equal(outcomeOf(finding), "insufficient_evidence");
 });
 
-test("the reviewer disputing the requirement is a grounding failure, other disputes are not", async () => {
+test("the reviewer disputing the requirement is a grounding failure, other disputes go to the officer", async () => {
   const disputed = await assess(task(), { compliance_assessment: draft("supported"), finding_verification: checks(["requirement"]) });
   assert.equal(outcomeOf(disputed), "grounding_unconfirmed");
   const other = await assess(task(), { compliance_assessment: draft("supported"), finding_verification: checks(["status"]) });
-  assert.equal(outcomeOf(other), "verifier_rejected");
+  assert.equal(outcomeOf(other), "officer_review");
 });
 
 test("the card, PDF and plan tell it apart from missing evidence, and quote only the regulation", async () => {

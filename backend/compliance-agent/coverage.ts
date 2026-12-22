@@ -18,6 +18,9 @@ import type { ComplianceAgentState } from "./state";
  */
 export const OUTCOMES = [
   "gap",
+  // The reviewer read the rule or the document differently, or could not tell:
+  // not a confirmed gap and not met, the officer decides
+  "officer_review",
   "technical_failure",
   // Code could not match the cited evidence to its source
   "evidence_invalid",
@@ -41,6 +44,7 @@ const CONCLUDED: Outcome[] = ["gap", "compliant", "not_applicable"];
 /** Outcomes that come from an assessment that actually ran */
 export const ASSESSED_OUTCOMES: Outcome[] = [
   "gap", "compliant", "not_applicable", "insufficient_evidence", "evidence_invalid", "verifier_rejected", "not_material",
+  "officer_review",
 ];
 
 /** Why an item has no conclusion, as the officer is told it. Null if it has one. */
@@ -52,13 +56,14 @@ export function reviewGroup(outcome: Outcome) {
     case "evidence_invalid": return "disagreement" as const;
     case "unsupported_document": return "scope" as const;
     case "not_material": return "not_material" as const;
+    case "officer_review": return "officer_review" as const;
     case "technical_failure":
     case "input_unavailable":
     case "input_too_long": return "not_assessed" as const;
     default: return null;
   }
 }
-export const REVIEW_GROUPS = ["insufficient", "grounding", "disagreement", "scope", "not_assessed", "not_material"] as const;
+export const REVIEW_GROUPS = ["officer_review", "insufficient", "grounding", "disagreement", "scope", "not_assessed", "not_material"] as const;
 
 /** Identifies one requirement's check against one document, with or without a finding. */
 export function assessmentKey(requirementId: string, findingId: string | null, document: DocumentType | null) {
@@ -119,7 +124,7 @@ export function coverageSummary(results: RequirementResult[]): CoverageSummary {
   };
 }
 
-const REJECTIONS = ["SEMANTIC_VERIFICATION_FAILED", "NOT_MATERIAL", "INVALID_FINDING_EVIDENCE", "ASSESSMENT_TASK_MISMATCH"];
+const REJECTIONS = ["SEMANTIC_VERIFICATION_FAILED", "NOT_MATERIAL", "REVIEWER_DISPUTED", "INVALID_FINDING_EVIDENCE", "ASSESSMENT_TASK_MISMATCH"];
 
 /**
  * A version that failed only because some requirements could not be assessed:
@@ -170,10 +175,13 @@ function assessmentOf(finding: Finding, skipped: NotAssessed | undefined, limita
     const invalid = verification.reason_code === "INVALID_FINDING_EVIDENCE"
       || verification.reason_code === "ASSESSMENT_TASK_MISMATCH";
     if (verification.reason_code === "NOT_MATERIAL") return result("not_material", verification.reason_code);
+    if (verification.reason_code === "REVIEWER_DISPUTED") return result("officer_review", verification.reason_code);
     return result(invalid ? "evidence_invalid" : "verifier_rejected", verification.reason_code);
   }
   if (finding.status === "non_compliant" || finding.status === "partially_compliant") return result("gap");
   if (finding.status !== "insufficient_evidence") return result(finding.status);
+  // Validity or authorization only an official source can settle.
+  if (finding.confirmation_needed) return result("officer_review", "OFFICIAL_CONFIRMATION_REQUIRED");
   // The evaluator puts the reason it could not conclude in the observation.
   const code = /\(([A-Z_]+)\)\.?\s*$/.exec(finding.observation)?.[1];
   return code ? result(outcomeOfCode(code), code) : result("insufficient_evidence");

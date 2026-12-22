@@ -1,0 +1,645 @@
+{
+ "_note": "Evaluation data only. No runtime code, prompt or knowledge base may read this file. Source: answer_key_OUT-2026-017.md (Rahaf). anchors = short phrases matched after Arabic normalization against a finding's statement, quotes, observation and gap; they only find candidate findings, the adjudication file confirms them. articles = numbered paragraphs of the outsourcing rules (December 2019, v2.0). Anchors checked against the REQ-048 v1 processed text on 2026-12-22. E04 is absent from the processed text (a footer, removed by cleaning).",
+ "fixture": "OUT-2026-017",
+ "assessment_date": "2026-12-22",
+ "request_type": "outsourcing",
+ "items": [
+  {
+   "id": "G01",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 1
+    },
+    {
+     "type": "risk_assessment",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "دون اشتراط اكتمال اجراءات عدم الممانعه",
+    "لم تسجل موافقه عدم الممانعه"
+   ],
+   "articles": [
+    "10",
+    "23"
+   ],
+   "issue": "Commencement permitted before written non-objection."
+  },
+  {
+   "id": "G02",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "الا بعد الحصول على موافقه خطيه مسبقه من ادارته",
+    "رفض الطلب لاسباب تجاريه"
+   ],
+   "articles": [
+    "18",
+    "20",
+    "33",
+    "34"
+   ],
+   "issue": "Regulator/auditor access needs provider approval and can be refused."
+  },
+  {
+   "id": "G03",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "الاحتفاظ بنسخه من سجلات العملاء لمده غير محدده",
+    "ولا يلتزم باعادتها او اتلافها"
+   ],
+   "articles": [
+    "26"
+   ],
+   "issue": "Unlimited retention after termination, no return or destruction."
+  },
+  {
+   "id": "G04",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "اسناد اي جزء من المهام الاساسيه الى متعاقد محلي اخر",
+    "ويكتفي باشعار البنك بعد بدء العمل"
+   ],
+   "articles": [
+    "19"
+   ],
+   "issue": "Material subcontracting without prior approvals."
+  },
+  {
+   "id": "G05",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    },
+    {
+     "type": "risk_assessment",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "لا يلتزم الطرفان بوضع خطه طوارئ",
+    "لا توجد خطه طوارئ خاصه بالعقد"
+   ],
+   "articles": [
+    "16",
+    "18",
+    "31",
+    "32"
+   ],
+   "issue": "No arrangement-specific contingency plan or alternative."
+  },
+  {
+   "id": "G06",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "لا يجوز للبنك انهاء العقد مبكرا",
+    "تنتهي الاتفاقيه فقط بانقضاء مدتها"
+   ],
+   "articles": [
+    "18",
+    "19"
+   ],
+   "issue": "No early exit for provider failure or insolvency."
+  },
+  {
+   "id": "G07",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "risk_assessment",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "لم تقيم المخاطر القانونيه والماليه والتنظيميه",
+    "لا توجد دراسه مفصله للاثر المحتمل"
+   ],
+   "articles": [
+    "29",
+    "16"
+   ],
+   "issue": "Required risk categories excluded from the assessment."
+  },
+  {
+   "id": "G08",
+   "label": "GAP",
+   "documents": [
+    {
+     "type": "risk_assessment",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "لم تتم مراجعه قوائم الماليه",
+    "التحقق من قدرته على الاستمرار عند التعثر المالي"
+   ],
+   "articles": [
+    "16",
+    "30"
+   ],
+   "issue": "Financial due diligence not done."
+  },
+  {
+   "id": "R01",
+   "label": "REVIEW_REQUIRED",
+   "documents": [
+    {
+     "type": "practice_license",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "30 نوفمبر 2026",
+    "طلب التجديد قيد الاجراء"
+   ],
+   "articles": [
+    "30"
+   ],
+   "issue": "Licence expired before the assessment date; renewal pending."
+  },
+  {
+   "id": "R02",
+   "label": "REVIEW_REQUIRED",
+   "documents": [
+    {
+     "type": "practice_license",
+     "page": 1
+    },
+    {
+     "type": "contract",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "تجاره اجهزه الحاسب وملحقاتها بالتجزئه"
+   ],
+   "articles": [
+    "30"
+   ],
+   "issue": "Licence scope inconsistent with the outsourced service."
+  },
+  {
+   "id": "E01",
+   "label": "INSUFFICIENT_EVIDENCE",
+   "documents": [
+    {
+     "type": "commercial_registration",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "لا يمثل مستخرجا رسميا للسجل التجاري"
+   ],
+   "articles": [],
+   "issue": "Internal summary, not an official registration extract."
+  },
+  {
+   "id": "E02",
+   "label": "INSUFFICIENT_EVIDENCE",
+   "documents": [
+    {
+     "type": "practice_license",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "لا يمثل ترخيصا صادرا عن جهه حكوميه"
+   ],
+   "articles": [],
+   "issue": "Internal summary, not an official licence."
+  },
+  {
+   "id": "E03",
+   "label": "INSUFFICIENT_EVIDENCE",
+   "documents": [
+    {
+     "type": "risk_assessment",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "لم يستكمل اعتماد اداره المخاطر"
+   ],
+   "articles": [
+    "16"
+   ],
+   "issue": "Risk-management approval still pending."
+  },
+  {
+   "id": "E04",
+   "label": "CONTEXT",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "بانتظار استكمال المراجعه والتوقيع"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Draft awaiting signatures; not a present violation.",
+   "not_in_processed_text": true
+  },
+  {
+   "id": "M01",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "تشغيل ومراقبه منصات الخدمات المصرفيه الالكترونيه"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Defined scope."
+  },
+  {
+   "id": "M02",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "لا يقل عن 99.9",
+    "خلال 30 دقيقه"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Explicit service levels."
+  },
+  {
+   "id": "M03",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "تقرير شهري بمؤشرات الاداء",
+    "تراجع مستويات الخدمه كل ثلاثه اشهر",
+    "طلب تقارير اداء دوريه"
+   ],
+   "articles": [
+    "18",
+    "35"
+   ],
+   "issue": "Monitoring and reporting."
+  },
+  {
+   "id": "M04",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "480,000",
+    "40,000"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Pricing and payment."
+  },
+  {
+   "id": "M05",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "تسجيل عمليات الوصول",
+    "تشفير البيانات اثناء النقل والتخزين"
+   ],
+   "articles": [
+    "18",
+    "25"
+   ],
+   "issue": "Access and security safeguards."
+  },
+  {
+   "id": "M06",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "خلال ساعتين من اكتشاف حادث تشغيلي حرج"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Incident reporting to the bank."
+  },
+  {
+   "id": "M07",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "نقاط ضعف الضوابط",
+    "التطورات الماليه السلبيه"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Provider notification duty."
+  },
+  {
+   "id": "M08",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "يجوز التجديد بموافقه الطرفين",
+    "اعاده التفاوض في الاسعار"
+   ],
+   "articles": [
+    "19"
+   ],
+   "issue": "Renewal and renegotiation."
+  },
+  {
+   "id": "M09",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "تسوى النزاعات وديا خلال 30 يوما"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Dispute resolution."
+  },
+  {
+   "id": "M10",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "المحكمه المختصه في المملكه العربيه السعوديه"
+   ],
+   "articles": [
+    "21"
+   ],
+   "issue": "Saudi jurisdiction."
+  },
+  {
+   "id": "M11",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "يلتزم مقدم الخدمه بالمتطلبات النظاميه ذات الصله"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "General legal undertaking."
+  },
+  {
+   "id": "M12",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "معالجه شكاوى العملاء المحاله من البنك"
+   ],
+   "articles": [
+    "22"
+   ],
+   "issue": "Complaints cooperation."
+  },
+  {
+   "id": "M13",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "contract",
+     "page": 2
+    }
+   ],
+   "anchors": [
+    "مسؤوليه الاضرار المباشره"
+   ],
+   "articles": [
+    "18"
+   ],
+   "issue": "Basic liability."
+  },
+  {
+   "id": "M14",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "risk_assessment",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "مراقبه الخدمه وتقارير الاداء الشهريه",
+    "تشفير البيانات وتقييد صلاحيات الوصول"
+   ],
+   "articles": [
+    "29"
+   ],
+   "issue": "Operational and information-security risks documented."
+  },
+  {
+   "id": "M15",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "risk_assessment",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "مقابله فنيه مع مقدم الخدمه"
+   ],
+   "articles": [
+    "16"
+   ],
+   "issue": "Technical due diligence performed."
+  },
+  {
+   "id": "M16",
+   "label": "MET",
+   "documents": [
+    {
+     "type": "commercial_registration",
+     "page": 1
+    },
+    {
+     "type": "contract",
+     "page": 1
+    }
+   ],
+   "anchors": [
+    "تشغيل الانظمه، الدعم الفني وصيانه البرمجيات",
+    "الدعم الفني وصيانه البرمجيات"
+   ],
+   "articles": [],
+   "issue": "Provider name and activities consistent across documents."
+  }
+ ],
+ "context_facts": [
+  {
+   "id": "C01",
+   "documents": [
+    "contract",
+    "risk_assessment",
+    "commercial_registration",
+    "practice_license"
+   ],
+   "anchors": [
+    "الرياض"
+   ],
+   "fact": "Provider name, internal reference, Riyadh location."
+  },
+  {
+   "id": "C02",
+   "documents": [
+    "contract",
+    "risk_assessment"
+   ],
+   "anchors": [
+    "نظرا لاثر الانقطاع على العملاء"
+   ],
+   "fact": "Service classified as material and local."
+  },
+  {
+   "id": "C03",
+   "documents": [
+    "contract"
+   ],
+   "anchors": [
+    "مده الاتفاقيه اثنا عشر شهرا"
+   ],
+   "fact": "Contract term and dates."
+  },
+  {
+   "id": "C04",
+   "documents": [
+    "risk_assessment"
+   ],
+   "anchors": [
+    "المخاطر المتبقيه"
+   ],
+   "fact": "Risk scale and residual ratings."
+  },
+  {
+   "id": "C05",
+   "documents": [
+    "risk_assessment"
+   ],
+   "anchors": [
+    "لا يوجد بديل"
+   ],
+   "fact": "One provider, no alternative ready (supports G05)."
+  },
+  {
+   "id": "C06",
+   "documents": [
+    "risk_assessment"
+   ],
+   "anchors": [
+    "التقييم الاولي بتاريخ"
+   ],
+   "fact": "Assessment date and future review."
+  },
+  {
+   "id": "C07",
+   "documents": [
+    "commercial_registration"
+   ],
+   "anchors": [
+    "نشط"
+   ],
+   "fact": "Active status stated in supplier summary."
+  },
+  {
+   "id": "C08",
+   "documents": [
+    "practice_license"
+   ],
+   "anchors": [
+    "قيد الاجراء"
+   ],
+   "fact": "Renewal pending (supports R01)."
+  }
+ ]
+}

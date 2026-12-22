@@ -282,7 +282,7 @@ class WorkflowTests(Offline):
         self.asked: list[str] = []
         self.broken: set[str] = set()
 
-    def ask(self, schema, system, user, *, client=None, stage=None):
+    def ask(self, schema, system, user, *, client=None, stage=None, retry_unusable_once=False):
         self.asked.append(stage)
         if stage in self.broken:
             raise StructuredRequestError("failed")
