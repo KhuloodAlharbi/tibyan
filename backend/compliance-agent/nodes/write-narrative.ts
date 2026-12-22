@@ -118,12 +118,16 @@ const LIMITS = {
 
 const FIELDS = {
   conclusion: `
-- conclusion: the executive assessment. Lead with the main outcome in natural
-  language, identify the actual documents and the high and medium severity
-  gaps that matter most and why, mention relevant confirmed positive findings
-  (if any), then say what prevents a complete determination. Mention
-  minor_gaps only briefly, as a group. Do not simply repeat counts or generic
-  phrases such as "gaps were found".`,
+- conclusion: write a concise executive assessment in one paragraph of at most three short sentences.
+  If counts.gaps is zero, lead with the absence of confirmed violations within
+  resolved checks, if any. If no checks were resolved, state that evidence is
+  insufficient. Highlight confirmed satisfied requirements, if any, distinguishing
+  them from not-applicable items. Mention unresolved checks and limitations in one short sentence only. Do not list individual review items or enumerate satisfied requirements; group them into at most two themes. Do not imply full compliance or final approval.
+  If counts.gaps is greater than zero, lead with the main confirmed compliance
+  concerns, prioritizing high and medium severity gaps and their impact.
+  Briefly acknowledge confirmed positive findings and unresolved checks.
+  In all cases, avoid repetition, recommendations, action plans and counts
+  already displayed by the application. Use balanced professional language.`,
   items: `
 - gaps: an object keyed by the supplied gap item ids, with a specific short
   title naming the compliance issue, not a copy of the requirement. The
@@ -536,7 +540,20 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
     return language === "ar" ? `ورد في ${item.document}: ${text}` : `Stated in the ${item.document}: ${text}`;
   };
   const sections: NonNullable<FinalAssessment["sections"]> = [];
-  const blocks = [`## ${HEADINGS.summary[language]}`, clean(conclusion, all.gaps.flatMap((gap) => gap.cites))];
+  const hasHighSeverity = all.gaps.some((gap) => gap.severity === "high");
+  const hasResolvedChecks = all.met.length + all.quiet.length > 0;
+  const assessmentStatus = hasHighSeverity
+    ? { ar: "مخالفات عالية الخطورة", en: "High-severity violations" }
+    : all.gaps.length > 0
+      ? { ar: "توجد فجوات مؤكدة", en: "Confirmed gaps identified" }
+      : !hasResolvedChecks
+        ? { ar: "أدلة غير كافية لتحديد النتيجة", en: "Insufficient evidence" }
+        : { ar: "لا توجد مخالفات مؤكدة", en: "No confirmed violations" };
+  const blocks = [
+    `## ${HEADINGS.summary[language]}`,
+    `**${language === "ar" ? "حالة التقييم" : "Assessment status"}: ${assessmentStatus[language]}**`,
+    clean(conclusion, all.gaps.flatMap((gap) => gap.cites)),
+  ];
   const concluded = all.met.length + all.quiet.length + all.gaps.length;
   const total = concluded + all.unresolved.length;
   blocks.push(language === "ar"
@@ -659,9 +676,9 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
     if (gaps.length) blocks.push(`### ${HEADINGS.gaps[language]} (${gaps.length})`);
     ordered.forEach((gap, i) => majorEntry(gap, i + 1));
     minor.forEach((gap, i) => minorEntry(gap, ordered.length + i + 1));
-    groupSection("review", unresolved, "undecided", REVIEW_ORDER);
     groupSection("met", met, "met", ["met", "not_applicable"]);
     quietLine(quiet);
+    groupSection("review", unresolved, "undecided", REVIEW_ORDER);
   }
   const additional = all.unresolved.filter((item) => item.document_type === null);
   if (additional.length) {
@@ -817,11 +834,15 @@ export async function writeNarrative(
               || (language === "ar"
                 ? all.gaps.length
                   ? "أظهر التقييم مخالفات أو فجوات مؤكدة، وترد تفاصيلها ومراجعها التنظيمية أدناه."
-                  : open ? "لا يمكن تأكيد الالتزام الكامل؛ إذ توجد نتائج تستلزم مراجعة إضافية."
+                  : open ? (all.met.length + all.quiet.length > 0
+                    ? "لم تُثبت مخالفات تنظيمية ضمن الفحوص التي أمكن حسمها، مع وجود بنود تتطلب مراجعة إضافية."
+                    : "لا تتوفر أدلة كافية لحسم نتيجة التقييم.")
                     : "ترد نتائج المتطلبات التي شملها التقييم وحالات المستندات أدناه."
                 : all.gaps.length
                   ? "The assessment identified confirmed gaps, detailed below with their regulatory references."
-                  : open ? "Full compliance cannot be confirmed; some results require further review."
+                  : open ? (all.met.length + all.quiet.length > 0
+                    ? "No confirmed regulatory violations were identified in the resolved checks. Some items require further review."
+                    : "There is insufficient evidence to determine an assessment outcome.")
                     : "The assessed requirements and document availability are detailed below.");
           }
           for (const [key, entry] of Object.entries(draft.gaps ?? {})) {

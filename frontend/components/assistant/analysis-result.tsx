@@ -281,6 +281,26 @@ export function AnalysisResult({
   const open = unresolved.length > 0 || partly.length > 0 || unreviewed;
   const verdict = failed ? "incomplete" : gaps.length ? (open ? "gapsOpen" : "gaps") : open ? "open" : "none";
   const { concluded, applicable } = card.coverage;
+  const summaryMarkdown = card.summary?.markdown ?? "";
+  const summaryHeading = /^##[ \t]+(التقييم التنفيذي|Executive Assessment)[ \t]*\r?\n/;
+  const headingMatch = summaryMarkdown.match(summaryHeading);
+  const arabicSummary = headingMatch ? headingMatch[1] === "التقييم التنفيذي" : locale === "ar";
+  const words = (ar: string, en: string) => arabicSummary ? ar : en;
+  const resolvedCount = met.length + notApplicable.length + gaps.length;
+  const assessmentBadge = failed || partial
+    ? { label: words("تقييم غير مكتمل", "Incomplete assessment"), tone: "bg-review-tint text-review-foreground" }
+    : gaps.some((item) => item.severity === "high")
+      ? { label: words("فجوات عالية الخطورة", "High-severity gaps"), tone: "bg-noncompliant-tint text-noncompliant-foreground" }
+      : gaps.length > 0
+        ? { label: words("توجد فجوات مؤكدة", "Confirmed gaps identified"), tone: "bg-review-tint text-review-foreground" }
+        : met.length === 0
+          ? { label: words("لا توجد نتائج إيجابية مؤكدة كافية", "Insufficient confirmed positive findings"), tone: "bg-review-tint text-review-foreground" }
+          : { label: words("لا توجد مخالفات مؤكدة", "No confirmed violations"), tone: "bg-emerald-50 text-compliant-foreground" };
+  // Replace only the generated executive heading and status line; preserve citations and all other sections.
+  const displayMarkdown = headingMatch
+    ? summaryMarkdown.replace(summaryHeading, "").replace(/^\s*\*\*(?:حالة التقييم|Assessment status):[^\r\n]*\*\*[ \t]*(?:\r?\n|$)/, "").trimStart()
+    : summaryMarkdown;
+
   const clauseItems = all.filter((item) => isClauseReview(item.requirement.requirementId));
   const clauseGaps = gaps.filter((item) => isClauseReview(item.requirement.requirementId)).length;
   const clauseUnresolved = unresolved.filter((item) => isClauseReview(item.requirement.requirementId)).length;
@@ -374,11 +394,30 @@ export function AnalysisResult({
         <>
           {card.summary ? (
             <section className="flex flex-col gap-2">
+              <div dir={arabicSummary ? "rtl" : "ltr"} className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {headingMatch && <h4 className="text-base font-semibold">{headingMatch[1]}</h4>}
+                  <span className={`${BADGE} ${assessmentBadge.tone}`}>{assessmentBadge.label}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 rounded-xl border py-3 text-center">
+                  {[
+                    { label: words("الفجوات المؤكدة", "Confirmed gaps"), value: gaps.length },
+                    { label: words("الفحوص المحسومة", "Resolved checks"), value: `${resolvedCount}/${all.length}` },
+                    { label: words("تتطلب مراجعة", "Require review"), value: unresolved.length },
+                  ].map(({ label, value }) => (
+                    <div key={label} className="flex min-w-0 flex-col gap-1 px-2">
+                      <span className="text-xl font-semibold tabular-nums">{value}</span>
+                      <span className="text-muted-foreground text-xs">{label}</span>
+                    </div>
+                  ))}
+                </div>
+                {open && <p className="text-muted-foreground text-xs">{words("تظل المراجعة النهائية من مسؤول الالتزام مطلوبة.", "Final compliance officer review is still required.")}</p>}
+              </div>
               <AnswerText
                 sections
                 collapsedHeadings={["البنود والمتطلبات المستوفاة", "Satisfied findings", "Compliant Findings", "النتائج الملتزمة"]}
                 foldableHeadings={DOCUMENT_HEADINGS}
-                text={card.summary.markdown}
+                text={displayMarkdown}
                 counts={markers}
                 selected={null}
                 markerLabel={({ kind, index }) =>
