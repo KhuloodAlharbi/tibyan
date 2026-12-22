@@ -23,8 +23,13 @@ export async function gapAnalysis(
   }
 
   try {
+    const submittedDocumentTypes = state.documents
+     .filter((document) => document.status === "ready")
+     .map((document) => document.document_type);
+
     const plan = buildAssessmentPlan(
-      state.evidence,
+     state.evidence,
+     submittedDocumentTypes,
     );
 
     if (plan.tasks.length === 0) {
@@ -73,7 +78,12 @@ export async function gapAnalysis(
       submission_date: submittedAt && !Number.isNaN(submittedAt.getTime()) ? day(submittedAt) : null,
       assessment_date: day(new Date()),
     };
-    const run = await assessTasks(plan.tasks.map((task) => ({ ...task, dates })), {
+    const run = await assessTasks(
+     plan.tasks.map((task) => ({
+      ...task,
+      dates,
+      submitted_document_types: [...submittedDocumentTypes],
+    })), {
       requestId: state.input.request_id,
       documents: state.document_contents,
       language,

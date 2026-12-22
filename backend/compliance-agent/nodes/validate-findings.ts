@@ -20,6 +20,9 @@ export async function validateFindings(
   try {
     const plan = buildAssessmentPlan(
       state.evidence,
+      state.documents
+       .filter((document) => document.status === "ready")
+       .map((document) => document.document_type),
     );
 
     // Tasks that failed technically have no finding, by design.

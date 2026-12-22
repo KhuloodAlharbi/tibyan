@@ -4,11 +4,11 @@ import { z } from "zod";
 
 import {
   AssessmentStatusSchema,
+  DocumentTypeSchema,
   GapTypeSchema,
   GroundingSchema,
   SeveritySchema,
 } from "../schemas";
-
 /**
  * How the document stands against the governing provision. Code checks that the
  * status follows from it, so "the document says so" can never pass as compliance.
@@ -53,6 +53,8 @@ const DraftSchema = z.object({
 
   gap_type: GapTypeSchema.nullable(),
 
+  missing_document_type: DocumentTypeSchema.nullable(),
+
   // Clause reviews only: whether any supplied article governs the statement.
   // Null for requirement checks.
   applicable_rule: z.boolean().nullable(),
@@ -68,6 +70,7 @@ const DraftSchema = z.object({
 /** The gap's type only decides where it is listed, so its absence is no error. */
 export const AssessmentDraftSchema = DraftSchema.extend({
   gap_type: GapTypeSchema.nullable().optional(),
+  missing_document_type: DocumentTypeSchema.nullable().optional(),
   // Missing counts as null: the statement is assessed as before.
   applicable_rule: z.boolean().nullable().optional(),
   statement_support: StatementSupportSchema.nullable().optional(),
@@ -498,6 +501,28 @@ PENDING APPROVALS AND THE REQUEST STAGE:
   or due-diligence step that a document says was
   not carried out, or leaves out of its scope, is
   judged as usual.
+
+- missing_document_type:
+  Identify the document type if the gap claims that
+  an entire required document was not submitted.
+
+  Use one of:
+  contract, risk_assessment, commercial_registration,
+  practice_license.
+
+  This field must identify any missing-document claim
+  made in the gap or observation.
+
+  Use null for missing contractual provisions,
+  expired documents, invalid documents, unofficial
+  copies, authenticity concerns, or scope mismatches.
+
+  Document submission is established by the system,
+  not inferred from the current document's text.
+
+  Never treat the absence of another document's
+  contents within the current document as proof
+  that the other document was not submitted.
 
 IMPORTANT:
 

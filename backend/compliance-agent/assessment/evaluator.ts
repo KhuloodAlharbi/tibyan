@@ -601,6 +601,23 @@ function toFinding(
     draft.status === "non_compliant" ||
     draft.status === "partially_compliant";
 
+    // Reject missing-document claims that contradict
+   // the known document inventory.
+  if (
+    hasGap &&
+    draft.missing_document_type &&
+    task.submitted_document_types?.includes(
+     draft.missing_document_type
+   )
+  ) {
+  return fallbackFinding(
+    task,
+    language,
+    "DOCUMENT_ALREADY_SUBMITTED"
+   );
+ }
+
+
   if (hasGap && isClauseReview(task.requirement.requirement_id) &&
       !task.regulation_evidence.some((hit) => regulationIds.includes(hit.chunk_id) && (hit.article_label?.trim() || hit.article_number?.trim()))) {
     return fallbackFinding(task, language, "REGULATORY_SOURCE_UNAVAILABLE");

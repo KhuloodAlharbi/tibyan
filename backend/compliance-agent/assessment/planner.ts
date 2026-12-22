@@ -118,6 +118,7 @@ function relatedStatements(evidence: ComplianceRetrievalResponse, documentType: 
 
 export function buildAssessmentPlan(
   evidence: ComplianceRetrievalResponse,
+  submittedDocumentTypes: DocumentType[] = [],
 ): AssessmentPlan {
   const tasks: AssessmentTask[] = [];
 
@@ -305,9 +306,7 @@ export function buildAssessmentPlan(
 
         document_type: documentType,
 
-        submitted_document_types: evidence.documents.map(
-          (item) => item.document_type
-        ),
+        submitted_document_types: [...submittedDocumentTypes],
 
         document_id:
           document?.document_id ?? null,
