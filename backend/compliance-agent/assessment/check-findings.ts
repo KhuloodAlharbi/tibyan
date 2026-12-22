@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { DocumentText } from "../../assistant/documents";
+import { isClauseReview } from "../clause-review";
 import { type Finding, FindingSchema, needsSeverityReview } from "../schemas";
 import type { AssessmentTask } from "./planner";
 
@@ -223,7 +224,14 @@ export function findingErrors(
         }
       }
 
-      if (
+      // Only a clause review may say that no article governs it, and then it
+      // concludes nothing about a regulation.
+      if (finding.no_applicable_rule) {
+        if (!isClauseReview(task.requirement.requirement_id) || finding.status !== "not_applicable"
+          || finding.regulation_evidence.length > 0 || finding.document_evidence.length === 0) {
+          errors.push(`INVALID_NO_RULE_FINDING:${id}`);
+        }
+      } else if (
         finding.status !== "insufficient_evidence"
       ) {
         const hasSource =

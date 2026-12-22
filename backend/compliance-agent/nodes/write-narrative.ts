@@ -60,6 +60,8 @@ type DocumentEvidence = Finding["document_evidence"][number];
 
 const HEADINGS = {
   summary: { ar: "التقييم التنفيذي", en: "Executive Assessment" },
+  keyRisks: { ar: "أبرز المخاطر", en: "Key risks" },
+  minor: { ar: "فجوات منخفضة الخطورة", en: "Lower-severity gaps" },
   gaps: { ar: "المخالفات وفجوات الالتزام", en: "Compliance Violations and Gaps" },
   missing: { ar: "المتطلبات الناقصة داخل المستند", en: "Missing provisions within the document" },
   met: { ar: "البنود والمتطلبات المستوفاة", en: "Satisfied findings" },
@@ -70,12 +72,15 @@ const CATEGORIES: Record<string, Words> = {
   not_applicable: { ar: "متطلبات لا تنطبق", en: "Not applicable" },
   insufficient: { ar: "أدلة غير كافية", en: "Insufficient evidence" },
   disagreement: { ar: "اختلاف في نتيجة التحقق المستقل", en: "Independent review disagreed" },
+  not_material: { ar: "ملاحظات لم تُعدّ فجوات تنظيمية بعد المراجعة", en: "Reviewer judged these not regulatory gaps" },
   grounding: { ar: "الأساس التنظيمي غير مؤكد", en: "Regulatory basis not confirmed" },
   scope: { ar: "متطلبات إضافية خارج نطاق التقييم الآلي", en: "Additional requirements outside automated assessment" },
   not_assessed: { ar: "تعذر تقييمها لعدم توفر المدخلات", en: "Not assessed: input not available" },
   technical: { ar: "إخفاق تقني: لم تُقيَّم، ولا يُعد ذلك مخالفة", en: "Technical failure: not assessed, and not a violation" },
 };
 const REVIEW_ORDER = [...REVIEW_GROUPS, "technical"];
+/** A gap explained in full and listed among the key risks. An undecided severity is not buried. */
+const isMajor = (gap: { severity: string }) => gap.severity !== "low";
 const SEVERITY_ORDER = ["high", "medium", "low", "needs officer review"];
 const SEVERITIES: Record<string, Words> = {
   high: { ar: "خطورة عالية", en: "High severity" },
@@ -108,10 +113,11 @@ const LIMITS = {
 const FIELDS = {
   conclusion: `
 - conclusion: the executive assessment. Lead with the main outcome in natural
-  language, identify the actual documents and the substantive issues that
-  matter most and why, mention relevant confirmed positive findings (if any),
-  then say what prevents a complete determination. Do not simply repeat counts
-  or generic phrases such as "gaps were found".`,
+  language, identify the actual documents and the high and medium severity
+  gaps that matter most and why, mention relevant confirmed positive findings
+  (if any), then say what prevents a complete determination. Mention
+  minor_gaps only briefly, as a group. Do not simply repeat counts or generic
+  phrases such as "gaps were found".`,
   items: `
 - gaps: an object keyed by the supplied gap item ids, with a specific short
   title naming the compliance issue, not a copy of the requirement. The
@@ -155,6 +161,9 @@ opening anything else. You do not assess anything.
 The data:
 - gaps: confirmed compliance gaps. "gap_type" says whether something required
   is missing or something stated conflicts with the regulation.
+- minor_gaps: confirmed low-severity gaps. The application lists each in one
+  line itself: write about them nowhere except a translation and, briefly, the
+  conclusion.
 - unresolved: items with no conclusion. "category" says why. They are neither
   met nor violations.
 - met: items concluded as met, or found not to apply ("category").
@@ -288,6 +297,8 @@ interface Other extends Item {
 }
 interface Part {
   gaps: Gap[];
+  /** Low-severity gaps: listed by code, only translated by the model */
+  minor: Gap[];
   met: Other[];
   unresolved: Other[];
 }
@@ -304,7 +315,7 @@ const categoriesOf = (items: Other[]) => [...new Set(items.map(groupKey))];
 /** Required object properties carry the identity, so the model never copies
  * lists of 25 ids or invents membership. The schema also enforces empty sets. */
 const localizeItems = (part: Part, language: Language) => language === "ar"
-  ? [...part.gaps.map((item) => ({ ...item, explanation: "" })), ...part.met, ...part.unresolved]
+  ? [...[...part.gaps, ...part.minor].map((item) => ({ ...item, explanation: "" })), ...part.met, ...part.unresolved]
       .filter((item) => /[A-Za-z]{2,}/.test(item.requirement + " " + item.explanation))
   : [];
 function partSchema(part: Part, language: Language) {
@@ -374,6 +385,8 @@ function collect(state: ComplianceAgentState) {
 
   const gaps: Gap[] = [];
   const met: Other[] = [];
+  /** Document statements that raised no regulatory issue: counted, not listed */
+  const quiet: Other[] = [];
   const unresolved: Other[] = [];
   const concluded: { finding: Finding; item: Other }[] = [];
   const reviewSources: { item: Other; evidence: RegulationEvidence[] }[] = [];
@@ -416,6 +429,14 @@ function collect(state: ComplianceAgentState) {
             ...finding!.regulation_evidence.map(regulationPassage),
             ...(finding!.absence_review ? [] : finding!.document_evidence.map(documentPassage)),
           ])],
+        });
+      } else if (clause) {
+        quiet.push({
+          item: `Q${quiet.length + 1}`,
+          ...base,
+          category: outcome === "not_applicable" ? "not_applicable" : "met",
+          explanation: "",
+          cites: [],
         });
       } else {
         const item: Other = {
@@ -463,7 +484,7 @@ function collect(state: ComplianceAgentState) {
   const complete = results.every((result) => result.complete)
     && !coverage.rejected_requirements.length && !coverage.document_issues.length;
   return {
-    gaps, met, unresolved, coverage, complete, sources, documents,
+    gaps, met, quiet, unresolved, coverage, complete, sources, documents,
     inventory: (Object.keys(DOCUMENTS) as DocumentType[]).map((document_type) => ({
       document_type,
       name: DOCUMENTS[document_type][language],
@@ -506,11 +527,23 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
   };
   const sections: NonNullable<FinalAssessment["sections"]> = [];
   const blocks = [`## ${HEADINGS.summary[language]}`, clean(conclusion, all.gaps.flatMap((gap) => gap.cites))];
-  const concluded = all.met.length + all.gaps.length;
+  const concluded = all.met.length + all.quiet.length + all.gaps.length;
   const total = concluded + all.unresolved.length;
   blocks.push(language === "ar"
     ? `أمكن تحديد نتيجة لـ **${concluded} من ${total}** من بنود التقييم، وتحتاج ${all.unresolved.length} إلى مراجعة إضافية. الفجوات المؤكدة: ${all.gaps.length}.`
     : `A conclusion was reached for **${concluded} of ${total}** assessment items; ${all.unresolved.length} require further review. Confirmed gaps: ${all.gaps.length}.`);
+  // What matters most, before any detail. Code lists them; the titles are the model's.
+  const major = all.gaps.filter(isMajor);
+  if (major.length) {
+    blocks.push(`## ${HEADINGS.keyRisks[language]}`, major.map((gap) => {
+      const facts = [gap.document, GAP_STATUS[gap.status]?.[language], SEVERITIES[gap.severity][language]];
+      return `- **${oneLine(texts.get(gap.item)!.title)}** — ${facts.filter(Boolean).join(" · ")}`;
+    }).join("\n"));
+  } else if (all.gaps.length) {
+    blocks.push(`## ${HEADINGS.keyRisks[language]}`, language === "ar"
+      ? "لم تُثبت فجوات عالية أو متوسطة الخطورة؛ الفجوات المؤكدة كلها منخفضة الخطورة."
+      : "No high or medium severity gap was established; every confirmed gap is low severity.");
+  }
   const receipt: Record<string, Words> = {
     ready: { ar: "مرفق ومقروء", en: "Submitted and readable" },
     missing: { ar: "لم يُرفق", en: "Not submitted" },
@@ -521,7 +554,7 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
   sections.push(
     { section: "gaps", items: all.gaps.filter((gap) => gap.gap_type !== "missing_provision").map((item) => item.key) },
     { section: "missing", items: all.gaps.filter((gap) => gap.gap_type === "missing_provision").map((item) => item.key) },
-    { section: "met", items: all.met.map((item) => item.key) },
+    { section: "met", items: [...all.met, ...all.quiet].map((item) => item.key) },
     { section: "review", items: all.unresolved.map((item) => item.key) },
   );
 
@@ -544,6 +577,24 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
       blocks.push(`#### ${oneLine(entry.title)}`, `**${facts.filter(Boolean).join(" · ")}**`,
         `**${kind}:** ${label(gap)}`, text);
     }
+  };
+  /** Low-severity gaps, one line each from the saved finding. */
+  const minorSection = (items: Gap[]) => {
+    if (!items.length) return;
+    blocks.push(`### ${HEADINGS.minor[language]} (${items.length})`, items.map((gap) => {
+      // One link each to the regulation and the document.
+      const links = [false, true].flatMap((isDocument) => gap.cites.filter((id) => id.startsWith("D") === isDocument).slice(0, 1));
+      const facts = [GAP_STATUS[gap.status]?.[language], KINDS[gap.kind][language]].filter(Boolean).join(" · ");
+      return `- **${facts}:** ${label(gap)} — ${oneLine(gap.gap || gap.observed, 300)}${links.length ? ` [${links.join(", ")}]` : ""}`;
+    }).join("\n"));
+  };
+  /** One line for the document statements that raised no regulatory issue. */
+  const quietLine = (items: Other[]) => {
+    if (!items.length) return;
+    const free = items.filter((item) => item.category === "not_applicable").length;
+    blocks.push(language === "ar"
+      ? `رُوجعت **${items.length}** من معلومات المستند ولم يتبيّن فيها ما يستدعي ملاحظة تنظيمية${free ? ` (منها ${free} لا يحكمها نص تنظيمي ضمن ما رُوجع)` : ""}.`
+      : `**${items.length}** document statements were checked and raised no regulatory issue${free ? ` (${free} of them are not governed by any reviewed regulation)` : ""}.`);
   };
   const groupSection = (section: "met" | "review", items: Other[], field: "met" | "undecided", categories: string[]) => {
     if (!items.length) return;
@@ -576,17 +627,21 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
   for (const entry of all.inventory) {
     const gaps = all.gaps.filter((item) => item.document_type === entry.document_type);
     const met = all.met.filter((item) => item.document_type === entry.document_type);
+    const quiet = all.quiet.filter((item) => item.document_type === entry.document_type);
     const unresolved = all.unresolved.filter((item) => item.document_type === entry.document_type);
     blocks.push(`## ${entry.name}`, `**${language === "ar" ? "حالة المستند" : "Document status"}:** ${receipt[entry.status][language]}`);
-    if (!gaps.length) blocks.push(met.length
+    if (!gaps.length) blocks.push(met.length + quiet.length
       ? language === "ar" ? "لم تُثبت فجوات في الفحوص التي أمكن التوصل إلى نتيجة بشأنها."
         : "No gaps were established in the checks with a determined outcome."
       : language === "ar" ? "لا تتوفر نتيجة مؤكدة بشأن استيفاء المتطلبات في هذا المستند."
         : "No confirmed determination of satisfaction is available for this document.");
-    gapSection("gaps", gaps.filter((gap) => gap.gap_type !== "missing_provision"));
-    gapSection("missing", gaps.filter((gap) => gap.gap_type === "missing_provision"));
+    const full = gaps.filter(isMajor);
+    gapSection("gaps", full.filter((gap) => gap.gap_type !== "missing_provision"));
+    gapSection("missing", full.filter((gap) => gap.gap_type === "missing_provision"));
+    minorSection(gaps.filter((gap) => !isMajor(gap)));
     groupSection("review", unresolved, "undecided", REVIEW_ORDER);
     groupSection("met", met, "met", ["met", "not_applicable"]);
+    quietLine(quiet);
   }
   const additional = all.unresolved.filter((item) => item.document_type === null);
   if (additional.length) {
@@ -609,7 +664,7 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
   // By construction every item is there. Checked anyway, because an omission
   // would be invisible to the reader.
   const listed = sections.flatMap((section) => section.items);
-  const expected = [...all.gaps, ...all.met, ...all.unresolved].map((item) => item.key);
+  const expected = [...all.gaps, ...all.met, ...all.quiet, ...all.unresolved].map((item) => item.key);
   if (listed.length !== expected.length || new Set(listed).size !== new Set(expected).size) {
     throw new Error("NARRATIVE_COVERAGE_MISMATCH");
   }
@@ -631,20 +686,27 @@ export async function writeNarrative(
     const { language } = state.input;
     const all = collect(state);
     const open = !all.complete || all.gaps.length > 0;
+    const major = all.gaps.filter(isMajor);
+    const minor = all.gaps.filter((gap) => !isMajor(gap));
     const others = [
-      ...all.met.map((item) => ({ met: [item], unresolved: [] })),
-      ...all.unresolved.map((item) => ({ met: [], unresolved: [item] })),
+      ...minor.map((item) => ({ minor: [item], met: [], unresolved: [] })),
+      ...all.met.map((item) => ({ minor: [], met: [item], unresolved: [] })),
+      ...all.unresolved.map((item) => ({ minor: [], met: [], unresolved: [item] })),
     ];
     const parts: Part[] = [
-      ...slices(all.gaps, GAPS_PER_PART).map((gaps) => ({ gaps, met: [], unresolved: [] })),
+      ...slices(major, GAPS_PER_PART).map((gaps) => ({ gaps, minor: [], met: [], unresolved: [] })),
       ...slices<Omit<Part, "gaps">>(others, OTHERS_PER_PART).map((items) => ({
         gaps: [],
+        minor: items.flatMap((item) => item.minor),
         met: items.flatMap((item) => item.met),
         unresolved: items.flatMap((item) => item.unresolved),
       })),
     ];
     const counts = {
       gaps: all.gaps.length,
+      high_or_medium_gaps: major.length,
+      low_gaps: minor.length,
+      statements_without_issue: all.quiet.length,
       met: all.met.length,
       unresolved: all.unresolved.length,
     };
@@ -658,14 +720,14 @@ export async function writeNarrative(
       passages: Collected["passages"],
     ): Promise<T> {
       const input = fitted(data, passages);
-      const items = part.gaps.length + part.met.length + part.unresolved.length;
+      const items = part.gaps.length + part.minor.length + part.met.length + part.unresolved.length;
       if (!input) {
         void logEvent("llm", "assessment.narrative.skipped", { items });
         throw new Error("NARRATIVE_INPUT_TOO_LARGE");
       }
       const content = JSON.stringify(input);
       void logEvent("llm", "assessment.narrative.start", { chars: content.length, items });
-      const ids = [...part.gaps, ...part.met, ...part.unresolved].map((item) => item.item);
+      const ids = [...part.gaps, ...part.minor, ...part.met, ...part.unresolved].map((item) => item.item);
       let askedAgain = false;
       return validatedReply(
         [{ role: "system", content: prompt(language, fields) }, { role: "user", content }],
@@ -731,7 +793,7 @@ export async function writeNarrative(
           };
 
           if (draft.conclusion) {
-            draft.conclusion = sound("conclusion", draft.conclusion, reporting(...part.gaps, ...part.met, ...part.unresolved))
+            draft.conclusion = sound("conclusion", draft.conclusion, reporting(...part.gaps, ...part.minor, ...part.met, ...part.unresolved))
               || (language === "ar"
                 ? all.gaps.length
                   ? "أظهر التقييم مخالفات أو فجوات مؤكدة، وترد تفاصيلها ومراجعها التنظيمية أدناه."
@@ -793,6 +855,7 @@ export async function writeNarrative(
       counts,
       localized_items: localizeItems(part, language).map(({ item }) => item),
       gaps: part.gaps.map(forModel),
+      minor_gaps: part.minor.map(({ item, document, kind, requirement, severity, gap }) => ({ item, document, kind, requirement, severity, gap })),
       unresolved: part.unresolved.map((item) => otherForModel(item, limit)),
       met: part.met.map((item) => otherForModel(item, limit)),
     });
@@ -802,8 +865,8 @@ export async function writeNarrative(
     };
 
     // Small enough for one request: the usual case.
-    const whole = { gaps: all.gaps, met: all.met, unresolved: all.unresolved };
-    if (all.gaps.length <= GAPS_PER_PART && others.length <= OTHERS_PER_PART) {
+    const whole = { gaps: major, minor, met: all.met, unresolved: all.unresolved };
+    if (major.length <= GAPS_PER_PART && others.length <= OTHERS_PER_PART) {
       const reply = await ask(partSchema(whole, language).extend(ConclusionSchema.shape), FIELDS.conclusion + FIELDS.items, whole,
         { ...dataOf(whole), limitations: all.limitations }, all.passages);
       return { final_assessment: assemble(all, reply.conclusion, [bindPart(whole, reply)], language) };

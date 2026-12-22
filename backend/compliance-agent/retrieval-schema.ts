@@ -67,6 +67,9 @@ export const DocumentRetrievalSchema = z.object({
   requirement_ids: z.array(z.string()),
   retrievals: z.array(QueryEvidenceSchema),
   issues: z.array(z.string()),
+  // Statements left out of clause review by kind, e.g. { identity: 3 }. Not an
+  // issue: requirement checks still read every page.
+  skipped_statements: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });
 
 export const ComplianceRetrievalResponseSchema = z.object({

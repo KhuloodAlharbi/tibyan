@@ -41,7 +41,7 @@ import type { ComplianceAgentState } from "./state";
  * evaluator, verifier or classification rules). Prompts, schemas, settings and
  * the model name are fingerprinted by themselves.
  */
-export const ASSESSMENT_LOGIC_VERSION = "6";
+export const ASSESSMENT_LOGIC_VERSION = "8";
 
 const FingerprintSchema = z.object({
   /** The four submitted files */

@@ -56,7 +56,7 @@ const pass = { passed: true, reason: "ok" };
 const replies = {
   compliance_assessment: { grounding: "supported", status: "compliant", severity: null, observation: "Observed",
     gap: null, document_evidence_ids: ["D-1"], regulation_chunk_ids: ["C"] },
-  finding_verification: { requirement: pass, status: pass, gap: pass, severity: pass, applicability: pass },
+  finding_verification: { requirement: pass, status: pass, gap: pass, severity: pass, applicability: pass, materiality: pass },
   final_assessment: { conclusion: "The item was reviewed.", gaps: {}, met: { contract_met: "The document shows it." }, undecided: {}, localized: {} },
 };
 const totals = JSON.stringify({ clause_extraction: { calls: 4, input_tokens: 1000, output_tokens: 200, call_ms: 9 },

@@ -113,7 +113,10 @@ test("a confirmed missing provision has its own section, apart from conflicts", 
     finding("N", "not_applicable"),
   ]));
   assert.deepEqual([section(final, "gaps"), section(final, "missing"), section(final, "met")], [["F-A"], ["F-M"], ["F-N"]]);
-  assert.match(final.markdown, /### Missing provisions within the document \(1\)\n\n#### Issue with Requirement M/);
+  // A low-severity gap is one line written by code, not a full entry.
+  assert.match(final.markdown, /### Lower-severity gaps \(1\)\n\n- \*\*Partially compliant · Regulatory requirement:\*\* Requirement M — No exit plan/);
+  assert.doesNotMatch(final.markdown, /#### Issue with Requirement M/);
+  assert.doesNotMatch(final.markdown, /### Missing provisions within the document/);
   assert.match(final.markdown, /#### Not applicable\n\n/);
   assert.doesNotMatch(final.markdown, /### Items Requiring Further Review/);
 });
@@ -200,15 +203,19 @@ test("a long assessment is written in parts, and no item is lost", async () => {
       gap: `Gap ${i}`, severity: ["low", "high", "medium"][i % 3], gap_type: i % 2 ? "conflict" : "missing_provision",
       regulation_evidence: [{ ...source, chunk_id: `CH-${i}`, text: `Rule ${i}` }], document_evidence: [excerpt(i + 1, `Page ${i}`)],
     })),
-    ...Array.from({ length: 30 }, (_, i) => finding(`clause/C${i}`, "compliant")),
+    ...Array.from({ length: 30 }, (_, i) => finding(`C${i}`, "compliant")),
     ...Array.from({ length: 12 }, (_, i) => finding(`B${i}`, "insufficient_evidence")),
   ];
   const { final_assessment: final } = await run(undefined, { findings: many });
-  // The conclusion, three parts of gaps and two of other items
+  // The conclusion, two parts of the 12 high/medium gaps, three of other items
+  // (the 7 low gaps among them, for translation only)
   assert.equal(calls.length, 6);
   const conclusion = calls.find((messages) => !messages[0].content.includes("- gaps: an object"));
-  assert.deepEqual(JSON.parse(conclusion[1].content).counts, { gaps: 19, met: 30, unresolved: 14 });
-  assert.equal(JSON.parse(conclusion[1].content).gaps.length, 19);
+  assert.deepEqual(JSON.parse(conclusion[1].content).counts, {
+    gaps: 19, high_or_medium_gaps: 12, low_gaps: 7, statements_without_issue: 0, met: 30, unresolved: 14,
+  });
+  assert.equal(JSON.parse(conclusion[1].content).gaps.length, 12);
+  assert.equal(JSON.parse(conclusion[1].content).minor_gaps.length, 7);
   for (const messages of calls.filter((item) => item !== conclusion)) {
     const input = JSON.parse(messages[1].content);
     assert.ok(input.gaps.length <= 8);
@@ -217,7 +224,8 @@ test("a long assessment is written in parts, and no item is lost", async () => {
   assert.equal(final.gap_finding_ids.length, 19);
   assert.equal(final.sections.flatMap((item) => item.items).length, 63);
   for (const item of many) assert.ok(final.markdown.includes(item.requirement), item.requirement);
-  assert.equal(final.markdown.match(/^## /gm).length, 6);
+  // The summary, key risks, four documents and the request-level section
+  assert.equal(final.markdown.match(/^## /gm).length, 7);
 
   // One part that stays wrong fails the text, never publishes half of it.
   assert.deepEqual(await run((draft, input) => {
@@ -235,7 +243,7 @@ test("long passages are shortened to fit, never a reason to skip the analysis", 
 
 test("zero confirmed gaps with many open and met checks uses code-owned categories", async () => {
   const many = [
-    ...Array.from({ length: 43 }, (_, i) => finding(`clause/M${i}`, "compliant")),
+    ...Array.from({ length: 43 }, (_, i) => finding(`M${i}`, "compliant")),
     ...Array.from({ length: 25 }, (_, i) => finding(`U${i}`, "insufficient_evidence")),
   ];
   const { final_assessment: final } = await run((draft) => {
@@ -262,7 +270,7 @@ test("a finished assessment with a confirmed gap cannot claim full compliance", 
 
 test("an overclaim in one group of a long narrative does not discard other text or saved items", async () => {
   const many = [
-    ...Array.from({ length: 44 }, (_, i) => finding(`clause/M${i}`, "compliant")),
+    ...Array.from({ length: 44 }, (_, i) => finding(`M${i}`, "compliant")),
     ...Array.from({ length: 30 }, (_, i) => finding(`open-${i}`, "insufficient_evidence")),
   ];
   const { final_assessment: final } = await run((draft) => {
@@ -331,32 +339,33 @@ test("a gap whose whole text is advice falls back to the saved finding and its c
 });
 
 // The case that failed a whole analysis: the document itself recommends.
-const RECOMMENDS = finding("clause/R1", "compliant", {
+const RECOMMENDS = finding("clause/R1", "insufficient_evidence", {
   requirement: "Conditional approval is recommended subject to six conditions", document_type: "risk_assessment",
 });
-const PLAIN = finding("clause/R2", "compliant", { requirement: "The provider keeps a register", document_type: "risk_assessment" });
+const PLAIN = finding("clause/R2", "insufficient_evidence", { requirement: "The provider keeps a register", document_type: "risk_assessment" });
 const arabic = (list, change = () => {}) => run((draft, input) => {
   draft.conclusion = "شمل التقييم المستندات المقدمة.";
   for (const key of Object.keys(draft.met)) draft.met[key] = "تقتصر النتيجة على ما ورد في هذا المستند.";
+  for (const key of Object.keys(draft.undecided)) draft.undecided[key] = "لا تكفي الأدلة للحكم على هذه المعلومة.";
   change(draft, input);
 }, only(list, { input: { language: "ar" } }));
 
 test("a document's own recommendation is translated and credited to that document", async () => {
   const translation = "يُوصى بالموافقة المشروطة رهناً باستيفاء ستة شروط";
   const { final_assessment: final } = await arabic([RECOMMENDS, PLAIN], (draft) => {
-    draft.localized.M1.requirement = translation;
-    draft.localized.M2.requirement = "يحتفظ مقدم الخدمة بسجل";
+    draft.localized.U1.requirement = translation;
+    draft.localized.U2.requirement = "يحتفظ مقدم الخدمة بسجل";
   });
   assert.equal(calls.length, 1);
   assert.ok(final.markdown.includes(`ورد في تقييم المخاطر: ${translation}`));
   assert.match(final.markdown, /يحتفظ مقدم الخدمة بسجل/);
-  assert.deepEqual(section(final, "met"), ["F-clause/R1", "F-clause/R2"]);
+  assert.deepEqual(section(final, "review"), ["F-clause/R1", "F-clause/R2"]);
 });
 
 test("a translation cannot add a recommendation its original does not make", async () => {
   const { final_assessment: final } = await arabic([RECOMMENDS, PLAIN], (draft) => {
-    draft.localized.M1.requirement = "يوصى بالموافقة المشروطة";
-    draft.localized.M2.requirement = "يوصى بأن يحتفظ مقدم الخدمة بسجل";
+    draft.localized.U1.requirement = "يوصى بالموافقة المشروطة";
+    draft.localized.U2.requirement = "يوصى بأن يحتفظ مقدم الخدمة بسجل";
   });
   assert.equal(calls.length, 1);
   assert.match(final.markdown, /يوصى بالموافقة المشروطة/);
@@ -387,7 +396,7 @@ test("prose may report a document's recommendation, but not adopt it", async () 
 });
 
 test("one bad translation in a long analysis does not discard the other parts", async () => {
-  const many = [RECOMMENDS, ...Array.from({ length: 60 }, (_, i) => finding(`clause/M${i}`, "compliant"))];
+  const many = [RECOMMENDS, ...Array.from({ length: 60 }, (_, i) => finding(`M${i}`, "compliant"))];
   const { final_assessment: final } = await run((draft, input) => {
     if (draft.conclusion) draft.conclusion = "شمل التقييم المستندات المقدمة.";
     for (const key of Object.keys(draft.met ?? {})) draft.met[key] = "تقتصر النتيجة على الفحص المحدد.";
@@ -395,7 +404,8 @@ test("one bad translation in a long analysis does not discard the other parts", 
   }, only(many, { input: { language: "ar" } }));
   assert.equal(calls.length, 4);
   assert.doesNotMatch(final.markdown, /نوصي/);
-  assert.equal(section(final, "met").length, 61);
+  assert.equal(section(final, "met").length, 60);
+  assert.deepEqual(section(final, "review"), ["F-clause/R1"]);
 });
 
 test("a reply in the wrong language is asked for once more, then only its text is replaced", async () => {
@@ -441,7 +451,9 @@ test("all confirmed regulatory and contract-clause gaps are included, even low s
   ];
   const { final_assessment: final } = await run(undefined, only(mixed));
   assert.deepEqual(new Set(final.gap_finding_ids), new Set(["F-A", "F-A-risk", "F-clause/C01"]));
-  assert.match(final.markdown, /Contract clause · Non-compliant · Low severity/);
+  assert.match(final.markdown, /- \*\*Non-compliant · Contract clause:\*\* Contract wording for audit — Clause omits an audit right/);
+  // Key risks: high and medium only, highest first.
+  assert.match(final.markdown, /## Key risks\n\n- \*\*Issue with Requirement A\*\* — contract · Non-compliant · High severity\n- \*\*Issue with Requirement A\*\* — risk assessment · Partially compliant · Medium severity\n\n/);
   // The disputed one is open, never a violation.
   assert.deepEqual(section(final, "review"), ["F-clause/C02"]);
   assert.match(final.markdown, /### Independent review disagreed/);
@@ -496,4 +508,41 @@ test("the card carries the final assessment, and older versions keep their sente
   const old = card({ final_assessment: { overview: "Earlier shape" } });
   assert.deepEqual([old.summary, old.summaryFailed, old.coverage.applicable], [null, false, 1]);
   assert.equal(card({ narrative_failed: true }).summaryFailed, true);
+});
+
+test("document statements with no regulatory issue are counted, never listed or sent", async () => {
+  const quiet = [
+    ...Array.from({ length: 5 }, (_, i) => finding(`clause/Q${i}`, "compliant", { requirement: `Routine statement ${i}` })),
+    finding("clause/Q9", "not_applicable", { requirement: "The team meets weekly", no_applicable_rule: true,
+      document_evidence: [excerpt(1, "The team meets weekly")] }),
+  ];
+  const { final_assessment: final } = await run(undefined, only([findings[0], findings[2], ...quiet]));
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(calls[0][1].content, /Routine statement|meets weekly/);
+  assert.equal(inputOf().counts.statements_without_issue, 6);
+  assert.match(final.markdown, /\*\*6\*\* document statements were checked and raised no regulatory issue \(1 of them are not governed by any reviewed regulation\)\./);
+  assert.doesNotMatch(final.markdown, /Routine statement|meets weekly/);
+  // Still in the saved sections, so the page and the coverage check see every item.
+  assert.equal(section(final, "met").length, 7);
+  assert.match(final.markdown, /Requirement C/);
+});
+
+test("with only low-severity gaps, the key risks say so and nothing is explained at length", async () => {
+  const low = finding("L", "non_compliant", { gap: "Reference format differs", severity: "low", regulation_evidence: [source] });
+  const { final_assessment: final } = await run(undefined, only([low]));
+  assert.deepEqual(inputOf().gaps, []);
+  assert.deepEqual(inputOf().minor_gaps.map((item) => item.item), ["G1"]);
+  assert.match(final.markdown, /## Key risks\n\nNo high or medium severity gap was established/);
+  assert.match(final.markdown, /Requirement L — Reference format differs \[1\]/);
+  assert.deepEqual(section(final, "gaps"), ["F-L"]);
+});
+
+test("Arabic: key risks and the statement count are in Arabic", async () => {
+  const { final_assessment: final } = await run((draft) => {
+    draft.conclusion = "أظهر التقييم فجوة في حق التدقيق.";
+    draft.gaps.G1 = { title: "غياب حق التدقيق", text: "تشترط المادة حق التدقيق ولا ينص العقد عليه [1]." };
+    for (const key of Object.keys(draft.localized)) draft.localized[key] = { requirement: "المتطلب المحدد", explanation: "" };
+  }, only([findings[0], finding("clause/Q1", "compliant")], { input: { language: "ar" } }));
+  assert.match(final.markdown, /## أبرز المخاطر\n\n- \*\*غياب حق التدقيق\*\* — العقد · عدم التزام · خطورة عالية/);
+  assert.match(final.markdown, /رُوجعت \*\*1\*\* من معلومات المستند ولم يتبيّن فيها ما يستدعي ملاحظة تنظيمية\./);
 });

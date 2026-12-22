@@ -122,7 +122,7 @@ test("selective retry", { skip: !process.env.TIBYAN_TEST_PGPORT }, async (t) => 
       return new Response("{}", { status: 500, headers: { "retry-after": "0" } });
     }
     const content = kind === "verify"
-      ? { requirement: yes, status: yes, gap: yes, severity: yes, applicability: yes }
+      ? { requirement: yes, status: yes, gap: yes, severity: yes, applicability: yes, materiality: yes }
       : { grounding: "supported", status: "compliant", severity: null, observation: "Observed", gap: null, document_evidence_ids: ["D-1"], regulation_chunk_ids: ["C"] };
     return Response.json({ choices: [{ message: { content: JSON.stringify(content) } }] });
   };

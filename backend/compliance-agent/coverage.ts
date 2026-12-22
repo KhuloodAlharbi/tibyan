@@ -29,6 +29,8 @@ export const OUTCOMES = [
   "input_unavailable",
   "input_too_long",
   "unsupported_document",
+  // The reviewer judged the stated gap an ordinary remark, not a regulatory gap
+  "not_material",
   "compliant",
   "not_applicable",
 ] as const;
@@ -38,7 +40,7 @@ const CONCLUDED: Outcome[] = ["gap", "compliant", "not_applicable"];
 
 /** Outcomes that come from an assessment that actually ran */
 export const ASSESSED_OUTCOMES: Outcome[] = [
-  "gap", "compliant", "not_applicable", "insufficient_evidence", "evidence_invalid", "verifier_rejected",
+  "gap", "compliant", "not_applicable", "insufficient_evidence", "evidence_invalid", "verifier_rejected", "not_material",
 ];
 
 /** Why an item has no conclusion, as the officer is told it. Null if it has one. */
@@ -49,13 +51,14 @@ export function reviewGroup(outcome: Outcome) {
     case "verifier_rejected":
     case "evidence_invalid": return "disagreement" as const;
     case "unsupported_document": return "scope" as const;
+    case "not_material": return "not_material" as const;
     case "technical_failure":
     case "input_unavailable":
     case "input_too_long": return "not_assessed" as const;
     default: return null;
   }
 }
-export const REVIEW_GROUPS = ["insufficient", "grounding", "disagreement", "scope", "not_assessed"] as const;
+export const REVIEW_GROUPS = ["insufficient", "grounding", "disagreement", "scope", "not_assessed", "not_material"] as const;
 
 /** Identifies one requirement's check against one document, with or without a finding. */
 export function assessmentKey(requirementId: string, findingId: string | null, document: DocumentType | null) {
@@ -116,7 +119,7 @@ export function coverageSummary(results: RequirementResult[]): CoverageSummary {
   };
 }
 
-const REJECTIONS = ["SEMANTIC_VERIFICATION_FAILED", "INVALID_FINDING_EVIDENCE", "ASSESSMENT_TASK_MISMATCH"];
+const REJECTIONS = ["SEMANTIC_VERIFICATION_FAILED", "NOT_MATERIAL", "INVALID_FINDING_EVIDENCE", "ASSESSMENT_TASK_MISMATCH"];
 
 /**
  * A version that failed only because some requirements could not be assessed:
@@ -166,6 +169,7 @@ function assessmentOf(finding: Finding, skipped: NotAssessed | undefined, limita
   if (verification?.status === "rejected") {
     const invalid = verification.reason_code === "INVALID_FINDING_EVIDENCE"
       || verification.reason_code === "ASSESSMENT_TASK_MISMATCH";
+    if (verification.reason_code === "NOT_MATERIAL") return result("not_material", verification.reason_code);
     return result(invalid ? "evidence_invalid" : "verifier_rejected", verification.reason_code);
   }
   if (finding.status === "non_compliant" || finding.status === "partially_compliant") return result("gap");

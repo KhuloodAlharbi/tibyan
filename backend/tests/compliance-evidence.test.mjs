@@ -54,6 +54,7 @@ const verdict = (supported, reason) => ({
   requirement: { passed: true, reason: "ok" }, status: { passed: supported, reason: reason },
   gap: { passed: true, reason: "ok" }, severity: { passed: true, reason: "ok" },
   applicability: { passed: true, reason: "ok" },
+  materiality: { passed: true, reason: "ok" },
 });
 const model = (...replies) => {
   globalThis.fetch = async () => reply(replies.shift());

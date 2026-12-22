@@ -210,7 +210,8 @@ function summarize(tasks: AssessmentTask[], results: Map<string, TaskResult>) {
       limitations.push(`${task.task_id}:${cause}`);
       skipped(cause);
     }
-    if (result.verification_status !== "verified") {
+    // "No rule applies" is a conclusion, not a limit of the assessment.
+    if (result.verification_status !== "verified" && result.reason !== "NO_APPLICABLE_RULE") {
       limitations.push(`${task.task_id}:${result.reason ?? "VERIFICATION_NOT_COMPLETED"}`);
     }
   }

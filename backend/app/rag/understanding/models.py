@@ -85,10 +85,22 @@ class SearchQuery(BaseModel):
     origins: list[QueryOrigin] = Field(min_length=1)
 
 
+# Statement kinds that never become clause reviews: they state who or what,
+# not a duty, term, control or risk a regulation could be checked against.
+# Requirement checks still read every full page, so nothing here is unread.
+SKIPPED_CLAUSE_KINDS = frozenset({"identity", "definition", "background", "administrative"})
+
+
 class ClauseDraft(BaseModel):
     """A substantive statement and the pages supporting its meaning."""
 
     text: str
+    # Plain text, not an enum: an unexpected label must not fail the whole
+    # reply. Missing or unknown labels are kept (see SKIPPED_CLAUSE_KINDS).
+    kind: str | None = Field(default=None, description=(
+        "One of: obligation, prohibition, right, commercial_term, control, risk, "
+        "licence_scope, identity, definition, background, administrative"
+    ))
     # Validate nonempty references per statement after parsing. A bad draft
     # must not invalidate the entire structured response or require minItems
     # support from the model provider's JSON-schema implementation.

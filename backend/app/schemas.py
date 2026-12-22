@@ -181,6 +181,8 @@ class DocumentEvidence(BaseModel):
     requirement_ids: list[str]
     retrievals: list[QueryEvidence]
     issues: list[str]
+    # Valid statements left out of clause review (e.g. identity), by kind
+    skipped_statements: dict[str, int] = Field(default_factory=dict)
 
 
 class ComplianceResponse(BaseModel):

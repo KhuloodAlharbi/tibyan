@@ -75,6 +75,7 @@ const verdict = (supported = true) => JSON.stringify({
   requirement: { passed: true, reason: "ok" }, status: { passed: supported, reason: "checked" },
   gap: { passed: true, reason: "ok" }, severity: { passed: true, reason: "ok" },
   applicability: { passed: true, reason: "ok" },
+  materiality: { passed: true, reason: "ok" },
 });
 const reply = (content) => new Response(JSON.stringify({ choices: [{ message: { content } }] }));
 const httpError = (status) => new Response("{}", { status, headers: { "retry-after": "0" } });

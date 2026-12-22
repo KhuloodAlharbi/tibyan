@@ -60,7 +60,7 @@ function answer(name, content) {
   const shared = name.endsWith("_batch");
   if (name.startsWith("finding")) {
     const input = JSON.parse(content);
-    const verdict = { requirement: yes, status: yes, gap: yes, severity: yes, applicability: yes };
+    const verdict = { requirement: yes, status: yes, gap: yes, severity: yes, applicability: yes, materiality: yes };
     return shared ? { items: input.findings.map((item) => ({ item_id: item.item_id, ...verdict })) } : verdict;
   }
   const input = JSON.parse(content.split(shared ? "ASSESSMENT TASKS:\n" : "ASSESSMENT TASK:\n")[1].split("\n\nREGULATORY")[0]);

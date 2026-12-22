@@ -89,6 +89,8 @@ class DocumentRetrieval:
     requirement_ids: list[str]
     retrievals: list[QueryRetrieval]
     issues: list[str]
+    # Valid statements left out of clause review, counted by kind
+    skipped_statements: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass

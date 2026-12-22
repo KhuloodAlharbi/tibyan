@@ -54,7 +54,7 @@ const draftFor = (item) => {
 };
 const verdictFor = (item) => ({
   requirement: yes, status: item.requirement === "Requirement R3" ? { passed: false, reason: "disagree" } : yes,
-  gap: yes, severity: yes, applicability: yes,
+  gap: yes, severity: yes, applicability: yes, materiality: yes,
 });
 
 let calls;

@@ -70,7 +70,7 @@ export const RegulationEvidenceSchema = z.object({
 });
 
 // What the second review checks, each on its own
-export const CheckNameSchema = z.enum(["evidence", "requirement", "status", "gap", "severity", "applicability"]);
+export const CheckNameSchema = z.enum(["evidence", "requirement", "status", "gap", "severity", "applicability", "materiality"]);
 
 export const VerificationCheckSchema = z.object({
   check: CheckNameSchema,
@@ -113,6 +113,9 @@ export const FindingSchema = z.object({
   // A missing textual provision, checked against every readable extracted page.
   // The pages are internal review context, not quotations of a missing clause.
   absence_review: z.literal(true).optional(),
+  // A clause review whose statement no retrieved article governs. Status is
+  // not_applicable and there is no regulation evidence.
+  no_applicable_rule: z.literal(true).optional(),
   document_evidence: z.array(DocumentEvidenceSchema),
   regulation_evidence: z.array(RegulationEvidenceSchema),
   verification: VerificationSchema.optional(),

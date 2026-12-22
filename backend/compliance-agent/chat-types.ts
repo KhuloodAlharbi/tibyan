@@ -19,7 +19,7 @@ export interface FindingEvidence {
     reason: string | null;
     /** Empty for versions saved before checks were kept */
     checks: {
-      check: "evidence" | "requirement" | "status" | "gap" | "severity" | "applicability";
+      check: "evidence" | "requirement" | "status" | "gap" | "severity" | "applicability" | "materiality";
       result: "passed" | "failed" | "not_run";
       reason: string | null;
     }[];

@@ -757,7 +757,8 @@
           "status": "Document supports the status",
           "gap": "Evidence supports the gap",
           "severity": "Severity is justified",
-          "applicability": "Applicability and obligations"
+          "applicability": "Applicability and obligations",
+          "materiality": "The gap matters to the regulation"
         },
         "result": {
           "passed": "passed",
@@ -781,7 +782,8 @@
         "unsupported_document": "Not assessed: unsupported document",
         "compliant": "Met",
         "not_applicable": "Not applicable",
-        "evidence_invalid": "Unresolved: evidence failed validation"
+        "evidence_invalid": "Unresolved: evidence failed validation",
+        "not_material": "Reviewer judged this not a regulatory gap"
       },
       "severityReview": "Severity requires officer review",
       "proposedSeverity": "proposed: {severity}",
@@ -861,6 +863,10 @@
           "not_assessed": {
             "title": "Could not be assessed",
             "explain": "No judgement was made, for the reason shown on each item."
+          },
+          "not_material": {
+            "title": "Remarks judged not to be regulatory gaps",
+            "explain": "The independent review found these to be ordinary remarks rather than regulatory gaps. Check them only if you disagree."
           }
         },
         "requirement": "Regulatory requirement",

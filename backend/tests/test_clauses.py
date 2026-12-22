@@ -22,7 +22,8 @@ class ClauseTests(unittest.TestCase):
             {"text": "No page", "page_numbers": []},
         ])
         with patch("app.rag.understanding.clauses.ask", return_value=drafts):
-            clauses, issues = extract_clauses(doc)
+            clauses, issues, skipped = extract_clauses(doc)
+        self.assertEqual(skipped, {})
         self.assertEqual(len(clauses), 1)
         self.assertEqual(clauses[0].text, "High impact and low probability")
         self.assertEqual(clauses[0].page_numbers, [1, 2])
@@ -41,6 +42,32 @@ class ClauseTests(unittest.TestCase):
             {"page_number": 1, "content": "Duration: two years"},
         ])
         with patch("app.rag.understanding.clauses.ask", side_effect=StructuredRequestError("fake failure")):
-            clauses, issues = extract_clauses(doc)
+            clauses, issues, skipped = extract_clauses(doc)
         self.assertEqual(clauses, [])
         self.assertEqual(issues, ["CLAUSE_EXTRACTION_FAILED"])
+        self.assertEqual(skipped, {})
+
+    def test_code_drops_only_non_reviewable_kinds_and_counts_them(self):
+        doc = SubmittedDocument(document_id="D", document_type="contract", request_type="outsourcing", pages=[
+            {"page_number": 1, "content": "Party details and terms"},
+        ])
+        drafts = ClauseDrafts(clauses=[
+            {"text": "Provider keeps customer data confidential", "kind": "obligation", "page_numbers": [1]},
+            {"text": "Company address: Riyadh", "kind": "identity", "page_numbers": [1]},
+            {"text": "Founded in 2010", "kind": " Background ", "page_numbers": [1]},
+            {"text": "Signed on 1/1/2026", "kind": "administrative", "page_numbers": [1]},
+            {"text": "Second address line", "kind": "identity", "page_numbers": [1]},
+            # Errors lean toward assessing: a missing or unknown label is kept.
+            {"text": "Term: three years", "page_numbers": [1]},
+            {"text": "Bank may audit", "kind": "something_new", "page_numbers": [1]},
+            # Invalid pages are an issue whatever the label.
+            {"text": "Ghost address", "kind": "identity", "page_numbers": [9]},
+        ])
+        with patch("app.rag.understanding.clauses.ask", return_value=drafts):
+            clauses, issues, skipped = extract_clauses(doc)
+        self.assertEqual([c.text for c in clauses],
+                         ["Provider keeps customer data confidential", "Term: three years", "Bank may audit"])
+        # Numbering stays continuous over the kept statements only.
+        self.assertEqual([c.clause_id for c in clauses], ["D-C01", "D-C02", "D-C03"])
+        self.assertEqual(skipped, {"identity": 2, "background": 1, "administrative": 1})
+        self.assertEqual(len(issues), 1)

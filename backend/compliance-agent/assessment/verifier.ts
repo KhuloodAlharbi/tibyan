@@ -20,7 +20,7 @@ const CheckSchema = z.object({
 }).strict();
 
 /** The questions the model answers, one at a time. */
-const MODEL_CHECKS = ["requirement", "status", "gap", "severity", "applicability"] as const;
+const MODEL_CHECKS = ["requirement", "status", "gap", "severity", "applicability", "materiality"] as const;
 
 const VerificationSchema = z.object({
   requirement: CheckSchema,
@@ -28,6 +28,7 @@ const VerificationSchema = z.object({
   gap: CheckSchema,
   severity: CheckSchema,
   applicability: CheckSchema,
+  materiality: CheckSchema,
 }).strict();
 
 type Check = NonNullable<NonNullable<Finding["verification"]>["checks"]>[number];
@@ -75,6 +76,14 @@ Answer each check separately, with
   applicability, conditions, exceptions,
   and limitations considered?
 
+- materiality: is the stated gap a real
+  regulatory gap, meaning a specific
+  provision is contradicted or a mandatory
+  provision is missing, rather than an
+  ordinary, descriptive or stylistic remark,
+  or a best practice the regulation does not
+  require?
+
 Judge the requirement check only against the
 passages listed in source_chunk_ids; other
 passages are context. Different wording with
@@ -118,6 +127,14 @@ IMPORTANT:
   gap passes only when the absence of an
   asserted gap is consistent with the
   assessment.
+
+- For findings without an identified gap,
+  materiality passes.
+
+- materiality judges only whether the gap
+  matters to the regulation. A gap that is
+  real but not proven fails the gap or status
+  check instead.
 
 - For findings without assigned severity,
   severity passes only when no severity
@@ -359,6 +376,19 @@ export function precheckFinding(
     };
   }
 
+  // No article governs the statement, so there is no conclusion about a
+  // regulation to review. Code checks its document evidence afterwards.
+  if (finding.no_applicable_rule) {
+    return {
+      finding: {
+        ...finding,
+        verification: { status: "skipped", reason_code: "NO_APPLICABLE_RULE", reason: null },
+      },
+      verification_status: "skipped",
+      reason: "NO_APPLICABLE_RULE",
+    };
+  }
+
   // Verify regulatory evidence against
   // the original retrieved chunks.
   const invalidRegulationEvidence =
@@ -495,10 +525,14 @@ function applyVerdict(
   const reasons = failed.map((item) => item.reason).join("\n") || null;
 
   if (failed.some((item) => item.check !== "severity")) {
+    // Only the gap's weight is disputed, not its evidence: told apart so the
+    // officer can see it was judged an ordinary remark, not a regulatory gap.
+    const notMaterial = failed.some((item) => item.check === "materiality")
+      && failed.every((item) => item.check === "materiality" || item.check === "severity");
     const downgraded = downgradeFinding(
       finding,
       language,
-      "SEMANTIC_VERIFICATION_FAILED",
+      notMaterial ? "NOT_MATERIAL" : "SEMANTIC_VERIFICATION_FAILED",
       checks,
       reasons,
     );
@@ -509,7 +543,7 @@ function applyVerdict(
 
       verification_status: "rejected",
 
-      reason: "SEMANTIC_VERIFICATION_FAILED",
+      reason: notMaterial ? "NOT_MATERIAL" : "SEMANTIC_VERIFICATION_FAILED",
     };
   }
 

@@ -56,7 +56,7 @@ const draft = (grounding, status = "compliant", extra = {}) => ({
   document_evidence_ids: ["D-1"], regulation_chunk_ids: ["CH-1"], ...extra,
 });
 const checks = (failing = []) => Object.fromEntries(
-  ["requirement", "status", "gap", "severity", "applicability"].map((name) =>
+  ["requirement", "status", "gap", "severity", "applicability", "materiality"].map((name) =>
     [name, { passed: !failing.includes(name), reason: `about ${name}` }]),
 );
 

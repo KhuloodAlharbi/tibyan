@@ -155,6 +155,38 @@ function fallbackFinding(
   });
 }
 
+/**
+ * A clause review whose statement no retrieved article governs. Code sets
+ * everything but the observation: no gap, no severity, no regulation cited.
+ */
+function noRuleFinding(
+  task: AssessmentTask,
+  document: DocumentText,
+  evidence: DocumentCandidate[],
+  observation: string,
+): Finding {
+  return FindingSchema.parse({
+    finding_id: `F-${task.task_id}`,
+    requirement_id: task.requirement.requirement_id,
+    requirement: task.requirement.text,
+    document_type: task.document_type,
+    status: "not_applicable",
+    severity: null,
+    observation,
+    gap: null,
+    no_applicable_rule: true,
+    document_evidence: evidence.map((item) => ({
+      document_type: task.document_type,
+      document_ref: document.ref!,
+      page: item.page,
+      text: item.text,
+      boxes: item.boxes,
+      scope: item.scope,
+    })),
+    regulation_evidence: [],
+  });
+}
+
 /** A check whose input is complete, with the document text it may cite. */
 export interface Prepared {
   task: AssessmentTask;
@@ -221,6 +253,27 @@ export function prepareTask(
     );
   }
 
+  // A clause review whose searches all succeeded and found no passage: no
+  // rule was found for it, which is not a lack of evidence in the document.
+  if (
+    isClauseReview(task.requirement.requirement_id) &&
+    task.regulation_evidence.length === 0 &&
+    task.issues.length === 0
+  ) {
+    const candidates = buildCandidates(task, document);
+    const own = candidates.filter((item) => item.scope === "clause");
+    if (candidates.length > 0) {
+      return noRuleFinding(
+        task,
+        document,
+        own.length ? own : candidates,
+        language === "ar"
+          ? "لم يُعثر على نص تنظيمي يحكم هذه المعلومة."
+          : "No regulatory passage was found that governs this statement.",
+      );
+    }
+  }
+
   const sourceIds =
     task.requirement.source_chunk_ids;
 
@@ -268,6 +321,14 @@ export function prepareTask(
   return { task, document, candidates };
 }
 
+/**
+ * The other required documents a requirement is also checked against, each in
+ * its own task. Their part of the requirement is not this document's gap.
+ */
+const otherDocumentTypes = (task: AssessmentTask) =>
+  agentConfig.requiredDocuments.filter((type) =>
+    type !== task.document_type && (task.requirement.document_types ?? []).includes(type));
+
 /** What the model is told about one check. */
 const describeTask = (task: AssessmentTask) => ({
   requirement_id: task.requirement.requirement_id,
@@ -275,6 +336,7 @@ const describeTask = (task: AssessmentTask) => ({
   source_text: task.requirement.source_text,
   source_chunk_ids: task.requirement.source_chunk_ids,
   document_type: task.document_type,
+  other_document_types: otherDocumentTypes(task),
   retrieval_issues: task.issues,
 });
 
@@ -397,6 +459,15 @@ function toFinding(
     throw new Error("INVALID_EVIDENCE_IDS");
   }
 
+  // The model only says that no article governs the statement; code decides
+  // what follows. Ignored on requirement checks, which always have a rule.
+  if (isClauseReview(task.requirement.requirement_id) && draft.applicable_rule === false) {
+    const cited = candidates.filter((item) => documentIds.includes(item.id));
+    // The statement must still be shown to be in the document.
+    if (cited.length === 0) throw new Error("NO_RULE_WITHOUT_DOCUMENT_EVIDENCE");
+    return noRuleFinding(task, document, cited, withoutIds(draft.observation));
+  }
+
   const substantive =
     draft.status !==
     "insufficient_evidence";
@@ -406,14 +477,12 @@ function toFinding(
     return fallbackFinding(task, language, "ABSENCE_REVIEW_INCOMPLETE");
   }
 
-  if (
-    substantive &&
-    (
-      (!absence && documentIds.length === 0) ||
-      regulationIds.length === 0
-    )
-  ) {
-    throw new Error("MISSING_EVIDENCE");
+  // One code per missing side, so the log says which one the reply left out.
+  if (substantive && !absence && documentIds.length === 0) {
+    throw new Error("MISSING_DOCUMENT_EVIDENCE");
+  }
+  if (substantive && regulationIds.length === 0) {
+    throw new Error("MISSING_REGULATION_EVIDENCE");
   }
 
   // The passage the requirement was extracted from is known here, so a
