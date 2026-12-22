@@ -6,9 +6,15 @@ query text without changing Arabic spelling, punctuation or diacritics.
 
 from __future__ import annotations
 
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Literal
 
-from ...llm.client import ask
+from ...infrastructure.cache import digest
+from ...infrastructure.config import get_llm_settings
+from ...infrastructure.errors import ConfigurationError
+from ...infrastructure.metrics import record
+from ...llm.client import StructuredRequestError, ask
 from ...llm.prompts import CLAUSE_QUERY_PROMPT, REQUIREMENT_QUERY_PROMPT
 from .models import Clause, QueryBatch, QueryOrigin, RegulatoryRequirement, SearchQuery
 
@@ -70,14 +76,66 @@ def to_search_queries(
     return queries, issues
 
 
+# The items were still searched, by their own wording.
+CLAUSE_QUERIES_FAILED = "CLAUSE_QUERY_GENERATION_FAILED"
+REQUIREMENT_QUERIES_FAILED = "REQUIREMENT_QUERY_GENERATION_FAILED"
+
+
+def _search_by_own_text(
+    queries: list[SearchQuery], issues: list[str], texts: dict[str, str],
+    path: Literal["clause", "requirement"], document_id: str,
+) -> None:
+    """Search for every item the model wrote no query for, so none is skipped."""
+    covered = {origin.clause_id or origin.requirement_id for query in queries for origin in query.origins}
+    for item_id, text in texts.items():
+        if item_id not in covered:
+            origin = QueryOrigin(document_id=document_id, path=path, **{f"{path}_id": item_id})
+            queries.append(SearchQuery(query=text, origins=[origin]))
+            issues.remove(f"No query generated for {item_id}")
+
+
+def _requirement_batch_path(cache_dir: Path | None, user: str) -> Path | None:
+    """One file per prompt, model, document type and requirement wording.
+
+    A changed regulation changes the requirements, and so the file.
+    """
+    if cache_dir is None:
+        return None
+    try:
+        settings = get_llm_settings()
+    except ConfigurationError:
+        return None
+    key = digest(REQUIREMENT_QUERY_PROMPT, settings.model, settings.base_url or "", user)
+    return cache_dir / "queries" / f"{key}.json"
+
+
+def _cached_batch(path: Path | None) -> QueryBatch | None:
+    """An earlier batch for exactly this input. A damaged file is ignored."""
+    try:
+        return QueryBatch.model_validate_json(path.read_text(encoding="utf-8")) if path else None
+    except (OSError, ValueError):
+        return None
+
+
+def _save_batch(path: Path, batch: QueryBatch) -> None:
+    """Publish a complete file. The cache is optional, so failing is harmless."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            stream.write(batch.model_dump_json())
+        Path(stream.name).replace(path)
+    except OSError:
+        pass
+
+
 def build_clause_queries(
     clauses: list[Clause], document_id: str, document_type: str, request_type: str,
     *, client: ChatOpenAI | None = None,
 ) -> tuple[list[SearchQuery], list[str]]:
-    """Generate regulatory questions from verified document clauses.
+    """Generate regulatory questions from extracted document statements.
 
     Args:
-        clauses: Clauses with document-scoped IDs and original wording.
+        clauses: Statements with document-scoped IDs and source-page references.
         document_id: Submission owning these clauses.
         client: Optional shared LLM client.
         document_type: Type of submitted document.
@@ -88,23 +146,29 @@ def build_clause_queries(
 
     Raises:
         ConfigurationError: If LLM settings are missing.
-        RuntimeError: If structured query generation fails.
     """
     if not clauses:
         return [], []
     listing = "\n\n".join(f"[{c.clause_id}]\n{c.text}" for c in clauses)
-    batch = ask(
-        QueryBatch,
-        CLAUSE_QUERY_PROMPT,
-        f"Document type: {document_type}\nRequest type: {request_type}\n\nClauses:\n{listing}",
-        client=client,
-    )
-    return to_search_queries(batch, {c.clause_id for c in clauses}, "clause", document_id)
+    failed = False
+    try:
+        batch = ask(
+            QueryBatch,
+            CLAUSE_QUERY_PROMPT,
+            f"Document type: {document_type}\nRequest type: {request_type}\n\nClauses:\n{listing}",
+            client=client,
+            stage="clause_queries",
+        )
+    except StructuredRequestError:
+        batch, failed = QueryBatch(items=[]), True
+    queries, issues = to_search_queries(batch, {c.clause_id for c in clauses}, "clause", document_id)
+    _search_by_own_text(queries, issues, {c.clause_id: c.text for c in clauses}, "clause", document_id)
+    return queries, ([CLAUSE_QUERIES_FAILED] if failed else []) + issues
 
 
 def build_requirement_queries(
     requirements: list[RegulatoryRequirement], document_id: str, document_type: str,
-    *, client: ChatOpenAI | None = None,
+    *, client: ChatOpenAI | None = None, cache_dir: Path | None = None,
 ) -> tuple[list[SearchQuery], list[str]]:
     """Generate outsourcing queries for requirements matching the document type.
 
@@ -113,30 +177,40 @@ def build_requirement_queries(
         document_id: Submission to which these requirements apply.
         client: Optional shared LLM client.
         document_type: Document type used to select applicable requirements.
+        cache_dir: Where queries are kept between requests. They come only
+            from regulations, never from a submission.
 
     Returns:
         Requirement-linked queries and issues, both empty when none apply.
 
     Raises:
         ConfigurationError: If LLM settings are missing.
-        RuntimeError: If structured query generation fails.
     """
     applicable = [r for r in requirements if document_type in r.document_types]
     if not applicable:
         return [], []
     listing = "\n\n".join(
-        f"[{r.requirement_id}]\nRequirement: {r.text}\nOriginal regulatory text: {r.source_text}"
+        f"[{r.requirement_id}]\nRequirement: {r.text}"
+        + (f"\nOriginal regulatory text: {r.source_text}" if r.source_text else "")
         for r in applicable
     )
-    batch = ask(
-        QueryBatch,
-        REQUIREMENT_QUERY_PROMPT,
-        f"Document type: {document_type}\nRequest type: outsourcing\n\nRequirements:\n{listing}",
-        client=client,
-    )
-    return to_search_queries(
-        batch, {r.requirement_id for r in applicable}, "requirement", document_id
-    )
+    user = f"Document type: {document_type}\nRequest type: outsourcing\n\nRequirements:\n{listing}"
+    ids = {r.requirement_id for r in applicable}
+    path = _requirement_batch_path(cache_dir, user)
+    batch, failed = _cached_batch(path), False
+    if batch is not None:
+        record("requirement_queries", reused=1)
+    else:
+        try:
+            batch = ask(QueryBatch, REQUIREMENT_QUERY_PROMPT, user, client=client, stage="requirement_queries")
+        except StructuredRequestError:
+            batch, failed = QueryBatch(items=[]), True
+        # Only a batch that covers every requirement is worth keeping.
+        if path is not None and not to_search_queries(batch, ids, "requirement", document_id)[1]:
+            _save_batch(path, batch)
+    queries, issues = to_search_queries(batch, ids, "requirement", document_id)
+    _search_by_own_text(queries, issues, {r.requirement_id: r.text for r in applicable}, "requirement", document_id)
+    return queries, ([REQUIREMENT_QUERIES_FAILED] if failed else []) + issues
 
 
 def merge_queries(queries: list[SearchQuery]) -> list[SearchQuery]:

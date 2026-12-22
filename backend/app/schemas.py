@@ -151,12 +151,13 @@ class QueryEvidence(BaseModel):
 
 
 class ClauseResponse(BaseModel):
-    """Verified clause text and page for the submitted document."""
+    """Extracted statement and its original source-page references."""
 
     model_config = ConfigDict(from_attributes=True)
     clause_id: str
     text: str
     page_number: int
+    page_numbers: list[int] = Field(default_factory=list)
 
 
 class RequirementResponse(BaseModel):
@@ -180,6 +181,8 @@ class DocumentEvidence(BaseModel):
     requirement_ids: list[str]
     retrievals: list[QueryEvidence]
     issues: list[str]
+    # Valid statements left out of clause review (e.g. identity), by kind
+    skipped_statements: dict[str, int] = Field(default_factory=dict)
 
 
 class ComplianceResponse(BaseModel):
@@ -196,6 +199,7 @@ class HealthResponse(BaseModel):
     """Worker status after retrieval resources have initialized."""
 
     status: Literal["ok"] = "ok"
+    compliance_fingerprint: str | None = None
 
 
 class ErrorResponse(BaseModel):

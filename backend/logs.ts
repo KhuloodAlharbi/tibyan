@@ -3,6 +3,10 @@ import { basename, resolve } from "node:path";
 
 // Next runs from frontend in development. Python creates these files on startup.
 const cwd = process.cwd();
+const riyadhClock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
 const directory = resolve(
   cwd,
   ["frontend", "backend"].includes(basename(cwd)) ? ".." : ".",
@@ -11,6 +15,9 @@ const directory = resolve(
 const sensitive = /\b(?:bearer|authorization|password|api[_ -]?key|access[_ -]?token|secret|[a-z0-9_]+_(?:token|key|password))\b|sk-[\w-]{12,}|dapi[\da-f]{16,}|[?&]sig=/i;
 
 const messages: Record<string, string> = {
+  "assistant.answer.start": "Assistant started answering",
+  "assistant.answer.done": "Assistant answer completed",
+  "assistant.answer.failed": "Assistant answer failed",
   "next.pool.created": "Next.js database pool created",
   "next.query.done": "Query completed",
   "next.query.failed": "Query failed",
@@ -26,6 +33,16 @@ const messages: Record<string, string> = {
   "chatbot.answer.retry": "Answer was cut off or too slow: asking again",
   "chatbot.connection.retry": "Retrying chat model connection",
   "chatbot.connection.failed": "Chat model connection failed",
+  "assessment.reply.failed": "Assessment model reply not used",
+  "assessment.model.call": "Assessment model replied",
+  "assessment.stage.total": "Assessment stage total",
+  "assessment.run.total": "Assessment run total",
+  "assessment.batch": "Assessment batch answered",
+  "assessment.resumed": "Interrupted assessment continued",
+  "assessment.checkpoint.skipped": "Assessment checkpoint not saved",
+  "assessment.tasks.done": "Assessment tasks finished",
+  "next.query.retry": "Retrying query",
+  "next.connection.failed": "Idle database connection lost",
 };
 
 function details(fields: Record<string, unknown>): string {
@@ -61,7 +78,7 @@ export async function logEvent(
     const level = event.endsWith(".failed") ? "ERROR"
       : event.endsWith(".skipped") || event.endsWith(".retry") || fields.reason || Number(fields.dropped) > 0
         ? "WARNING" : "INFO";
-    const stamp = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC";
+    const stamp = riyadhClock.format(new Date()) + " UTC+03:00";
     const line = [stamp, "[" + level + "]", "[" + category.toUpperCase() + "]",
       messages[event] ?? event].join(" ") + details(fields) + "\n";
     await mkdir(directory, { recursive: true, mode: 0o700 });

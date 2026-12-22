@@ -33,6 +33,72 @@ const CONNECTION_CODES = new Set([
   "ERR_TLS_CERT_ALTNAME_INVALID",
 ]);
 
+/** Provider error codes worth telling apart. Anything else is dropped. */
+const PROVIDER_CODES = new Set([
+  "billing_hard_limit_reached",
+  "context_length_exceeded",
+  "insufficient_quota",
+  "invalid_api_key",
+  "invalid_request_error",
+  "model_not_found",
+  "rate_limit_exceeded",
+]);
+
+/**
+ * A failed call. The extra fields let a caller decide whether to retry. They
+ * never hold headers, response text, the URL or the key, so they're safe to log.
+ */
+export class ChatModelError extends Error {
+  /** HTTP status; undefined when no response arrived */
+  readonly status?: number;
+  readonly providerCode?: string;
+  readonly retryAfterMs?: number;
+  /** A connection failure that may pass if tried again */
+  readonly transient: boolean;
+
+  constructor(
+    message: string,
+    details: { status?: number; providerCode?: string; retryAfterMs?: number; transient?: boolean } = {},
+  ) {
+    super(message);
+    this.status = details.status;
+    this.providerCode = details.providerCode;
+    this.retryAfterMs = details.retryAfterMs;
+    this.transient = details.transient ?? false;
+  }
+}
+
+function connectionError(code: string) {
+  return new ChatModelError(`Chat model connection failed (${code})`, {
+    transient: RETRYABLE_CONNECTION_CODES.has(code),
+  });
+}
+
+/** The provider's error code, if it is one we know. */
+async function providerCode(response: Response): Promise<string | undefined> {
+  try {
+    // A stalled error body must not delay the failure for long.
+    const body = (await Promise.race([
+      response.json(),
+      delay(2_000, null, { ref: false }),
+    ])) as { error?: { code?: unknown; type?: unknown } } | null;
+    return [body?.error?.code, body?.error?.type].find(
+      (value): value is string => typeof value === "string" && PROVIDER_CODES.has(value),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** Retry-After is either seconds or an HTTP date. */
+function retryAfterMs(response: Response): number | undefined {
+  const value = response.headers.get("retry-after")?.trim();
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
+}
+
 /** Fetch causes can contain endpoint details. Expose only known error codes. */
 function connectionCode(error: unknown): string {
   const cause = error instanceof Error ? error.cause : null;
@@ -42,6 +108,11 @@ function connectionCode(error: unknown): string {
   return typeof code === "string" && CONNECTION_CODES.has(code)
     ? code
     : "UNKNOWN";
+}
+
+export interface TokenUsage {
+  input_tokens: number;
+  output_tokens: number;
 }
 
 /** The model's reply, as text (JSON expected) */
@@ -54,7 +125,17 @@ export async function chatJson(
     temperature = 0,
     maxTokens,
     timeoutMs = 90_000,
-  }: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
+    retryConnection = true,
+    onUsage,
+  }: {
+    temperature?: number;
+    maxTokens?: number;
+    timeoutMs?: number;
+    /** false for callers that count and retry attempts themselves */
+    retryConnection?: boolean;
+    /** Told the tokens used, if the provider reports them */
+    onUsage?: (usage: TokenUsage) => void;
+  } = {},
 ): Promise<string> {
   const { baseUrl, apiKey, model } = llmSettings();
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -83,9 +164,9 @@ export async function chatJson(
   } catch (error) {
     requestSignal.throwIfAborted();
     const code = connectionCode(error);
-    if (!RETRYABLE_CONNECTION_CODES.has(code)) {
+    if (!retryConnection || !RETRYABLE_CONNECTION_CODES.has(code)) {
       void logEvent("llm", "chatbot.connection.failed", { code });
-      throw new Error(`Chat model connection failed (${code})`);
+      throw connectionError(code);
     }
     void logEvent("llm", "chatbot.connection.retry", { code });
     await delay(250, undefined, { signal: requestSignal });
@@ -95,15 +176,26 @@ export async function chatJson(
       requestSignal.throwIfAborted();
       const retryCode = connectionCode(retryError);
       void logEvent("llm", "chatbot.connection.failed", { code: retryCode });
-      throw new Error(`Chat model connection failed (${retryCode})`);
+      throw connectionError(retryCode);
     }
   }
   if (!response.ok) {
-    throw new Error(`Chat model returned HTTP ${response.status}`);
+    throw new ChatModelError(`Chat model returned HTTP ${response.status}`, {
+      status: response.status,
+      providerCode: await providerCode(response),
+      retryAfterMs: retryAfterMs(response),
+    });
   }
   const body = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  if (body.usage) {
+    onUsage?.({
+      input_tokens: Number(body.usage.prompt_tokens) || 0,
+      output_tokens: Number(body.usage.completion_tokens) || 0,
+    });
+  }
   return body.choices?.[0]?.message?.content ?? "";
 }
 

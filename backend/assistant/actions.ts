@@ -9,7 +9,7 @@ import {
   type SavedTurn,
   savedTurnSchema,
 } from "./chat-schema";
-import { deleteChat, getTurns, saveTurn, updateChat } from "./chats";
+import { deleteChat, getTurns, listChats, saveTurn, updateChat } from "./chats";
 
 /** Runs a change. False if it was invalid or the database refused it. */
 async function attempt(change: () => Promise<void>) {

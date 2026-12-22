@@ -7,18 +7,59 @@ and a response schema selected by the calling understanding function.
 from __future__ import annotations
 
 from functools import cache
+from time import perf_counter
 from typing import TYPE_CHECKING, TypeVar
 
 from pydantic import BaseModel
 
-from ..infrastructure.events import operation
-from ..infrastructure.config import get_llm_settings
+from ..infrastructure.events import event, operation
+from ..infrastructure.config import LLM_TIMEOUT_SECONDS, get_llm_settings
+from ..infrastructure.metrics import record
+from ..infrastructure.retry import RETRYABLE_STATUSES, Transient, retry_after_seconds, with_retries
 
 if TYPE_CHECKING:
     from langchain_openai import ChatOpenAI
 
 
 ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
+
+
+class StructuredRequestError(RuntimeError):
+    """A structured model operation failed; the message contains no response details."""
+
+    def __init__(self, message: str, *, safe_code: str | None = None) -> None:
+        super().__init__(message)
+        self.safe_code = safe_code
+
+
+_INVALID_OUTPUT = {"ValidationError", "OutputParserException", "LengthFinishReasonError",
+                   "ContentFilterFinishReasonError", "JSONDecodeError", "APIResponseValidationError"}
+
+
+def _safe_failure(exc: Exception) -> tuple[str, int | None]:
+    # Never log exception messages, provider response bodies or request metadata.
+    kind = type(exc).__name__
+    allowed = {"BadRequestError", "AuthenticationError", "PermissionDeniedError",
+               "RateLimitError", "APITimeoutError", "APIConnectionError", "InternalServerError",
+               "ValidationError", "OutputParserException", "LengthFinishReasonError",
+               "ContentFilterFinishReasonError", "TimeoutError", "JSONDecodeError",
+               "APIResponseValidationError", "APIError", "ValueError", "TypeError",
+               "AttributeError", "KeyError", "IndexError", "RuntimeError", "RemoteProtocolError"}
+    status = getattr(exc, "status_code", None)
+    return kind if kind in allowed else "OtherError", status if type(status) is int and 100 <= status <= 599 else None
+
+
+def _transient(exc: Exception) -> Transient | None:
+    """A provider failure worth repeating. Unusable output is not one."""
+    kind, status = _safe_failure(exc)
+    if kind == "APITimeoutError":
+        return Transient("TIMEOUT", limit=1)
+    if kind == "APIConnectionError":
+        return Transient("NETWORK")
+    if status not in RETRYABLE_STATUSES or getattr(exc, "code", None) in ("insufficient_quota", "billing_hard_limit_reached"):
+        return None
+    headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+    return Transient(f"HTTP_{status}", wait=retry_after_seconds(headers.get("retry-after")))
 
 
 @cache
@@ -35,7 +76,11 @@ def get_llm_client() -> ChatOpenAI:
     from langchain_openai import ChatOpenAI
 
     settings = get_llm_settings()
-    return ChatOpenAI(model=settings.model, api_key=settings.api_key)
+    return ChatOpenAI(
+        model=settings.model, api_key=settings.api_key, base_url=settings.base_url,
+        # ask() counts and logs its own retries, so the SDK must not add more.
+        timeout=LLM_TIMEOUT_SECONDS, max_retries=0,
+    )
 
 
 def ask(
@@ -44,6 +89,8 @@ def ask(
     user: str,
     *,
     client: ChatOpenAI | None = None,
+    stage: str = "structured",
+    retry_unusable_once: bool = False,
 ) -> ResponseModel:
     """Request one structured response using the notebook's message order.
 
@@ -52,6 +99,7 @@ def ask(
         system: Extraction or query generation instructions.
         user: Source text and task context prepared by the caller.
         client: Optional caller-owned client, defaulting to the shared client.
+        stage: Name its time, tokens and retries are counted under.
 
     Returns:
         The parsed instance of the requested schema.
@@ -60,16 +108,67 @@ def ask(
         ConfigurationError: If default client settings are missing.
         RuntimeError: If the provider or structured response parser fails.
     """
-    with operation("llm", "structured", schema=schema.__name__) as details:
+    from langchain_core.callbacks import UsageMetadataCallbackHandler
+
+    retry_kind = "OtherError"
+
+    def on_retry(attempt: int, failure: Transient) -> None:
+        event("llm", "structured.retry", stage=stage, attempt=attempt, code=failure.code,
+              failure_class=retry_kind)
+        record(stage, retries=1)
+
+    def classify(exc: Exception) -> Transient | None:
+        nonlocal retry_kind
+        retry_kind, status = _safe_failure(exc)
+        transient = _transient(exc)
+        if transient is not None:
+            return transient
+        kind = retry_kind
+        # Only explicitly opted-in document extraction can repeat a malformed
+        # or unclassified reply once. Never repeat HTTP authorization/quota
+        # errors or size/content-filter errors under this policy.
+        if (retry_unusable_once and status is None and kind in {
+            "ValidationError", "OutputParserException", "JSONDecodeError",
+            "APIResponseValidationError", "ValueError", "OtherError",
+        }):
+            return Transient("UNUSABLE_REPLY" if kind != "OtherError" else "UNCLASSIFIED", limit=1)
+        return None
+
+    with operation("llm", "structured", schema=schema.__name__, stage=stage) as details:
         if client is None:
             client = get_llm_client()
+        structured = client.with_structured_output(schema)
+
+        def call() -> object:
+            # Counted per attempt: a reply that cannot be used is still paid for.
+            usage = UsageMetadataCallbackHandler()
+            start = perf_counter()
+            try:
+                return structured.invoke([("system", system), ("user", user)], config={"callbacks": [usage]})
+            finally:
+                tokens = {
+                    name: sum(model.get(name, 0) for model in usage.usage_metadata.values())
+                    for name in ("input_tokens", "output_tokens")
+                } if usage.usage_metadata else {}
+                details.update(tokens)
+                record(stage, calls=1, call_ms=(perf_counter() - start) * 1000, **tokens)
+
         try:
-            result = client.with_structured_output(schema).invoke(
-                [("system", system), ("user", user)]
+            result = with_retries(call, classify, on_retry)
+        except Exception as exc:
+            kind, status = _safe_failure(exc)
+            failure = _transient(exc)
+            code = failure.code if failure else "INVALID_OUTPUT" if kind in _INVALID_OUTPUT else (
+                "UNCLASSIFIED" if kind == "OtherError" and status is None else "PERMANENT"
             )
-        except Exception:
-            raise RuntimeError("Structured LLM request failed.") from None
+            event("llm", "structured.provider.failed", schema=schema.__name__, stage=stage,
+                  failure_class=kind, http_status=status, code=code)
+            record(stage, failed=1)
+            raise StructuredRequestError("Structured LLM request failed.", safe_code=code) from None
         if not isinstance(result, schema):
-            raise RuntimeError("LLM response did not match the requested schema.")
-        details["output"] = result.model_dump(mode="json")
+            event("llm", "structured.provider.failed", schema=schema.__name__, failure_class="UnexpectedResponseType")
+            record(stage, failed=1)
+            raise StructuredRequestError("LLM response did not match the requested schema.", safe_code="INVALID_OUTPUT")
+        # Counts only: the values are submitted document text.
+        details["items"] = sum(len(value) for _, value in result if isinstance(value, list))
         return result

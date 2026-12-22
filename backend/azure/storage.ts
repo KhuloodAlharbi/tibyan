@@ -60,7 +60,7 @@ function client() {
     const { account, container } = settings();
 
     const service = new BlobServiceClient(
-      `https://${account}.blob.core.windows.net`,
+      `https\://${account}.blob.core.windows.net`,
       new DefaultAzureCredential(),
     );
 
@@ -290,7 +290,10 @@ export async function readBlob(path: string) {
  * The pages.jsonl the pipeline made from a file with this hash, or null:
  * {requestId}/validated/{document}/{sha256}/{run}/pages.jsonl, newest run.
  */
-export async function readExtractedPages(requestId: string, sha256: string) {
+export async function findExtractedPagesPath(
+  requestId: string,
+  sha256: string,
+): Promise<string | null> {
   assertRequestId(requestId);
   let newest: { name: string; at: number } | null = null;
 
@@ -303,10 +306,74 @@ export async function readExtractedPages(requestId: string, sha256: string) {
     if (!newest || at > newest.at) newest = { name: item.name, at };
   }
 
-  if (!newest) return null;
+  return newest?.name ?? null;
+}
+
+export async function readExtractedPagesWithPath(
+  requestId: string,
+  sha256: string,
+): Promise<{ path: string; jsonl: string } | null> {
+  const path = await findExtractedPagesPath(
+    requestId,
+    sha256,
+  );
+
+  if (!path) return null;
+
   const bytes = await client()
-    .container.getBlobClient(newest.name)
+    .container.getBlobClient(path)
     .downloadToBuffer();
+
+  return {
+    path,
+    jsonl: bytes.toString("utf8"),
+  };
+}
+
+export async function readExtractedPages(
+  requestId: string,
+  sha256: string,
+) {
+  const result = await readExtractedPagesWithPath(
+    requestId,
+    sha256,
+  );
+
+  return result?.jsonl ?? null;
+}
+
+/** The newest readiness file the pipeline wrote for a request, or null. */
+export async function readReadinessFile(requestId: string): Promise<string | null> {
+  assertRequestId(requestId);
+  let newest: { name: string; at: number } | null = null;
+
+  for await (const item of client().container.listBlobsFlat({
+    prefix: `${EXTRACTED_ROOT}${requestId}/readiness/`,
+  })) {
+    if (!item.name.endsWith("/request_readiness.json")) continue;
+    const at = item.properties.lastModified.getTime();
+    if (!newest || at > newest.at) newest = { name: item.name, at };
+  }
+
+  if (!newest) return null;
+  const bytes = await client().container.getBlobClient(newest.name).downloadToBuffer();
+  return bytes.toString("utf8");
+}
+
+/** Whether a path is one of this request's validated pages.jsonl files. */
+export function isExtractedPagesPath(requestId: string, path: string) {
+  return (
+    path.startsWith(`${EXTRACTED_ROOT}${requestId}/validated/`) &&
+    path.endsWith("/pages.jsonl") &&
+    !path.split("/").includes("..")
+  );
+}
+
+/** One exact pages.jsonl, as named by a readiness file. */
+export async function readExtractedPagesAt(requestId: string, path: string) {
+  assertRequestId(requestId);
+  if (!isExtractedPagesPath(requestId, path)) throw new Error("Not an extracted pages path");
+  const bytes = await client().container.getBlobClient(path).downloadToBuffer();
   return bytes.toString("utf8");
 }
 
@@ -491,4 +558,45 @@ export function storageError(error: unknown) {
 
 function statusOf(error: unknown) {
   return (error as { statusCode?: number })?.statusCode;
+}
+/** Server-owned, immutable output in the configured container. */
+const compliancePath = /^reports\/compliance\/REQ-\d+\/v[1-9]\d*\/[0-9a-f-]{36}\/(?:report\.(?:pdf|json)|responses\/[0-9a-f-]{36}\/(?:recommendations\.pdf|comments\.(?:pdf|png|jpg)))$/i;
+
+function complianceBlob(path: string) {
+  if (!compliancePath.test(path)) throw new Error("INVALID_COMPLIANCE_PATH");
+  return client().container.getBlockBlobClient(path);
+}
+
+export async function readComplianceFile(path: string) {
+  return complianceBlob(path).downloadToBuffer();
+}
+
+export async function complianceFileExists(path: string) {
+  return complianceBlob(path).exists();
+}
+
+/** identity identifies the immutable reviewed content even if freshly rendered PDF bytes differ. */
+export async function writeComplianceFile(path: string, bytes: Buffer, contentType: string, identity: string) {
+  const target = complianceBlob(path);
+  try {
+    const uploaded = await target.uploadData(bytes, {
+      blobHTTPHeaders: { blobContentType: contentType },
+      conditions: { ifNoneMatch: "*" },
+      metadata: { identity },
+    });
+    return uploaded.etag;
+  } catch (error) {
+    if (statusOf(error) !== 409 && statusOf(error) !== 412) throw error;
+    if ((await target.getProperties()).metadata?.identity !== identity)
+      throw new Error("COMPLIANCE_FILE_CONFLICT");
+  }
+}
+export async function matchesComplianceFile(path: string, identity: string) {
+  return (await complianceBlob(path).getProperties()).metadata?.identity === identity;
+}
+
+/** Roll back only the exact file created by an interrupted submission. */
+export async function discardResponseFile(path: string, etag: string) {
+  if (!path.includes("/responses/")) throw new Error("INVALID_RESPONSE_PATH");
+  await complianceBlob(path).deleteIfExists({ conditions: { ifMatch: etag } });
 }

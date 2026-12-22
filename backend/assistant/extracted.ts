@@ -5,7 +5,10 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { readExtractedPages } from "@backend/azure/storage";
+import {
+  readExtractedPagesAt,
+  readExtractedPagesWithPath,
+} from "@backend/azure/storage";
 import { toPlainText } from "@backend/qa/plain-text";
 import { z } from "zod";
 
@@ -24,12 +27,15 @@ export interface ExtractedPage {
   page: number;
   text: string;
   blocks: Block[];
+  /** The pipeline flagged this document for a person to check */
+  needsReview?: boolean;
 }
 
 const rowSchema = z.object({
   page_number: z.number().int().min(1),
   body_text: z.string(),
-  quality_status: z.literal("passed"),
+  // needs_review is read, and reported as a limitation. Quarantined is not.
+  quality_status: z.enum(["passed", "needs_review"]),
   dimensions: z.object({
     width: z.number().positive(),
     height: z.number().positive(),
@@ -47,13 +53,45 @@ const rowSchema = z.object({
 });
 
 /** Null if the pipeline hasn't processed exactly this file. */
+export async function extractedPagesWithPath(
+  requestId: string,
+  file: Buffer,
+): Promise<{
+  path: string;
+  pages: ExtractedPage[];
+} | null> {
+  const sha256 = createHash("sha256")
+    .update(file)
+    .digest("hex");
+
+  const result = await readExtractedPagesWithPath(
+    requestId,
+    sha256,
+  );
+
+  if (!result) return null;
+
+  return {
+    path: result.path,
+    pages: parsePages(result.jsonl),
+  };
+}
+
+/** The pages at exactly this path, not whichever run is newest. */
+export async function extractedPagesAt(requestId: string, path: string) {
+  return { path, pages: parsePages(await readExtractedPagesAt(requestId, path)) };
+}
+
 export async function extractedPages(
   requestId: string,
   file: Buffer,
 ): Promise<ExtractedPage[] | null> {
-  const sha256 = createHash("sha256").update(file).digest("hex");
-  const jsonl = await readExtractedPages(requestId, sha256);
-  return jsonl === null ? null : parsePages(jsonl);
+  const result = await extractedPagesWithPath(
+    requestId,
+    file,
+  );
+
+  return result?.pages ?? null;
 }
 
 /** Throws if a page is malformed or didn't pass the pipeline's checks. */
@@ -68,6 +106,7 @@ function parsePages(jsonl: string): ExtractedPage[] {
         Math.min(1, Math.max(0, value / of));
       return {
         page: row.page_number,
+        ...(row.quality_status === "needs_review" && { needsReview: true }),
         text: toPlainText(row.body_text),
         blocks: row.body_block_indices.flatMap((index): Block[] => {
           const block = row.blocks[index];

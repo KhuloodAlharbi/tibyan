@@ -11,7 +11,7 @@ interface ListItem {
   children: Block[];
 }
 type Block =
-  | { type: "heading"; text: string }
+  | { type: "heading"; level: number; text: string }
   | { type: "paragraph"; text: string }
   | { type: "list"; ordered: boolean; start: number; items: ListItem[] };
 
@@ -27,9 +27,9 @@ function parse(lines: string[]): Block[] {
       i++;
       continue;
     }
-    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
-      blocks.push({ type: "heading", text: heading[1] });
+      blocks.push({ type: "heading", level: heading[1].length, text: heading[2] });
       i++;
       continue;
     }
@@ -93,6 +93,8 @@ export function AnswerText({
   selected,
   markerLabel,
   onSelect,
+  sections = false,
+  collapsedHeadings = [],
 }: {
   text: string;
   /** How many sources and highlights exist; other markers stay as text */
@@ -100,6 +102,10 @@ export function AnswerText({
   selected: Marker | null;
   markerLabel: (marker: Marker) => string;
   onSelect: (marker: Marker) => void;
+  /** A long text: its "##" sections stand out from their "###" parts */
+  sections?: boolean;
+  /** Trusted section names supplied by the caller, never arbitrary HTML. */
+  collapsedHeadings?: string[];
 }) {
   function inline(content: string): ReactNode[] {
     return content
@@ -159,7 +165,27 @@ export function AnswerText({
   }
 
   function render(blocks: Block[]): ReactNode[] {
+    const hidden = new Set<number>();
     return blocks.map((block, i) => {
+      if (hidden.has(i)) return null;
+      if (sections && block.type === "heading" && collapsedHeadings.some((name) =>
+        block.text === name || block.text.startsWith(name + " ("))) {
+        let end = i + 1;
+        while (end < blocks.length) {
+          const next = blocks[end];
+          if (next.type === "heading" && next.level <= block.level) break;
+          hidden.add(end++);
+        }
+        return <details key={i} className="rounded-lg border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold">{inline(block.text)}</summary>
+          <div className="mt-3 flex flex-col gap-3">{render(blocks.slice(i + 1, end))}</div>
+        </details>;
+      }
+      if (block.type === "heading" && sections) {
+        return block.level <= 2
+          ? <h4 key={i} className="border-t pt-4 text-lg font-bold first:border-t-0 first:pt-0">{inline(block.text)}</h4>
+          : <h5 key={i} className="pt-1 text-base font-semibold">{inline(block.text)}</h5>;
+      }
       if (block.type === "heading") {
         return (
           <h4 key={i} className="pt-1 text-[17px] font-semibold">

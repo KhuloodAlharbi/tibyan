@@ -86,6 +86,9 @@ export function ConversationSidebar({
         </ul>
       </section>
 
+      {/* A compliance conversation is about its own request. */}
+      {active.kind === "general" && (
+        <>
       <section className="flex flex-col gap-2 border-t pt-5">
         <h2 id={`${id}-request`} className="text-sm font-semibold">
           {t("request")}
@@ -182,6 +185,8 @@ export function ConversationSidebar({
           {t("upload")}
         </Link>
       </section>
+        </>
+      )}
     </div>
   );
 }
@@ -205,8 +210,14 @@ function ConversationRow({
   const t = useTranslations("assistant.sidebar");
   const [name, setName] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const compliance = conversation.kind === "compliance";
   const title =
-    conversation.name ?? conversation.firstQuestion ?? t("untitled");
+    conversation.name ??
+    (compliance
+      ? (conversation.requestTitle ?? t("complianceTitle"))
+      : (conversation.firstQuestion ?? t("untitled")));
+  const unread =
+    (conversation.latestVersion ?? 0) > (conversation.viewedVersion ?? 0);
 
   if (name !== null) {
     const save = () => {
@@ -259,7 +270,14 @@ function ConversationRow({
           active ? "font-semibold" : "text-muted-foreground",
         )}
       >
-        <bdi className="block w-full truncate">{title}</bdi>
+        <span className="flex w-full items-center gap-2">
+          {unread && (
+            <span className="size-2 shrink-0 rounded-full bg-blue-600">
+              <span className="sr-only">{t("unread")}</span>
+            </span>
+          )}
+          <bdi className="block min-w-0 flex-1 truncate">{title}</bdi>
+        </span>
         {conversation.requestId && (
           <bdi
             dir="ltr"
@@ -280,7 +298,7 @@ function ConversationRow({
           <Pencil aria-hidden />
         </Button>
       )}
-      {active && (
+      {active && !compliance && (
         <Button
           variant="ghost"
           size={confirming ? "xs" : "icon"}

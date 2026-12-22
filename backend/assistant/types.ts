@@ -59,6 +59,8 @@ export const highlightSchema = z.object({
    * Used when the page can't find `text` in the file, as in a scan.
    */
   boxes: z.array(z.tuple([unit, unit, unit, unit])).nullish(),
+  /** "page": the citation is the whole page, so no words are marked */
+  scope: z.enum(["page"]).nullish().catch(null),
   status: z
     .enum(["compliant", "needs-review", "non-compliant"])
     .nullish()
@@ -104,6 +106,8 @@ export const askSchema = z.object({
   request_id: z.string().max(50).nullable(),
   /** Search only these regulations, or null for all of them */
   regulation_ids: z.array(z.string().max(200)).max(100).nullable(),
+  /** Set in a compliance conversation: the analysis version asked about */
+  analysis_id: z.uuid().nullish(),
   /** The request's documents the officer put in the chat */
   documents: z.array(documentRefSchema).max(4).default([]),
 });

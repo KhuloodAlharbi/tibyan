@@ -72,7 +72,9 @@ export function DocumentView({
     found?.page === open.page_number &&
     safePage === open.page_number &&
     selected !== null &&
+    open.scope !== "page" &&
     boxes[selected]?.length === 0;
+  const wholePage = open?.scope === "page" && safePage === open.page_number;
 
   return (
     <div className="flex flex-col gap-4">
@@ -110,6 +112,9 @@ export function DocumentView({
       {notFound && (
         <Notice tone="pending">{t("notFound", { page: safePage })}</Notice>
       )}
+      {wholePage && (
+        <Notice tone="pending">{t("wholePage", { page: safePage })}</Notice>
+      )}
 
       <DocumentPage
         file={file}
@@ -120,6 +125,13 @@ export function DocumentView({
         onPageCount={setPageCount}
         onFound={setFound}
       >
+        {/* Frames the cited page without marking any of its words. */}
+        {wholePage && (
+          <div
+            aria-hidden
+            className="border-review pointer-events-none absolute inset-0 border-4 border-dashed"
+          />
+        )}
         {boxes.map((list, i) =>
           list.map(([left, top, right, bottom], j) => (
             <button
@@ -302,6 +314,7 @@ function DocumentPage({
       const boxes = await Promise.all(
         highlights.map(async (highlight): Promise<Box[]> => {
           if (
+            highlight.scope === "page" ||
             highlight.page_number !== page ||
             (highlight.document ?? null) !== documentRef
           ) {

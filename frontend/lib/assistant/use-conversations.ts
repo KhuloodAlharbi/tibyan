@@ -23,6 +23,10 @@ const newConversation = (): Conversation => ({
   documents: [],
   firstQuestion: null,
   turns: [],
+  kind: "general",
+  requestTitle: null,
+  latestVersion: null,
+  viewedVersion: null,
 });
 
 const info = ({
@@ -76,7 +80,6 @@ export function useConversations(
   const busy = conversations.some((c) =>
     c.turns?.some((turn) => turn.status === "streaming"),
   );
-
   useEffect(() => () => running.current?.abort(), []);
 
   const update = (id: string, change: (c: Conversation) => Conversation) =>
@@ -109,18 +112,24 @@ export function useConversations(
     }
   }
 
-  async function ask(question: string, before: Turn[], replaces?: string) {
+  async function ask(
+    question: string,
+    before: Turn[],
+    replaces?: string,
+  ) {
     if (running.current || !active.turns) return;
     const stop = new AbortController();
     running.current = stop;
     const chat = info(active);
     const file = files[chat.id] ?? null;
+    const { documents } = chat;
     let turn: Turn = {
       id: crypto.randomUUID(),
       question,
       askedAt: new Date(),
       fileName: file?.name ?? null,
-      documents: chat.documents,
+      documents,
+      analysisId: null,
       status: "streaming",
       error: null,
       text: "",
@@ -142,8 +151,9 @@ export function useConversations(
 
     const body: AskRequest = {
       question,
+      // Older answers about an assessment stay out of general questions.
       history: before
-        .filter((t) => t.text)
+        .filter((t) => t.text && !t.analysisId)
         .flatMap((t) => [
           { role: "user" as const, content: t.question },
           { role: "assistant" as const, content: t.text },
@@ -152,7 +162,8 @@ export function useConversations(
       language,
       request_id: chat.requestId,
       regulation_ids: chat.regulationIds,
-      documents: chat.documents,
+      documents,
+      analysis_id: null,
     };
     const form = new FormData();
     form.set("ask", JSON.stringify(body));
@@ -193,7 +204,9 @@ export function useConversations(
     send: (question: string) => ask(question, turns),
     retry: () => {
       const last = turns.at(-1);
-      if (last) ask(last.question, turns.slice(0, -1), last.id);
+      if (last) {
+        ask(last.question, turns.slice(0, -1), last.id);
+      }
     },
     stop: () => running.current?.abort(),
     attach: (file: File | null) =>
@@ -207,7 +220,7 @@ export function useConversations(
     create: () => {
       // Reuse an empty conversation instead of stacking them up.
       const empty = conversations.find(
-        (c) => c.turns?.length === 0 && !files[c.id],
+        (c) => c.kind === "general" && c.turns?.length === 0 && !files[c.id],
       );
       const next = empty ?? newConversation();
       if (!empty) setConversations([next, ...conversations]);
@@ -218,12 +231,12 @@ export function useConversations(
       change({ ...conversation, name: name.trim().slice(0, 200) || null }),
     remove: (conversation: Conversation) => {
       const rest = conversations.filter((c) => c.id !== conversation.id);
-      const next = rest.some((c) => c.turns?.length === 0)
-        ? rest
-        : [newConversation(), ...rest];
+      const isEmpty = (c: Conversation) =>
+        c.kind === "general" && c.turns?.length === 0;
+      const next = rest.some(isEmpty) ? rest : [newConversation(), ...rest];
       setConversations(next);
       if (conversation.id === active.id) {
-        setActiveId(next.find((c) => c.turns?.length === 0)!.id);
+        setActiveId(next.find(isEmpty)!.id);
       }
       if (conversation.firstQuestion) {
         save(() => deleteChatAction(conversation.id));

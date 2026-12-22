@@ -2,6 +2,7 @@
 
 import type { ChatSummary } from "@backend/assistant/chat-schema";
 import type {
+  AssistantSource,
   DocumentHighlight,
   RegulationOption,
 } from "@backend/assistant/types";
@@ -75,13 +76,12 @@ export function AssistantWorkspace({
   const marker = shown?.id === opened?.turnId ? (opened?.marker ?? null) : null;
   const sources = shown?.sources ?? [];
   const openSource =
-    marker?.kind === "source"
-      ? (sources[marker.index]?.chunk_id ?? null)
-      : null;
+    marker?.kind === "source" ? (sources[marker.index]?.chunk_id ?? null) : null;
   const highlights = shown?.highlights ?? [];
   // Highlights only fit the file they were made for.
   const fileMatches = file !== null && shown?.fileName === file.name;
-  const selectedHighlight = marker?.kind === "highlight" ? marker.index : null;
+  const selectedHighlight =
+    marker?.kind === "highlight" ? marker.index : null;
   const request = active.requestId
     ? {
         id: active.requestId,
@@ -114,8 +114,9 @@ export function AssistantWorkspace({
     setView("evidence");
   }
 
-  const selectHighlight = (index: number) =>
-    shown && show(shown.id, { kind: "highlight", index });
+  const selectHighlight = (index: number) => {
+    if (shown) show(shown.id, { kind: "highlight", index });
+  };
 
   function openSourceById(chunkId: string | null) {
     if (chunkId === null) {

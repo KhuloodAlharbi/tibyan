@@ -2,6 +2,7 @@
 
 import {
   type Decision,
+  type DecisionInput,
   type DecisionResult,
   DECISIONS,
   NOTE_MAX,
@@ -27,7 +28,14 @@ const OPTIONS = {
 type Problem = Extract<DecisionResult, { ok: false }>["reason"];
 
 /** The officer approves, rejects or sends back one request. */
-export function DecisionForm({ requestId }: { requestId: string }) {
+export function DecisionForm({
+  requestId,
+  send = decideAction,
+}: {
+  requestId: string;
+  /** Replaces the plain decision, to send files with it */
+  send?: (input: DecisionInput) => Promise<DecisionResult>;
+}) {
   const t = useTranslations("officer.decision");
   const [decision, setDecision] = useState<Decision | null>(null);
   const [note, setNote] = useState("");
@@ -47,7 +55,7 @@ export function DecisionForm({ requestId }: { requestId: string }) {
     }
     setProblem(null);
     startSaving(async () => {
-      const result = await decideAction({ requestId, decision, note }).catch(
+      const result = await send({ requestId, decision, note }).catch(
         () => ({ ok: false, reason: "storage" }) as const,
       );
       if (!result.ok) return setProblem(result.reason);

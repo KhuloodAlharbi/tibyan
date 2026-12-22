@@ -11,6 +11,13 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The compliance agent's libraries are loaded by Node at run time, not
+  // bundled: LangChain's tracing client imports an optional package ("ws").
+  serverExternalPackages: [
+    "@langchain/langgraph",
+    "@langchain/core",
+    "langsmith",
+  ],
   // Hide the floating "N" dev menu. Build/runtime errors still show.
   devIndicators: false,
   turbopack: {

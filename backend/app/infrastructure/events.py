@@ -5,7 +5,8 @@ import logging
 import re
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from datetime import datetime, timezone
+from contextvars import ContextVar
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -13,6 +14,9 @@ from typing import Literal
 from .config import BACKEND_DIR
 
 Category = Literal["db", "rag", "llm"]
+RIYADH_TIME = timezone(timedelta(hours=3), "UTC+03:00")
+# Request ID and analysis version of the assessment being served, if any.
+current_run: ContextVar[str | None] = ContextVar("current_run", default=None)
 _loggers = {name: logging.getLogger(f"tibyan.files.{name}") for name in ("db", "rag", "llm")}
 _sensitive = re.compile(
     r"(?i)\b(?:bearer|authorization|password|api[_ -]?key|access[_ -]?token|"
@@ -47,6 +51,13 @@ _messages = {
     "read.start": "Reading from database",
     "read.done": "Database read completed",
     "read.failed": "Database read failed",
+    "read.retry": "Retrying database read",
+    "endpoint.retry": "Retrying model endpoint",
+    "structured.retry": "Retrying structured request",
+    "compliance.document.start": "Processing submitted document",
+    "compliance.document.done": "Submitted document processed",
+    "compliance.document.failed": "Submitted document failed",
+    "compliance.stage": "Compliance stage total",
     "chatbot.retrieve": "Starting chatbot retrieval",
     "chatbot.results": "Chatbot hybrid results selected",
     "compliance.retrieve": "Starting compliance retrieval",
@@ -100,10 +111,12 @@ def event(category: Category, name: str, **fields: object) -> None:
         level = logging.WARNING
     elif name.endswith(".failed"):
         level = logging.ERROR
-    elif name.endswith(".skipped"):
+    elif name.endswith((".skipped", ".retry")):
         level = logging.WARNING
 
     message = _messages.get(name, name.replace(".", " ").capitalize())
+    if (run := current_run.get()) is not None:
+        message += f" | Run {run}"
     if _sensitive.search(json.dumps(fields, ensure_ascii=False)):
         message += " | Details redacted"
     else:
@@ -112,7 +125,7 @@ def event(category: Category, name: str, **fields: object) -> None:
             if value is not None:
                 separator = "\n  " if isinstance(value, (dict, list)) else " | "
                 message += separator + _display(key, value)
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    stamp = datetime.now(RIYADH_TIME).strftime("%Y-%m-%d %H:%M:%S %Z")
     severity = logging.getLevelName(level)
     line = f"{stamp} [{severity}] [{category.upper()}] {message}"
     logger.log(level, "%s", line)
@@ -128,6 +141,7 @@ def operation(category: Category, name: str, **fields: object) -> Iterator[dict[
         yield output
     except Exception as exc:
         event(category, name + ".failed", **fields, error=type(exc).__name__,
+              code=getattr(exc, "safe_code", None),
               ms=round((perf_counter() - start) * 1000, 1))
         raise
     else:
