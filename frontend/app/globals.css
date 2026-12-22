@@ -26,6 +26,7 @@
 
   /* Backgrounds and surfaces */
   --tb-white: #ffffff;
+  --tb-mint-cream: #f5fffa; /* page background */
   --tb-cool-gray: #f6f8fa;
   --tb-soft-surface: #eef3f7;
   --tb-border: #dde4eb;
@@ -67,7 +68,7 @@
 .section-light {
   --radius: 0.75rem;
 
-  --background: var(--tb-white);
+  --background: var(--tb-mint-cream);
   --foreground: var(--tb-navy);
 
   --card: var(--tb-white);
@@ -183,6 +184,7 @@
 
 /* A light card inside .section-navy: gets the normal tokens back */
 .section-light {
+  --background: var(--tb-white);
   color: var(--foreground);
 }
 

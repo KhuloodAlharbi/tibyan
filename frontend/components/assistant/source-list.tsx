@@ -64,7 +64,7 @@ export function SourceList({
             <AccordionContent className="flex flex-col gap-3">
               <p
                 dir="auto"
-                className="bg-background max-h-56 overflow-y-auto rounded-lg border px-4 py-3 text-sm leading-7 whitespace-pre-line"
+                className="bg-card max-h-56 overflow-y-auto rounded-lg border px-4 py-3 text-sm leading-7 whitespace-pre-line"
               >
                 <Passage text={source.chunk_text} quote={source.quote} />
               </p>

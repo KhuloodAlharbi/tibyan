@@ -693,7 +693,7 @@ export function Submit({
           cx="52"
           cy="125"
           r="21"
-          className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
+          className={tone === "navy" ? "fill-brand-navy" : "fill-card"}
         />
         <path d="M52 134v-18m-7 7 7-7 7 7" />
       </g>
@@ -767,7 +767,7 @@ export function Officer({
           cx="146"
           cy="125"
           r="17"
-          className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
+          className={tone === "navy" ? "fill-brand-navy" : "fill-card"}
         />
         <path d="m139 125 5 5 9-11" className="text-brand-teal" />
       </g>
@@ -803,7 +803,7 @@ export function NoRequests({
         cx="143"
         cy="108"
         r="22"
-        className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
+        className={tone === "navy" ? "fill-brand-navy" : "fill-card"}
       />
       <path d="M143 98v20m-10-10h20" />
       <path d="M48 48h10m-5-5v10M164 69h10" opacity="0.35" />
@@ -871,7 +871,7 @@ export function ReviewRunning({
         cx="146"
         cy="111"
         r="22"
-        className={tone === "navy" ? "fill-brand-navy" : "fill-background"}
+        className={tone === "navy" ? "fill-brand-navy" : "fill-card"}
       />
       <path
         data-m="turn"

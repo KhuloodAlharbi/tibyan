@@ -1,6 +1,6 @@
 /**
- * The two people on the role cards, in a few plain lines: the same woman's
- * outline, with one teal sign for the role. Decorative.
+ * The two people on the role cards, as abstract as they can be: a circle, a
+ * few arcs, and one teal sign for the role. Decorative.
  */
 function Person({
   className,
@@ -22,12 +22,10 @@ function Person({
       aria-hidden
       className={className}
     >
-      {/* Headscarf, the face left empty, and its end laid across */}
-      <path d="M118 116c-6-10-9-22-9-37 0-27 16-45 41-45s41 18 41 45c0 15-3 27-9 37" />
-      <path d="M150 54c-16 0-25 12-25 29 0 20 11 35 25 35s25-15 25-35c0-17-9-29-25-29z" />
-      <path d="M182 116c-6 22-30 36-72 38M118 116c3 10 10 18 20 24M124 153c-3 20-3 42 1 67M144 149c-3 22-3 45 1 71" />
-      {/* Shoulders */}
-      <path d="M118 116c-1 14-8 22-22 30-20 11-29 34-31 74M182 116c1 14 8 22 22 30 20 11 29 34 31 74" />
+      <circle cx="150" cy="82" r="30" />
+      <path d="M72 220v-8a78 78 0 0 1 156 0v8" />
+      <path d="M94 220v-8a56 56 0 0 1 112 0v8" strokeOpacity="0.5" />
+      <path d="M116 220v-8a34 34 0 0 1 68 0v8" strokeOpacity="0.25" />
       <g transform="translate(204 178)" className="text-brand-teal">
         {children}
       </g>
