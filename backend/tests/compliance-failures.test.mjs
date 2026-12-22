@@ -4,6 +4,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { loadBackendTs } from "../scripts/load-backend-ts.mjs";
+import { upgradeFakeReplies } from "./helpers/model-replies.mjs";
+
+upgradeFakeReplies();
 
 loadBackendTs({
   "../logs": "export const logEvent = () => {};",
@@ -120,7 +123,7 @@ test("the first assessment checks a contract clause against its own retrieved ar
   const usual = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
     const input = JSON.parse(options.body);
-    if (input.messages[0].content.includes("This is a clause review.")) {
+    if (input.messages[0].content.includes("STEP 1 - DOCUMENT SUPPORT")) {
       assert.match(input.messages[1].content, /Review monthly/);
       return reply(JSON.stringify({ grounding: "supported", status: "non_compliant", severity: "medium", observation: "Review is yearly.",
         gap: "The article requires monthly review.", document_evidence_ids: ["D-1"], regulation_chunk_ids: ["MONTHLY"] }));
@@ -176,13 +179,13 @@ test("semantic statement checks cover every document, cite original pages, and c
   const usual = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
     const input = JSON.parse(options.body);
-    if (input.messages[0].content.includes("This is a clause review.")) {
+    if (input.messages[0].content.includes("STEP 1 - DOCUMENT SUPPORT")) {
       const match = /clause\/S(\d)/.exec(input.messages[1].content);
       assert.ok(match);
       const i = Number(match[1]);
       assert.match(input.messages[1].content, new RegExp(actual[i].pages[0].text));
       if (i === 1) assert.match(input.messages[1].content, /Likelihood: remote/);
-      return reply(JSON.stringify({ grounding: i === 3 ? "unsupported" : "supported", status: "non_compliant", severity: "medium", observation: "Synthetic observation", gap: "Synthetic gap", document_evidence_ids: i === 1 ? ["D-1", "D-2"] : ["D-1"], regulation_chunk_ids: [`R${i}`] }));
+      return reply(JSON.stringify({ grounding: null, statement_support: i === 3 ? "not_found" : "supported", status: "non_compliant", severity: "medium", observation: "Synthetic observation", gap: "Synthetic gap", document_evidence_ids: i === 1 ? ["D-1", "D-2"] : ["D-1"], regulation_chunk_ids: [`R${i}`] }));
     }
     return usual(url, options);
   };

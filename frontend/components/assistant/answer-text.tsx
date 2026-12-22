@@ -95,6 +95,7 @@ export function AnswerText({
   onSelect,
   sections = false,
   collapsedHeadings = [],
+  foldableHeadings = [],
 }: {
   text: string;
   /** How many sources and highlights exist; other markers stay as text */
@@ -106,6 +107,8 @@ export function AnswerText({
   sections?: boolean;
   /** Trusted section names supplied by the caller, never arbitrary HTML. */
   collapsedHeadings?: string[];
+  /** Trusted section names that can be folded, shown open at first. */
+  foldableHeadings?: string[];
 }) {
   function inline(content: string): ReactNode[] {
     return content
@@ -166,20 +169,30 @@ export function AnswerText({
 
   function render(blocks: Block[]): ReactNode[] {
     const hidden = new Set<number>();
+    const named = (names: string[], text: string) =>
+      names.some((name) => text === name || text.startsWith(name + " ("));
     return blocks.map((block, i) => {
       if (hidden.has(i)) return null;
-      if (sections && block.type === "heading" && collapsedHeadings.some((name) =>
-        block.text === name || block.text.startsWith(name + " ("))) {
+      const collapsed = sections && block.type === "heading" && named(collapsedHeadings, block.text);
+      const foldable = sections && block.type === "heading" && !collapsed && named(foldableHeadings, block.text);
+      if (collapsed || foldable) {
         let end = i + 1;
         while (end < blocks.length) {
           const next = blocks[end];
           if (next.type === "heading" && next.level <= block.level) break;
           hidden.add(end++);
         }
-        return <details key={i} className="rounded-lg border px-3 py-2">
-          <summary className="cursor-pointer text-sm font-semibold">{inline(block.text)}</summary>
-          <div className="mt-3 flex flex-col gap-3">{render(blocks.slice(i + 1, end))}</div>
-        </details>;
+        const body = <div className="mt-3 flex flex-col gap-3">{render(blocks.slice(i + 1, end))}</div>;
+        // A document section: same look as its heading, open until folded.
+        return foldable
+          ? <details key={i} open className="border-t pt-4 first:border-t-0 first:pt-0">
+            <summary className="cursor-pointer text-lg font-bold">{inline(block.text)}</summary>
+            {body}
+          </details>
+          : <details key={i} className="rounded-lg border px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold">{inline(block.text)}</summary>
+            {body}
+          </details>;
       }
       if (block.type === "heading" && sections) {
         return block.level <= 2

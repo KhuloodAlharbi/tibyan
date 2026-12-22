@@ -10,7 +10,7 @@ import {
 import { decideAction } from "@backend/requests/review-actions";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState, useTransition } from "react";
+import { type ReactNode, useRef, useState, useTransition } from "react";
 
 import { AUTH_PRIMARY, Notice } from "@/components/auth/auth-ui";
 import { Approved, Gap, Revision } from "@/components/brand/elements";
@@ -31,10 +31,19 @@ type Problem = Extract<DecisionResult, { ok: false }>["reason"];
 export function DecisionForm({
   requestId,
   send = decideAction,
+  onDecisionChange,
+  blocked = false,
+  children,
 }: {
   requestId: string;
   /** Replaces the plain decision, to send files with it */
   send?: (input: DecisionInput) => Promise<DecisionResult>;
+  /** Told the chosen option, so the caller can offer what goes with it */
+  onDecisionChange?: (decision: Decision | null) => void;
+  /** The caller's step for this decision is not finished yet */
+  blocked?: boolean;
+  /** Shown with the chosen decision, before the save button */
+  children?: ReactNode;
 }) {
   const t = useTranslations("officer.decision");
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -47,7 +56,7 @@ export function DecisionForm({
 
   function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!decision || saving) return;
+    if (!decision || saving || blocked) return;
     if (noteNeeded && !note.trim()) {
       setNoteMissing(true);
       noteRef.current?.focus();
@@ -61,6 +70,7 @@ export function DecisionForm({
       if (!result.ok) return setProblem(result.reason);
       // After "needs adjustment" the form stays, ready for the next decision.
       setDecision(null);
+      onDecisionChange?.(null);
       setNote("");
     });
   }
@@ -78,6 +88,7 @@ export function DecisionForm({
         value={decision ?? ""}
         onValueChange={(value) => {
           setDecision(value as Decision);
+          onDecisionChange?.(value as Decision);
           setNoteMissing(false);
         }}
         disabled={saving}
@@ -130,11 +141,12 @@ export function DecisionForm({
               {t(noteMissing ? "noteMissing" : "noteHint")}
             </p>
           </div>
+          {children}
           <div className="flex flex-wrap items-center gap-4">
             <Button
               type="submit"
               size="lg"
-              disabled={saving}
+              disabled={saving || blocked}
               className={AUTH_PRIMARY}
             >
               {saving && <Loader2 className="animate-spin" aria-hidden />}

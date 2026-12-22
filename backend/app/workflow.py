@@ -28,6 +28,7 @@ from .rag.understanding.query_builder import (
     build_requirement_queries,
     merge_queries,
 )
+from .rag.understanding.references import expand_references
 from .rag.understanding.requirement_cache import get_requirements
 
 
@@ -191,6 +192,9 @@ def retrieve_compliance_evidence(
     requirements, issues = get_requirements(
         regulation_id, cache_dir=resources.cache_dir, client=resources.llm
     )
+    # Articles a requirement names by number become requirements of their own.
+    requirements, reference_issues = expand_references(requirements, resources.index.chunks)
+    issues = [*issues, *reference_issues]
     progress("extracting_clauses", 0, len(documents))
     with timed("document_processing"):
         prepared = map_in_order(

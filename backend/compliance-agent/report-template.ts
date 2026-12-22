@@ -1,29 +1,24 @@
-import { followUpLabels, planFollowUp } from "./plan-follow-up";
 import { isClauseReview } from "./clause-review";
 import {
-  ASSESSED_OUTCOMES,
   coverageSummary,
-  type Outcome,
-  OUTCOMES,
   type RequirementResult,
   requirementResults,
-  verificationOf,
 } from "./coverage";
+import { officerReviewLabels, officerReviewOf } from "./officer-review";
+import { followUpLabels, planFollowUp } from "./plan-follow-up";
 import { type ComplianceReport, type Finding, gapsBySeverity, needsSeverityReview, type Recommendation, withoutIds } from "./schemas";
-
 const labels = {
   ar: {
     analysis: "تقرير تحليل الالتزام", plan: "خطة معالجة فجوات الالتزام", findings: "نتائج التقييم", limits: "قيود التحليل", summary: "الملخص", review: "بانتظار المراجعة", draft: "مسودة للمراجعة", approved: "خطة معتمدة", request: "الطلب", run: "معرّف نسخة التحليل", date: "تاريخ إنشاء التحليل", page: "صفحة", gap: "الفجوة", priority: "الأولوية", documents: "أدلة المستند", sources: "المراجع التنظيمية", action: "الإجراء المقترح", rationale: "مبرر الإجراء", riyadh: "بتوقيت الرياض", requirement: "المتطلب",
-    overview: "معلومات الطلب", requestTitle: "عنوان الطلب", provider: "مقدم الخدمة", requestDate: "تاريخ الطلب", submitted: "تاريخ الإرسال", document: "المستند", documentStatus: "الحالة", pagesRead: "الصفحات المقروءة", ready: "جاهز", missing: "مفقود", processing: "قيد المعالجة", failed: "تعذرت قراءته", statistics: "إحصاءات التقييم", keyFindings: "أبرز الفجوات", coverage: "نطاق التقييم: كل متطلب مرة واحدة", notFull: "يغطي هذا التقرير المتطلبات المذكورة أدناه فقط، ولا يُعد تأكيدًا على الامتثال التنظيمي الكامل.", incompleteTitle: "مسودة تقرير تحليل الالتزام (تقييم غير مكتمل)", incompleteStatus: "مسودة غير مكتملة", incompleteBanner: "تعذر تقييم بعض المتطلبات لسبب تقني. هذه مسودة وليست نتيجة نهائية، ولا تُعتمد لخطة معالجة أو رد رسمي.", rejectedExtracted: "متطلبات مستخرجة استُبعدت لتعذر التحقق منها", partly: "لم يكتمل تقييمه لكل المستندات", noDocument: "لا يوجد مستند مدعوم", madeSelective: "إعادة محاولة انتقائية: أُعيد تنفيذ {retried} من الفحوص المتعثرة، ونُقلت {carried} نتائج كما هي من الإصدار {from}.", madeFull: "إعادة تقييم كاملة.", manualReview: "تتطلب مراجعة يدوية", requiredDocument: "المستند المطلوب", outsideTypes: "مستند خارج الأنواع الأربعة المدعومة، ونص المتطلب يحدده", whyNot: "سبب تعذر التقييم الآلي", noUpload: "لا يجمع النظام هذا المستند، فلم يُقيَّم المتطلب. ليس مستوفى ولا مخالفًا ولا خطأً تقنيًا.", partlyManual: "متطلبات قُيِّم جزء منها أعلاه ويتطلب الباقي مراجعة يدوية", alsoManual: "يتطلب أيضًا مراجعة يدوية", severityReview: "تتطلب مراجعة المسؤول", concluded: "متطلبات منطبقة توصل التقييم الآلي إلى نتيجة بشأنها", of: "من", checks: "فحوص المراجعة", passed: "ناجح", failedCheck: "لم ينجح", not_run: "لم يُنفَّذ", check_evidence: "مطابقة الأدلة لمصدرها", check_requirement: "دعم النص التنظيمي للمتطلب", check_status: "دعم المستند للحالة", check_gap: "دعم الأدلة للفجوة", check_severity: "تبرير الأولوية", check_applicability: "الانطباق والالتزامات", check_materiality: "الفجوة ذات أثر تنظيمي", unverified: "أدلة لم يتم التحقق منها", unverifiedNote: "لم يتم التحقق من الأدلة أدناه، ولا تُعد داعمة لأي حكم.", verifierReason: "سبب رفض المراجعة",
+    overview: "معلومات الطلب", requestTitle: "عنوان الطلب", provider: "مقدم الخدمة", requestDate: "تاريخ الطلب", submitted: "تاريخ الإرسال", document: "المستند", documentStatus: "الحالة", pagesRead: "الصفحات المقروءة", ready: "جاهز", missing: "مفقود", processing: "قيد المعالجة", failed: "تعذرت قراءته", statistics: "إحصاءات التقييم", keyFindings: "أبرز الفجوات", coverage: "نطاق التقييم: كل متطلب مرة واحدة", notFull: "يغطي هذا التقرير المتطلبات المذكورة أدناه فقط، ولا يُعد تأكيدًا على الامتثال التنظيمي الكامل.", incompleteTitle: "مسودة تقرير تحليل الالتزام (تقييم غير مكتمل)", incompleteStatus: "مسودة غير مكتملة", incompleteBanner: "تعذر تقييم بعض المتطلبات لسبب تقني. هذه مسودة وليست نتيجة نهائية، ولا تُعتمد لخطة معالجة أو رد رسمي.", rejectedExtracted: "متطلبات مستخرجة استُبعدت لتعذر التحقق منها", partly: "لم يكتمل تقييمه لكل المستندات", noDocument: "لا يوجد مستند مدعوم", madeSelective: "إعادة محاولة انتقائية: أُعيد تنفيذ {retried} من الفحوص المتعثرة، ونُقلت {carried} نتائج كما هي من الإصدار {from}.", madeFull: "إعادة تقييم كاملة.", manualReview: "تتطلب مراجعة يدوية", requiredDocument: "المستند المطلوب", outsideTypes: "مستند خارج الأنواع الأربعة المدعومة، ونص المتطلب يحدده", whyNot: "سبب تعذر التقييم الآلي", noUpload: "لا يجمع النظام هذا المستند، فلم يُقيَّم المتطلب. ليس مستوفى ولا مخالفًا ولا خطأً تقنيًا.", partlyManual: "متطلبات قُيِّم جزء منها أعلاه ويتطلب الباقي مراجعة يدوية", alsoManual: "يتطلب أيضًا مراجعة يدوية", severityReview: "تتطلب مراجعة المسؤول", concluded: "متطلبات منطبقة توصل التقييم الآلي إلى نتيجة بشأنها", of: "من", checks: "فحوص المراجعة", passed: "ناجح", failedCheck: "لم ينجح", not_run: "لم يُنفَّذ", uncertain: "غير محسوم", check_evidence: "مطابقة الأدلة لمصدرها", check_requirement: "دعم النص التنظيمي للمتطلب", check_status: "دعم المستند للحالة", check_gap: "دعم الأدلة للفجوة", check_severity: "تبرير الأولوية", check_applicability: "الانطباق والالتزامات", check_materiality: "الفجوة ذات أثر تنظيمي", check_statement_in_document: "ورود المعلومة في المستند", check_article_governs_topic: "انطباق المادة على الموضوع", check_verdict_matches_article: "اتساق النتيجة مع نص المادة", unverified: "أدلة لم يتم التحقق منها", unverifiedNote: "لم يتم التحقق من الأدلة أدناه، ولا تُعد داعمة لأي حكم.", verifierReason: "سبب رفض المراجعة",
     contract: "العقد", risk_assessment: "تقييم المخاطر", commercial_registration: "السجل التجاري", practice_license: "ترخيص مزاولة النشاط", compliant: "ملتزم", partially_compliant: "ملتزم جزئياً", non_compliant: "غير ملتزم", insufficient_evidence: "أدلة غير كافية", not_applicable: "غير منطبق", high: "عالية", medium: "متوسطة", low: "منخفضة",
   },
   en: {
     analysis: "Compliance analysis report", plan: "Compliance remediation plan", findings: "Assessment findings", limits: "Analysis limitations", summary: "Summary", review: "Pending review", draft: "Draft for review", approved: "Approved plan", request: "Request", run: "Analysis version ID", date: "Analysis generated", page: "Page", gap: "Gap", priority: "Priority", documents: "Document evidence", sources: "Regulatory references", action: "Proposed action", rationale: "Rationale", riyadh: "Riyadh time", requirement: "Requirement",
-    overview: "Request information", requestTitle: "Request title", provider: "Service provider", requestDate: "Request date", submitted: "Submitted", document: "Document", documentStatus: "Status", pagesRead: "Pages read", ready: "Ready", missing: "Missing", processing: "Processing", failed: "Could not be read", statistics: "Assessment statistics", keyFindings: "Key findings", coverage: "Assessment coverage: each requirement once", notFull: "This report covers only the requirements listed below. It does not confirm full regulatory compliance.", incompleteTitle: "Draft compliance analysis report (incomplete assessment)", incompleteStatus: "Incomplete draft", incompleteBanner: "Some requirements could not be assessed for a technical reason. This is a draft, not a final result, and is not a basis for a remediation plan or a formal response.", rejectedExtracted: "Extracted requirements discarded as unverifiable", partly: "Not assessed for every document", noDocument: "No supported document", madeSelective: "Selective retry: {retried} failed checks were run again, and {carried} findings were carried over unchanged from version {from}.", madeFull: "Full reassessment.", manualReview: "Requires manual review", requiredDocument: "Required document", outsideTypes: "A document outside the four supported types, named in the requirement text", whyNot: "Why it was not assessed automatically", noUpload: "The system does not collect this document, so the requirement was not assessed. It is not met, not violated and not a technical failure.", partlyManual: "Partly assessed above, with the rest requiring manual review", alsoManual: "Also requires manual review", severityReview: "requires officer review", concluded: "Applicable requirements with an automated conclusion", of: "of", checks: "Review checks", passed: "passed", failedCheck: "failed", not_run: "not run", check_evidence: "Evidence matches its source", check_requirement: "Regulation supports the requirement", check_status: "Document supports the status", check_gap: "Evidence supports the gap", check_severity: "Severity is justified", check_applicability: "Applicability and obligations", check_materiality: "The gap matters to the regulation", unverified: "Unverified evidence", unverifiedNote: "The evidence below was not verified and does not support any conclusion.", verifierReason: "Why review rejected it",
+    overview: "Request information", requestTitle: "Request title", provider: "Service provider", requestDate: "Request date", submitted: "Submitted", document: "Document", documentStatus: "Status", pagesRead: "Pages read", ready: "Ready", missing: "Missing", processing: "Processing", failed: "Could not be read", statistics: "Assessment statistics", keyFindings: "Key findings", coverage: "Assessment coverage: each requirement once", notFull: "This report covers only the requirements listed below. It does not confirm full regulatory compliance.", incompleteTitle: "Draft compliance analysis report (incomplete assessment)", incompleteStatus: "Incomplete draft", incompleteBanner: "Some requirements could not be assessed for a technical reason. This is a draft, not a final result, and is not a basis for a remediation plan or a formal response.", rejectedExtracted: "Extracted requirements discarded as unverifiable", partly: "Not assessed for every document", noDocument: "No supported document", madeSelective: "Selective retry: {retried} failed checks were run again, and {carried} findings were carried over unchanged from version {from}.", madeFull: "Full reassessment.", manualReview: "Requires manual review", requiredDocument: "Required document", outsideTypes: "A document outside the four supported types, named in the requirement text", whyNot: "Why it was not assessed automatically", noUpload: "The system does not collect this document, so the requirement was not assessed. It is not met, not violated and not a technical failure.", partlyManual: "Partly assessed above, with the rest requiring manual review", alsoManual: "Also requires manual review", severityReview: "requires officer review", concluded: "Applicable requirements with an automated conclusion", of: "of", checks: "Review checks", passed: "passed", failedCheck: "failed", not_run: "not run", uncertain: "uncertain", check_evidence: "Evidence matches its source", check_requirement: "Regulation supports the requirement", check_status: "Document supports the status", check_gap: "Evidence supports the gap", check_severity: "Severity is justified", check_applicability: "Applicability and obligations", check_materiality: "The gap matters to the regulation", check_statement_in_document: "The statement is in the document", check_article_governs_topic: "The article governs the subject", check_verdict_matches_article: "The verdict follows from the article", unverified: "Unverified evidence", unverifiedNote: "The evidence below was not verified and does not support any conclusion.", verifierReason: "Why review rejected it",
     contract: "Contract", risk_assessment: "Risk assessment", commercial_registration: "Commercial registration", practice_license: "Practice license", compliant: "Compliant", partially_compliant: "Partially compliant", non_compliant: "Non-compliant", insufficient_evidence: "Insufficient evidence", not_applicable: "Not applicable", high: "High", medium: "Medium", low: "Low",
   },
 };
-
 /** Readable wording for the limitation codes the agent records. */
 const limitationMessages: Record<string, { ar: string; en: string }> = {
   PAGES_NEED_REVIEW: { ar: "وسم فحص الجودة هذا المستند للمراجعة، وقد يكون بعض نصه أو جداوله غير دقيق. قارنه بالأصل.", en: "The quality check flagged this document for review, so some of its text or tables may be inaccurate. Compare it with the original." },
@@ -48,6 +43,8 @@ const limitationMessages: Record<string, { ar: string; en: string }> = {
   INVALID_FINDING_EVIDENCE: { ar: "تعذر التحقق من أدلة التقييم.", en: "The assessment evidence could not be validated." },
   SEMANTIC_VERIFICATION_FAILED: { ar: "لم تؤكد المراجعة أن الأدلة تدعم التقييم.", en: "Review did not confirm that the evidence supports the assessment." },
   NOT_MATERIAL: { ar: "رأت المراجعة أن الملاحظة لا تمثل فجوة تنظيمية.", en: "Review judged the remark not to be a regulatory gap." },
+  REVIEWER_DISPUTED: { ar: "لم يمكن تأكيد النتيجة بدرجة كافية، فتحتاج إلى مراجعة مسؤول الالتزام.", en: "The conclusion could not be confirmed with sufficient certainty, so it needs compliance officer review." },
+  OFFICIAL_CONFIRMATION_REQUIRED: { ar: "يلزم التحقق من سريان المستند أو نطاقه من مصدر رسمي قبل الحكم عليه.", en: "The document's validity or scope must be confirmed from an official source before it can be judged." },
   VERIFICATION_REQUEST_FAILED: { ar: "تعذر إكمال التحقق من التقييم.", en: "Verification of the assessment could not be completed." },
   VERIFICATION_NOT_COMPLETED: { ar: "لم يكتمل التحقق من التقييم.", en: "Verification of the assessment was not completed." },
   RECOMMENDATION_REQUIRES_REVIEW: { ar: "تتطلب التوصية مراجعة مسؤول الالتزام.", en: "A compliance officer needs to review the recommendation." },
@@ -66,17 +63,14 @@ const unresolvedReasons: Record<string, { ar: string; en: string }> = {
 };
 const modelFailure = { ar: "تعذر إكمال التقييم بسبب خطأ تقني في خدمة النموذج.", en: "The assessment could not be completed: the model service failed." };
 const unknownLimitation = { ar: "يوجد قيد إضافي على التحليل يتطلب المراجعة.", en: "An additional analysis limitation requires review." };
-
 export interface RemediationPlan {
   status: "draft" | "approved";
   summary: string;
   recommendations: Recommendation[];
 }
-
 function escape(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
-
 /** Free text, one direction per line, so mixed Arabic and English reads in order. */
 function textLines(value: string): string {
   return value.replace(/\r?\n$/, "").split(/\r?\n/).map((line) => {
@@ -87,24 +81,14 @@ function textLines(value: string): string {
     return `<span class="line"${direction}>${escape(line) || "<br>"}</span>`;
   }).join("");
 }
-
-const outcomeTitles: Record<Outcome, { ar: string; en: string }> = {
-  gap: { ar: "تم تقييمها: توجد فجوة", en: "Assessed: gap found" },
-  technical_failure: { ar: "لم تُقيَّم: خطأ تقني", en: "Not assessed: technical failure" },
-  evidence_invalid: { ar: "غير محسومة: تعذر التحقق من الأدلة", en: "Unresolved: evidence failed validation" },
-  verifier_rejected: { ar: "غير محسومة: خالفت المراجعة التفسير", en: "Unresolved: reviewer disagreed with the interpretation" },
-  grounding_unconfirmed: { ar: "مراجعة يدوية: لم يتأكد الأساس التنظيمي", en: "Manual review: regulatory basis not confirmed" },
-  insufficient_evidence: { ar: "غير محسومة: أدلة غير كافية", en: "Unresolved: insufficient evidence" },
-  input_unavailable: { ar: "لم تُقيَّم: مدخلات غير متاحة", en: "Not assessed: input not available" },
-  input_too_long: { ar: "لم تُقيَّم: المحتوى أطول من الحد", en: "Not assessed: content too long" },
-  unsupported_document: { ar: "تتطلب مراجعة يدوية", en: "Requires manual review" },
-  not_material: { ar: "لم تُعدّ فجوة تنظيمية بعد المراجعة", en: "Reviewer judged this not a regulatory gap" },
-  compliant: { ar: "تم تقييمها: مستوفاة", en: "Assessed: met" },
-  not_applicable: { ar: "غير منطبقة", en: "Not applicable" },
-};
-
 /** Turns a code such as "R1:contract:NO_EXTRACTED_CLAUSES" into a sentence. */
-export function describeLimitation(limitation: string, language: "ar" | "en", html = true): string {
+export function describeLimitation(
+  limitation: string,
+  language: "ar" | "en",
+  html = true,
+  /** In the PDF: requirement text by ID, so no internal ID is printed */
+  names?: Map<string, string>,
+): string {
   const t: Record<string, string> = labels[language];
   const parts = limitation.split(":");
   const leading = parts[0] in limitationMessages;
@@ -112,20 +96,20 @@ export function describeLimitation(limitation: string, language: "ar" | "en", ht
   const message = limitationMessages[code] ?? unresolvedReasons[code]
     ?? (code.startsWith("MODEL_") ? modelFailure : undefined);
   if (!message) return unknownLimitation[language];
-
   // Codes are either CODE[:document or requirement] or requirement:document:CODE.
   const context = leading ? parts.slice(1) : parts.slice(0, -1);
   const documentIndex = context.findIndex((part) => ["contract", "risk_assessment", "commercial_registration", "practice_license"].includes(part));
   const documentName = documentIndex >= 0 ? t[context[documentIndex]] : "";
   const requirement = (documentIndex >= 0 ? context.slice(0, documentIndex) : context).join(":").replace(/^F-/, "");
-  const scope = requirement
-    ? `${t.requirement} ${html ? `<bdi>${escape(requirement)}</bdi>` : requirement}${documentName ? ` (${documentName})` : ""}`
+  const named = names && requirement ? names.get(requirement) : undefined;
+  const shown = names ? (named ? (named.length > 120 ? `${named.slice(0, 119)}…` : named) : "") : requirement;
+  const scope = shown
+    ? `${t.requirement} ${html ? `<bdi>${escape(shown)}</bdi>` : shown}${documentName ? ` (${documentName})` : ""}`
     : documentName;
   const count = code === "FAILED_QUERIES" ? context[documentIndex + 1] : undefined;
   const sentence = count ? `${message[language]} (${html ? escape(count) : count})` : message[language];
   return scope ? `${scope}: ${sentence}` : sentence;
 }
-
 function riyadhTime(value: string, language: "ar" | "en"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -134,12 +118,10 @@ function riyadhTime(value: string, language: "ar" | "en"): string {
   }).format(date);
   return `${formatted} (${labels[language].riyadh})`;
 }
-
 function sourceReference(source: Finding["regulation_evidence"][number], pageLabel: string) {
   const pages = [...new Set([source.page_start, source.page_end].filter((page) => page !== null))].join("–");
-  return [source.regulation_title, source.article_label, pages && `${pageLabel} ${pages}`, source.chunk_id].filter(Boolean).map((part) => `<bdi>${escape(part!)}</bdi>`).join(" · ");
+  return [source.regulation_title, source.article_label, pages && `${pageLabel} ${pages}`].filter(Boolean).map((part) => `<bdi>${escape(part!)}</bdi>`).join(" · ");
 }
-
 function requestSection(report: ComplianceReport): string {
   const t = labels[report.language];
   const request = report.request;
@@ -153,7 +135,6 @@ function requestSection(report: ComplianceReport): string {
   const documents = report.documents.map((d) => `<tr><td>${t[d.document_type]}</td><td>${t[d.status]}</td><td>${d.pages_read}</td></tr>`).join("");
   return `<section><h2>${t.overview}</h2><table>${details}</table>${documents ? `<table><tr><th>${t.document}</th><th>${t.documentStatus}</th><th>${t.pagesRead}</th></tr>${documents}</table>` : ""}</section>`;
 }
-
 function madeByLine(report: ComplianceReport): string {
   const t = labels[report.language];
   const made = report.made_by;
@@ -163,76 +144,39 @@ function madeByLine(report: ComplianceReport): string {
     : t.madeFull;
   return `<p><small>${line}</small></p>`;
 }
-
 /** "Priority · High", or that the officer still has to decide it. */
 function priority(language: "ar" | "en", value: Finding["severity"], review: boolean): string {
   const t = labels[language];
   if (value) return `${t.priority} · ${t[value]}`;
   return review ? `${t.priority} · ${t.severityReview}` : "";
 }
-
-/** Each check the review made, with the reason for any that failed. */
-function checkList(finding: Finding, language: "ar" | "en"): string {
-  const t = labels[language];
-  const checks = finding.verification?.checks;
-  if (!checks?.length) return "";
-  const items = checks.map((item) => {
-    const result = item.result === "failed" ? t.failedCheck : t[item.result];
-    // A code, not a sentence, when code itself rejected the evidence.
-    const reason = item.reason && item.check === "evidence" ? describeLimitation(item.reason, language, false) : item.reason;
-    return `<li>${t[`check_${item.check}`]}: ${result}${reason ? ` — ${textLines(reason)}` : ""}</li>`;
-  }).join("");
-  return `<h3>${t.checks}</h3><ul>${items}</ul>`;
-}
-
-/** One short entry in the key findings or unresolved sections. */
-function summaryItem(finding: Finding, meta: string, body: string): string {
-  return `<div class="item"><small><bdi>${escape(finding.requirement_id)}</bdi> · ${meta}</small><strong>${textLines(finding.requirement)}</strong><p>${textLines(body)}</p></div>`;
-}
-
 function keyFindingsSection(report: ComplianceReport): string {
   const t = labels[report.language];
   const items = gapsBySeverity(report.findings).map((f) => summaryItem(f, [t[f.document_type], t[f.status], priority(report.language, f.severity, needsSeverityReview(f))].filter(Boolean).join(" · "), f.gap ?? f.observation));
   return items.length ? `<section><h2>${t.keyFindings} (${items.length})</h2>${items.join("")}</section>` : "";
 }
-
-/** Every requirement, listed once under what happened to it. */
-function coverageSection(report: ComplianceReport, results: RequirementResult[]): string {
-  const t = labels[report.language];
-  // What needs a person has its own section below.
-  const groups = OUTCOMES.filter((outcome) => outcome !== "unsupported_document").map((outcome) => {
-    const items = results.filter((result) => result.outcome === outcome).map((result) => {
-      const documents = result.assessments
-        .map((item) => (item.document ? t[item.document] : t.noDocument))
-        .join(report.language === "ar" ? "، " : ", ");
-      const partly = [
-        !result.complete && outcome === "gap" ? ` · ${t.partly}` : "",
-        result.manualReview ? ` · ${t.alsoManual}` : "",
-      ].join("");
-      return `<div class="item"><small><bdi>${escape(result.requirementId)}</bdi> · ${documents}${partly}</small><p>${textLines(result.requirement)}</p></div>`;
-    });
-    return items.length ? `<h3>${outcomeTitles[outcome][report.language]} (${items.length})</h3>${items.join("")}` : "";
-  });
-  const rejected = report.coverage?.rejected_requirements ?? [];
-  if (rejected.length) {
-    groups.push(`<h3>${t.rejectedExtracted} (${rejected.length})</h3>${rejected.map((item) => `<div class="item"><p>${textLines(item)}</p></div>`).join("")}`);
-  }
-  const { concluded, applicable } = coverageSummary(results);
-  return `<section><h2>${t.coverage}</h2><p>${t.concluded}: ${concluded} ${t.of} ${applicable}</p><p>${t.notFull}</p>${groups.join("")}</section>`;
-}
-
 function manualReviewSection(report: ComplianceReport, results: RequirementResult[]): string {
   const t = labels[report.language];
   const manual = results.filter((result) => result.manualReview);
   if (!manual.length) return "";
   const items = manual.filter((result) => result.outcome === "unsupported_document").map((result) =>
-    `<div class="item"><small><bdi>${escape(result.requirementId)}</bdi></small><p>${textLines(result.requirement)}</p><p><strong>${t.requiredDocument}:</strong> ${t.outsideTypes}</p><p><strong>${t.whyNot}:</strong> ${t.noUpload}</p></div>`);
+    `<div class="item"><p>${textLines(result.requirement)}</p><p><strong>${t.requiredDocument}:</strong> ${t.outsideTypes}</p><p><strong>${t.whyNot}:</strong> ${t.noUpload}</p></div>`);
   // Listed once above with their assessed part; only referred to here.
   const partly = manual.filter((result) => result.outcome !== "unsupported_document")
-    .map((result) => `<bdi>${escape(result.requirementId)}</bdi>`);
-  return `<section><h2>${t.manualReview} (${manual.length})</h2>${items.join("")}${partly.length ? `<p>${t.partlyManual}: ${partly.join(" · ")}</p>` : ""}</section>`;
+    .map((result) => `<li>${textLines(result.requirement)}</li>`);
+  return `<section><h2>${t.manualReview} (${manual.length})</h2>${items.join("")}${partly.length ? `<p>${t.partlyManual}:</p><ul>${partly.join("")}</ul>` : ""}</section>`;
 }
-
+function summaryItem(
+  finding: Finding,
+  meta: string,
+  body: string
+): string {
+  return `<div class="item">
+    <small>${meta}</small>
+    <strong>${textLines(finding.requirement)}</strong>
+    <p>${textLines(body)}</p>
+  </div>`;
+}
 export function reportTemplate(input: ComplianceReport, plan?: RemediationPlan): string {
   // Versions saved earlier can carry internal IDs in their prose.
   const report = {
@@ -262,32 +206,193 @@ export function reportTemplate(input: ComplianceReport, plan?: RemediationPlan):
       sections.push(`<h2 class="part">${labels.title} (${followUp.length})</h2>`);
       for (const item of followUp) {
         const docs = item.evidenceDocuments.map((doc) => t[doc]).join(" · ");
-        sections.push(`<section><h2>${textLines(item.requirement)}</h2>${docs ? `<p>${docs} — ${labels.evidence}</p>` : ""}${item.manualReview ? `<p>${labels.manual}</p>` : ""}${item.confirmSource ? `<p>${labels.grounding}</p>` : ""}</section>`);
+        sections.push(`<section><h2>${textLines(item.requirement)}</h2>${docs ? `<p>${docs} — ${labels.evidence}</p>` : ""}${item.manualReview ? `<p>${labels.manual}</p>` : ""}${item.confirmSource ? `<p>${labels.grounding}</p>` : ""}${item.decisionDocuments.length ? `<p>${item.decisionDocuments.map((doc) => t[doc]).join(" · ")} — ${labels.decision}</p>` : ""}${item.confirmationDocuments.length ? `<p>${item.confirmationDocuments.map((doc) => t[doc]).join(" · ")} — ${labels.confirmation}</p>` : ""}</section>`);
       }
     }
-  } else {
-    const results = requirementResults(report.findings, report.coverage, report.limitations);
-    // Placeholders for what was not assessed are listed under coverage only.
-    const detailed = new Set(results.flatMap((result) => result.assessments)
-      // Unconfirmed requirements are detailed too, so their source text is there.
-      .filter((item) => ASSESSED_OUTCOMES.includes(item.outcome) || item.outcome === "grounding_unconfirmed")
-      .map((item) => item.finding?.finding_id));
-    sections.push(keyFindingsSection(report), coverageSection(report, results.filter((r) => !isClauseReview(r.requirementId))), manualReviewSection(report, results), `<h2 class="part">${t.findings}</h2>`);
-    for (const f of report.findings.filter((item) => detailed.has(item.finding_id))) {
-      const quotes = (f.absence_review ? [] : f.document_evidence).map((e) => `<blockquote><small>${t[e.document_type]} · ${t.page} ${e.page}</small><p>${textLines(e.text)}</p></blockquote>`);
-      if (f.absence_review) quotes.push(`<p>${report.language === "ar" ? "استند الفحص إلى مراجعة النص المستخرج من جميع الصفحات، ولا يوجد اقتباس لبند غير وارد." : "The check reviewed the extracted text of all pages; there is no quotation of an absent provision."}</p>`);
-      const refs = f.regulation_evidence.map((e) => `<blockquote><small>${sourceReference(e, t.page)}</small><p>${textLines(e.text)}</p></blockquote>`);
-      const verification = verificationOf(f, report.limitations);
-      const rejected = verification?.status === "rejected";
-      const warning = rejected ? `<h3>${t.unverified}</h3><p>${t.unverifiedNote}</p>${verification.reason && !verification.checks ? `<p><strong>${t.verifierReason}:</strong> ${textLines(verification.reason)}</p>` : ""}` : "";
-      sections.push(`<section><div class="lead"><small><bdi>${escape(f.requirement_id)}</bdi> · ${t[f.document_type]}</small><h2>${textLines(f.requirement)}</h2><p class="meta">${[t[f.status], priority(report.language, f.severity, needsSeverityReview(f))].filter(Boolean).join(" · ")}</p><p>${textLines(f.observation)}</p></div>${f.gap ? `<h3>${t.gap}</h3><p>${textLines(f.gap)}</p>` : ""}${warning}${checkList(f, report.language)}${quotes.length ? `<h3>${t.documents}</h3>${quotes.join("")}` : ""}${refs.length ? `<h3>${t.sources}</h3>${refs.join("")}` : ""}</section>`);
+    } else {
+    const results = requirementResults(
+      report.findings,
+      report.coverage,
+      report.limitations
+    );
+    const requirementNames = new Map(
+      results.map((result) => [
+        result.requirementId,
+        result.requirement
+      ])
+    );
+    const assessmentOf = new Map(
+      results
+        .flatMap((result) => result.assessments)
+        .map((item) => [
+          item.finding?.finding_id,
+          item
+        ] as const)
+    );
+    // Compact assessment coverage.
+    const coverageResults = results.filter(
+      (r) => !isClauseReview(r.requirementId)
+    );
+    const { concluded, applicable } =
+      coverageSummary(coverageResults);
+    sections.push(`
+      <section>
+        <h2>${t.coverage}</h2>
+        <p>${t.concluded}: ${concluded} ${t.of} ${applicable}</p>
+        <p>${t.notFull}</p>
+        ${(report.coverage?.rejected_requirements?.length ?? 0) ? `<p>${t.rejectedExtracted}: ${report.coverage?.rejected_requirements?.length}</p>` : ""}
+      </section>
+    `);
+    // Confirmed gaps only.
+    const confirmedGaps = gapsBySeverity(report.findings);
+    if (confirmedGaps.length) {
+      sections.push(`
+        <h2 class="part">
+          ${t.keyFindings} (${confirmedGaps.length})
+        </h2>
+      `);
+      for (const f of confirmedGaps) {
+        const quotes = [
+          ...new Set(
+            (f.absence_review ? [] : f.document_evidence)
+              .map(
+                (e) =>
+                  `${t[e.document_type]} · ${t.page} ${e.page}`
+              )
+          )
+        ];
+        const refs = [
+          ...new Set(
+            f.regulation_evidence.map(
+              (e) => sourceReference(e, t.page)
+            )
+          )
+        ];
+        sections.push(`
+          <section>
+            <small>${t[f.document_type]}</small>
+            <h2>${textLines(f.requirement)}</h2>
+            <p class="meta">
+              ${[
+                t[f.status],
+                priority(
+                  report.language,
+                  f.severity,
+                  needsSeverityReview(f)
+                )
+              ].filter(Boolean).join(" · ")}
+            </p>
+            <h3>${t.gap}</h3>
+            <p>${textLines(f.gap ?? f.observation)}</p>
+            ${
+              quotes.length
+                ? `<h3>${t.documents}</h3>
+                   <p>${quotes.map(escape).join(" · ")}</p>`
+                : ""
+            }
+            ${
+              refs.length
+                ? `<h3>${t.sources}</h3>
+                   <p>${refs.join("<br>")}</p>`
+                : ""
+            }
+          </section>
+        `);
+      }
+    } else {
+      sections.push(`
+        <section>
+          <h2>${t.keyFindings} (0)</h2>
+          <p>${
+            report.language === "ar"
+              ? "لم تُرصد فجوات مؤكدة ضمن نطاق التقييم."
+              : "No confirmed gaps were identified within the assessment scope."
+          }</p>
+        </section>
+      `);
     }
-    if (report.limitations.length) sections.push(`<section><h2>${t.limits}</h2><ul>${report.limitations.map((limit) => `<li>${describeLimitation(limit, report.language)}</li>`).join("")}</ul></section>`);
+    // Unconfirmed concerns requiring officer review.
+    const confirmedIds = new Set(
+      confirmedGaps.map((f) => f.finding_id)
+    );
+    const reviewItems = report.findings.flatMap((f) => {
+      if (confirmedIds.has(f.finding_id)) return [];
+      const assessed = assessmentOf.get(f.finding_id);
+      if (!assessed) return [];
+      const review = officerReviewOf(
+        f,
+        assessed.outcome,
+        assessed.reasonCode,
+        report.language
+      );
+      if (!review) return [];
+      const refs = [
+        ...new Set(
+          f.regulation_evidence.map(
+            (e) => sourceReference(e, t.page)
+          )
+        )
+      ];
+      return [`
+        <div class="item">
+          <small>${t[f.document_type]}</small>
+          <strong>${textLines(f.requirement)}</strong>
+          <p>${textLines(review.concern)}</p>
+          <p>${review.reasons.map((reason) => textLines(reason)).join("")}</p>
+          <p>${textLines(review.action)}</p>
+          ${
+            refs.length
+              ? `<p>${t.unverifiedNote}</p><p>${refs.join("<br>")}</p>`
+              : ""
+          }
+        </div>
+      `];
+    });
+    if (reviewItems.length) {
+      const r = officerReviewLabels[report.language];
+      sections.push(`
+        <section>
+          <h2>${r.section} (${reviewItems.length})</h2>
+          <p>${r.note}</p>
+          ${reviewItems.join("")}
+        </section>
+      `);
+    }
+    // Requirements needing manual review.
+    sections.push(
+      manualReviewSection(report, results)
+    );
+    // Analysis limitations.
+    const limitations = [
+      ...new Set(
+        report.limitations.map((limit) =>
+          describeLimitation(
+            limit,
+            report.language,
+            true,
+            requirementNames
+          )
+        )
+      )
+    ];
+    if (limitations.length) {
+      sections.push(`
+        <section>
+          <h2>${t.limits}</h2>
+          <ul>
+            ${limitations.map(
+              (limit) => `<li>${limit}</li>`
+            ).join("")}
+          </ul>
+        </section>
+      `);
+    }
   }
-  // With a deterministic summary, the summary already is the statistics.
+ // With a deterministic summary, the summary already is the statistics.
   const overview = plan ? "" : `${requestSection(report)}${report.summary_source === "llm" ? `<h3>${t.statistics}</h3><p>${textLines(report.statistics_summary)}</p>` : ""}`;
   return `<!doctype html><html lang="${report.language}" dir="${report.language === "ar" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${title}</title><style>
 @page { size:A4; margin:20mm 18mm; @bottom-center { content: counter(page) ' / ' counter(pages); direction:ltr; unicode-bidi:bidi-override; font:9pt Arial; color:#526674 } }
 body { margin:0; font:11pt/1.65 Arial,sans-serif; color:#183747; overflow-wrap:anywhere } header { border-bottom:3px solid #187b78; padding-bottom:12px } h1 { font-size:23pt; margin:6px 0 } h2 { font-size:15pt; margin:4px 0 } h3 { font-size:11pt; margin:9px 0 2px } h1,h2,h3,small { break-after:avoid } section { border-top:1px solid #d2ddde; margin-top:16px; padding-top:12px } p { margin:3px 0; white-space:pre-wrap; orphans:2; widows:2 } small,.meta { color:#425f6a } blockquote { margin:5px 0; border-inline-start:2px solid #87afad; padding-inline-start:10px } .line { display:block } li .line { display:inline } .lead { break-inside:avoid } blockquote small { display:block } .item { break-inside:avoid; margin-top:10px } .item small { display:block } .part { margin-top:20px } .banner { border:2px solid #b45309; border-radius:4px; padding:8px 12px; margin:12px 0; font-weight:bold } header + section, .part + section { border-top:0; margin-top:0 } table { border-collapse:collapse; width:100%; margin:6px 0; break-inside:avoid } th,td { border:1px solid #d2ddde; padding:3px 8px; text-align:start; vertical-align:top }
-</style></head><body><header><strong>TIBYAN</strong><h1>${title}</h1><p>${status} · ${t.request} <bdi>${escape(report.request_id)}</bdi></p><small>${t.run} · <bdi>${escape(report.report_id)}</bdi><br>${t.date} · <bdi>${escape(riyadhTime(report.generated_at, report.language))}</bdi></small></header>${plan ? "" : madeByLine(report)}${report.incomplete ? `<p class="banner">${t.incompleteBanner}</p>` : ""}${overview}<h3>${t.summary}</h3><p>${textLines(plan?.summary ?? report.executive_summary)}</p>${sections.join("")}</body></html>`;
+.compact { font:10.5pt/1.45 Arial,sans-serif } .compact section { margin-top:10px; padding-top:8px } .compact .item { margin-top:6px; break-inside:auto }
+</style></head><body class="${plan ? "" : "compact"}"><header><strong>TIBYAN</strong><h1>${title}</h1><p>${status}${report.request?.title ? ` · ${t.request}: <bdi>${escape(report.request.title)}</bdi>` : ""}</p><small>${t.date} · <bdi>${escape(riyadhTime(report.generated_at, report.language))}</bdi></small></header>${plan ? "" : madeByLine(report)}${report.incomplete ? `<p class="banner">${t.incompleteBanner}</p>` : ""}${overview}<h3>${t.summary}</h3><p>${textLines(plan?.summary ?? report.executive_summary)}</p>${sections.join("")}</body></html>`;
 }

@@ -4,6 +4,10 @@
 // to compare settings with each other, never as real prices or durations.
 // Run from the project root: node backend/scripts/compliance-benchmark.mjs
 import { loadBackendTs } from "./load-backend-ts.mjs";
+import { upgradeFakeReplies } from "../tests/helpers/model-replies.mjs";
+
+// The fake below answers in the earlier reply shape; this fills in the newer fields.
+upgradeFakeReplies();
 
 const SPEED = 20;
 const quiet = "export const logEvent = () => {};";

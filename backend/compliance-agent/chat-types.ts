@@ -2,6 +2,7 @@
 import type { z } from "zod";
 
 import type { CoverageSummary, Outcome } from "./coverage";
+import type { OfficerReview } from "./officer-review";
 import type { Progress } from "./progress";
 import type { AssessmentStatusSchema, DocumentType, FinalAssessment, MadeBy, SeveritySchema } from "./schemas";
 
@@ -19,8 +20,9 @@ export interface FindingEvidence {
     reason: string | null;
     /** Empty for versions saved before checks were kept */
     checks: {
-      check: "evidence" | "requirement" | "status" | "gap" | "severity" | "applicability" | "materiality";
-      result: "passed" | "failed" | "not_run";
+      check: "evidence" | "requirement" | "status" | "gap" | "severity" | "applicability" | "materiality"
+        | "statement_in_document" | "article_governs_topic" | "verdict_matches_article";
+      result: "passed" | "failed" | "uncertain" | "not_run";
       reason: string | null;
     }[];
   };
@@ -64,6 +66,10 @@ export interface AssessmentCard {
   /** What the document states, when `detail` is the gap drawn from it */
   observation: string | null;
   evidence: FindingEvidence | null;
+  /** Why it has no conclusion, as a code (for the plan's follow-up; never shown) */
+  reasonCode: string | null;
+  /** An unconfirmed potential concern the officer has to decide; null otherwise */
+  review: OfficerReview | null;
 }
 
 /** One requirement, listed once, with every document it applies to */

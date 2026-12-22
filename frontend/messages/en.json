@@ -698,7 +698,6 @@
       "rejected": "Extracted requirements rejected as unverified",
       "limitations": "Notes on this assessment",
       "report": "Generate Compliance Report",
-      "remediation": "Suggest Remediation Solutions",
       "ask": "Ask about this version",
       "asking": "Asking about this version",
       "askingVersion": "Questions are about version {version}",
@@ -765,9 +764,6 @@
         "doneEditing": "Done editing",
         "file": "Solutions file, version {version}",
         "fileFailed": "The PDF couldn't be prepared.",
-        "offerPdf": "Would you like to prepare a PDF of the proposed solutions and send it to the employee with the formal response?",
-        "preparePdf": "Yes, prepare the PDF for review and sending",
-        "cancelPdf": "Cancel sending",
         "noGaps": "The assessment identified no confirmed gaps in the requirements it concluded.",
         "action": "Action",
         "rationale": "Rationale",
@@ -775,7 +771,14 @@
         "defaultSummary": "Follow-up and remediation actions for assessment version {version}.",
         "attachment": "Attach a file (optional: PDF, PNG or JPG)",
         "sent": "Response sent",
-        "sentBody": "The employee can now see your decision and files."
+        "sentBody": "The employee can now see your decision and files.",
+        "planQuestion": "Would you like to prepare a PDF of proposed solutions to send with the adjustment request?",
+        "planYes": "Yes, prepare the solutions",
+        "planNo": "No, send the adjustment request without them",
+        "planNoHint": "The adjustment request will be sent without a solutions file.",
+        "approvePlan": "Approve the solutions and prepare the PDF",
+        "approveFirst": "Approve the solutions so their file is prepared and attached to the adjustment request.",
+        "retryDraft": "Try again"
       },
       "evidence": {
         "badge": {
@@ -804,11 +807,15 @@
           "gap": "Evidence supports the gap",
           "severity": "Severity is justified",
           "applicability": "Applicability and obligations",
-          "materiality": "The gap matters to the regulation"
+          "materiality": "The gap matters to the regulation",
+          "statement_in_document": "The statement is in the document",
+          "article_governs_topic": "The article governs the subject",
+          "verdict_matches_article": "The verdict follows from the article"
         },
         "result": {
           "passed": "passed",
           "failed": "failed",
+          "uncertain": "uncertain",
           "not_run": "not run"
         }
       },
@@ -829,7 +836,8 @@
         "compliant": "Met",
         "not_applicable": "Not applicable",
         "evidence_invalid": "Unresolved: evidence failed validation",
-        "not_material": "Reviewer judged this not a regulatory gap"
+        "not_material": "Reviewer judged this not a regulatory gap",
+        "officer_review": "Needs officer review"
       },
       "severityReview": "Severity requires officer review",
       "proposedSeverity": "proposed: {severity}",
@@ -913,6 +921,10 @@
           "not_material": {
             "title": "Remarks judged not to be regulatory gaps",
             "explain": "The independent review found these to be ordinary remarks rather than regulatory gaps. Check them only if you disagree."
+          },
+          "officer_review": {
+            "title": "Needs officer review",
+            "explain": "Potential compliance concerns that could not be confirmed, or that must be checked with an official source. They are neither confirmed gaps nor met, and no remediation is proposed for them until you decide."
           }
         },
         "requirement": "Regulatory requirement",
@@ -937,7 +949,8 @@
       "versionLabel": "Version",
       "panel": "Evidence",
       "closePanel": "Close",
-      "unreadable": "The assessment can't be read right now."
+      "unreadable": "The assessment can't be read right now.",
+      "decisionAfterAssessment": "The decision will be available once the compliance assessment is complete."
     },
     "scope": {
       "requestTitle": "Which request is it about?",

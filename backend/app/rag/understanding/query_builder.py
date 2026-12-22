@@ -149,7 +149,9 @@ def build_clause_queries(
     """
     if not clauses:
         return [], []
-    listing = "\n\n".join(f"[{c.clause_id}]\n{c.text}" for c in clauses)
+    listing = "\n\n".join(
+        f"[{c.clause_id}]\n{c.text}" + (f"\nContext: {c.context}" if c.context else "") for c in clauses
+    )
     failed = False
     try:
         batch = ask(
@@ -162,7 +164,9 @@ def build_clause_queries(
     except StructuredRequestError:
         batch, failed = QueryBatch(items=[]), True
     queries, issues = to_search_queries(batch, {c.clause_id for c in clauses}, "clause", document_id)
-    _search_by_own_text(queries, issues, {c.clause_id: c.text for c in clauses}, "clause", document_id)
+    # A statement the generator left out is searched by its own wording and its context.
+    own = {c.clause_id: f"{c.context}: {c.text}" if c.context else c.text for c in clauses}
+    _search_by_own_text(queries, issues, own, "clause", document_id)
     return queries, ([CLAUSE_QUERIES_FAILED] if failed else []) + issues
 
 

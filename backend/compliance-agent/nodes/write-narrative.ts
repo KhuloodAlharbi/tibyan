@@ -21,6 +21,7 @@ import {
   reviewGroup,
   runCoverage,
 } from "../coverage";
+import { NARRATIVE_DOCUMENTS } from "../narrative-documents";
 import { setProgress } from "../progress";
 import { describeLimitation } from "../report-template";
 import {
@@ -61,9 +62,7 @@ type DocumentEvidence = Finding["document_evidence"][number];
 const HEADINGS = {
   summary: { ar: "التقييم التنفيذي", en: "Executive Assessment" },
   keyRisks: { ar: "أبرز المخاطر", en: "Key risks" },
-  minor: { ar: "فجوات منخفضة الخطورة", en: "Lower-severity gaps" },
-  gaps: { ar: "المخالفات وفجوات الالتزام", en: "Compliance Violations and Gaps" },
-  missing: { ar: "المتطلبات الناقصة داخل المستند", en: "Missing provisions within the document" },
+  gaps: { ar: "المخالفات المؤكدة", en: "Confirmed violations" },
   met: { ar: "البنود والمتطلبات المستوفاة", en: "Satisfied findings" },
   review: { ar: "بنود تتطلب مراجعة إضافية", en: "Items Requiring Further Review" },
 } satisfies Record<string, Words>;
@@ -73,6 +72,7 @@ const CATEGORIES: Record<string, Words> = {
   insufficient: { ar: "أدلة غير كافية", en: "Insufficient evidence" },
   disagreement: { ar: "اختلاف في نتيجة التحقق المستقل", en: "Independent review disagreed" },
   not_material: { ar: "ملاحظات لم تُعدّ فجوات تنظيمية بعد المراجعة", en: "Reviewer judged these not regulatory gaps" },
+  officer_review: { ar: "نتائج تحتاج إلى مراجعة مسؤول الالتزام", en: "Results that need officer review" },
   grounding: { ar: "الأساس التنظيمي غير مؤكد", en: "Regulatory basis not confirmed" },
   scope: { ar: "متطلبات إضافية خارج نطاق التقييم الآلي", en: "Additional requirements outside automated assessment" },
   not_assessed: { ar: "تعذر تقييمها لعدم توفر المدخلات", en: "Not assessed: input not available" },
@@ -97,12 +97,18 @@ const KINDS: Record<string, Words> = {
   "document statement": { ar: "معلومة المستند", en: "Document statement" },
   "regulatory requirement": { ar: "المتطلب التنظيمي", en: "Regulatory requirement" },
 };
-const DOCUMENTS: Record<DocumentType, Words> = {
-  contract: { ar: "العقد", en: "contract" },
-  risk_assessment: { ar: "تقييم المخاطر", en: "risk assessment" },
-  commercial_registration: { ar: "السجل التجاري", en: "commercial registration" },
-  practice_license: { ar: "ترخيص النشاط", en: "practice licence" },
-};
+const DOCUMENTS: Record<DocumentType, Words> = NARRATIVE_DOCUMENTS;
+/** Confirmed violations are numbered within their document. */
+const ORDINALS_AR = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة",
+  "الحادية عشرة", "الثانية عشرة", "الثالثة عشرة", "الرابعة عشرة", "الخامسة عشرة", "السادسة عشرة", "السابعة عشرة",
+  "الثامنة عشرة", "التاسعة عشرة", "العشرون"];
+const violationHeading = (n: number, title: string, language: Language) => language === "ar"
+  ? `**المخالفة ${ORDINALS_AR[n - 1] ?? n}: ${title}**`
+  : `**Violation ${n}: ${title}**`;
+const VIOLATION = {
+  status: { ar: "الحالة", en: "Status" },
+  missing: { ar: "حكم ناقص في المستند", en: "Missing provision" },
+} satisfies Record<string, Words>;
 const LIMITS = {
   heading: { ar: "حدود التغطية", en: "Limits of this assessment" },
   unread: { ar: "قد لا يكون بعض المحتوى قد روجع: ", en: "Some content may not have been reviewed: " },
@@ -112,20 +118,27 @@ const LIMITS = {
 
 const FIELDS = {
   conclusion: `
-- conclusion: the executive assessment. Lead with the main outcome in natural
-  language, identify the actual documents and the high and medium severity
-  gaps that matter most and why, mention relevant confirmed positive findings
-  (if any), then say what prevents a complete determination. Mention
-  minor_gaps only briefly, as a group. Do not simply repeat counts or generic
-  phrases such as "gaps were found".`,
+- conclusion: write a concise executive assessment in one paragraph of at most three short sentences.
+  If counts.gaps is zero, lead with the absence of confirmed violations within
+  resolved checks, if any. If no checks were resolved, state that evidence is
+  insufficient. Highlight confirmed satisfied requirements, if any, distinguishing
+  them from not-applicable items. Mention unresolved checks and limitations in one short sentence only. Do not list individual review items or enumerate satisfied requirements; group them into at most two themes. Do not imply full compliance or final approval.
+  If counts.gaps is greater than zero, lead with the main confirmed compliance
+  concerns, prioritizing high and medium severity gaps and their impact.
+  Briefly acknowledge confirmed positive findings and unresolved checks.
+  In all cases, avoid repetition, recommendations, action plans and counts
+  already displayed by the application. Use balanced professional language.`,
   items: `
 - gaps: an object keyed by the supplied gap item ids, with a specific short
   title naming the compliance issue, not a copy of the requirement. The
   application prints the requirement, document, status and severity above your
-  text, so do not repeat them word for word. In short bullets explain:
-  what the submitted document actually states; what the regulation requires;
-  the precise conflict or missing provision; its compliance impact, and why the
-  severity fits. Put evidence markers next to the claim they support. When a
+  text, so do not repeat them word for word. Write short "-" bullets, each
+  starting with a bold label in the output language, in this order:
+  **الملاحظة:** / **Observation:** what the submitted document actually states
+  and the precise conflict or missing provision; **النص التنظيمي:** /
+  **Regulatory basis:** what the regulation requires; **الأثر:** / **Impact:**
+  its compliance impact and why the severity fits. Leave out a bullet that would
+  only repeat another. Put evidence markers next to the claim they support. When a
   provision is missing, say what is absent and never quote it as if present.
   Avoid generic or speculative impact. A low severity is not a reason to be
   vague. Never combine distinct gaps, even when their evidence overlaps.
@@ -182,7 +195,8 @@ Write:${fields}
 
 Formatting:
 - Use short paragraphs, "-" bullets and **bold** for key information. No
-  headings, tables, links or repeated labels: the application supplies them.
+  headings, tables or links, and no labels other than a gap's bullet labels:
+  the application supplies them.
 - In a gap's text, cite passages right after the sentence they support, as [1]
   or [D1], using only ids listed in that gap's "cites".
 
@@ -526,7 +540,20 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
     return language === "ar" ? `ورد في ${item.document}: ${text}` : `Stated in the ${item.document}: ${text}`;
   };
   const sections: NonNullable<FinalAssessment["sections"]> = [];
-  const blocks = [`## ${HEADINGS.summary[language]}`, clean(conclusion, all.gaps.flatMap((gap) => gap.cites))];
+  const hasHighSeverity = all.gaps.some((gap) => gap.severity === "high");
+  const hasResolvedChecks = all.met.length + all.quiet.length > 0;
+  const assessmentStatus = hasHighSeverity
+    ? { ar: "مخالفات عالية الخطورة", en: "High-severity violations" }
+    : all.gaps.length > 0
+      ? { ar: "توجد فجوات مؤكدة", en: "Confirmed gaps identified" }
+      : !hasResolvedChecks
+        ? { ar: "أدلة غير كافية لتحديد النتيجة", en: "Insufficient evidence" }
+        : { ar: "لا توجد مخالفات مؤكدة", en: "No confirmed violations" };
+  const blocks = [
+    `## ${HEADINGS.summary[language]}`,
+    `**${language === "ar" ? "حالة التقييم" : "Assessment status"}: ${assessmentStatus[language]}**`,
+    clean(conclusion, all.gaps.flatMap((gap) => gap.cites)),
+  ];
   const concluded = all.met.length + all.quiet.length + all.gaps.length;
   const total = concluded + all.unresolved.length;
   blocks.push(language === "ar"
@@ -558,35 +585,39 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
     { section: "review", items: all.unresolved.map((item) => item.key) },
   );
 
-  const gapSection = (section: "gaps" | "missing", items: Gap[]) => {
-    if (!items.length) return;
-    blocks.push(`### ${HEADINGS[section][language]} (${items.length})`);
-    for (const gap of items) {
-      const entry = texts.get(gap.item)!;
-      let text = clean(entry.text, gap.cites);
-      // Every gap links to its regulation and its document: code adds
-      // whichever of the two the model left out.
-      const used = cited(text);
-      const missing = [false, true].flatMap((isDocument) => {
-        const own = gap.cites.filter((id) => id.startsWith("D") === isDocument);
-        return own.some((id) => used.has(id)) ? [] : own.slice(0, 1);
-      });
-      if (missing.length) text += ` [${missing.join(", ")}]`;
-      const kind = KINDS[gap.kind][language];
-      const facts = [gap.document, kind, GAP_STATUS[gap.status]?.[language], SEVERITIES[gap.severity][language]];
-      blocks.push(`#### ${oneLine(entry.title)}`, `**${facts.filter(Boolean).join(" · ")}**`,
-        `**${kind}:** ${label(gap)}`, text);
-    }
+  /** The model's text as bullets under the violation; its own bullets are kept. */
+  const asBullets = (text: string) => text.split("\n").filter((line) => line.trim())
+    .map((line) => (/^\s*[-*]\s/.test(line) ? line : `- ${line.trim()}`));
+  /** A high, medium or undecided-severity violation, written by the model. */
+  const majorEntry = (gap: Gap, n: number) => {
+    const entry = texts.get(gap.item)!;
+    let text = clean(entry.text, gap.cites);
+    // Every gap links to its regulation and its document: code adds
+    // whichever of the two the model left out.
+    const used = cited(text);
+    const missing = [false, true].flatMap((isDocument) => {
+      const own = gap.cites.filter((id) => id.startsWith("D") === isDocument);
+      return own.some((id) => used.has(id)) ? [] : own.slice(0, 1);
+    });
+    if (missing.length) text += ` [${missing.join(", ")}]`;
+    // The document is the section's own heading, so it is not repeated.
+    const facts = [GAP_STATUS[gap.status]?.[language], SEVERITIES[gap.severity][language],
+      gap.gap_type === "missing_provision" ? VIOLATION.missing[language] : null];
+    blocks.push(violationHeading(n, oneLine(entry.title), language), [
+      `- **${VIOLATION.status[language]}:** ${facts.filter(Boolean).join(" · ")}`,
+      `- **${KINDS[gap.kind][language]}:** ${label(gap)}`,
+      ...asBullets(text),
+    ].join("\n"));
   };
-  /** Low-severity gaps, one line each from the saved finding. */
-  const minorSection = (items: Gap[]) => {
-    if (!items.length) return;
-    blocks.push(`### ${HEADINGS.minor[language]} (${items.length})`, items.map((gap) => {
-      // One link each to the regulation and the document.
-      const links = [false, true].flatMap((isDocument) => gap.cites.filter((id) => id.startsWith("D") === isDocument).slice(0, 1));
-      const facts = [GAP_STATUS[gap.status]?.[language], KINDS[gap.kind][language]].filter(Boolean).join(" · ");
-      return `- **${facts}:** ${label(gap)} — ${oneLine(gap.gap || gap.observed, 300)}${links.length ? ` [${links.join(", ")}]` : ""}`;
-    }).join("\n"));
+  /** A low-severity violation, from the saved finding. */
+  const minorEntry = (gap: Gap, n: number) => {
+    // One link each to the regulation and the document.
+    const links = [false, true].flatMap((isDocument) => gap.cites.filter((id) => id.startsWith("D") === isDocument).slice(0, 1));
+    const facts = [GAP_STATUS[gap.status]?.[language], SEVERITIES[gap.severity][language]].filter(Boolean).join(" · ");
+    blocks.push(violationHeading(n, oneLine(gap.gap || gap.observed, 160), language), [
+      `- **${VIOLATION.status[language]}:** ${facts}`,
+      `- **${KINDS[gap.kind][language]}:** ${label(gap)}${links.length ? ` [${links.join(", ")}]` : ""}`,
+    ].join("\n"));
   };
   /** One line for the document statements that raised no regulatory issue. */
   const quietLine = (items: Other[]) => {
@@ -635,13 +666,19 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
         : "No gaps were established in the checks with a determined outcome."
       : language === "ar" ? "لا تتوفر نتيجة مؤكدة بشأن استيفاء المتطلبات في هذا المستند."
         : "No confirmed determination of satisfaction is available for this document.");
+    // Conflicts, then missing provisions, then low-severity ones: one numbered list.
     const full = gaps.filter(isMajor);
-    gapSection("gaps", full.filter((gap) => gap.gap_type !== "missing_provision"));
-    gapSection("missing", full.filter((gap) => gap.gap_type === "missing_provision"));
-    minorSection(gaps.filter((gap) => !isMajor(gap)));
-    groupSection("review", unresolved, "undecided", REVIEW_ORDER);
+    const ordered = [
+      ...full.filter((gap) => gap.gap_type !== "missing_provision"),
+      ...full.filter((gap) => gap.gap_type === "missing_provision"),
+    ];
+    const minor = gaps.filter((gap) => !isMajor(gap));
+    if (gaps.length) blocks.push(`### ${HEADINGS.gaps[language]} (${gaps.length})`);
+    ordered.forEach((gap, i) => majorEntry(gap, i + 1));
+    minor.forEach((gap, i) => minorEntry(gap, ordered.length + i + 1));
     groupSection("met", met, "met", ["met", "not_applicable"]);
     quietLine(quiet);
+    groupSection("review", unresolved, "undecided", REVIEW_ORDER);
   }
   const additional = all.unresolved.filter((item) => item.document_type === null);
   if (additional.length) {
@@ -655,7 +692,7 @@ function assemble(all: Collected, conclusion: string, written: Written[], langua
   const { document_issues: unread, rejected_requirements: rejected } = all.coverage;
   if (unread.length || rejected.length) {
     const separator = language === "ar" ? "، " : ", ";
-    blocks.push(`### ${LIMITS.heading[language]}`, [
+    blocks.push(`## ${LIMITS.heading[language]}`, [
       ...(unread.length ? [`- ${LIMITS.unread[language]}${unread.map((item) => DOCUMENTS[item.document_type][language]).join(separator)}`] : []),
       ...(rejected.length ? [`- ${LIMITS.rejected[language]}${rejected.length}`] : []),
     ].join("\n"));
@@ -797,11 +834,15 @@ export async function writeNarrative(
               || (language === "ar"
                 ? all.gaps.length
                   ? "أظهر التقييم مخالفات أو فجوات مؤكدة، وترد تفاصيلها ومراجعها التنظيمية أدناه."
-                  : open ? "لا يمكن تأكيد الالتزام الكامل؛ إذ توجد نتائج تستلزم مراجعة إضافية."
+                  : open ? (all.met.length + all.quiet.length > 0
+                    ? "لم تُثبت مخالفات تنظيمية ضمن الفحوص التي أمكن حسمها، مع وجود بنود تتطلب مراجعة إضافية."
+                    : "لا تتوفر أدلة كافية لحسم نتيجة التقييم.")
                     : "ترد نتائج المتطلبات التي شملها التقييم وحالات المستندات أدناه."
                 : all.gaps.length
                   ? "The assessment identified confirmed gaps, detailed below with their regulatory references."
-                  : open ? "Full compliance cannot be confirmed; some results require further review."
+                  : open ? (all.met.length + all.quiet.length > 0
+                    ? "No confirmed regulatory violations were identified in the resolved checks. Some items require further review."
+                    : "There is insufficient evidence to determine an assessment outcome.")
                     : "The assessed requirements and document availability are detailed below.");
           }
           for (const [key, entry] of Object.entries(draft.gaps ?? {})) {

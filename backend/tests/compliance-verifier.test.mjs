@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { loadBackendTs } from "../scripts/load-backend-ts.mjs";
+import { upgradeFakeReplies } from "./helpers/model-replies.mjs";
+
+upgradeFakeReplies();
 
 const quiet = "export const logEvent = () => {};";
 loadBackendTs({
@@ -89,8 +92,13 @@ test("every check is kept, and any other disagreement is not a confirmed gap", a
   });
   assert.equal(finding.verification.reason, "about status\nabout severity");
   assert.equal(needsSeverityReview(finding), false);
+  // Neither a gap nor met: the officer decides, with the first reading kept.
+  assert.equal(finding.verification.reason_code, "REVIEWER_DISPUTED");
+  assert.deepEqual([finding.verification.proposed_status, finding.verification.proposed_gap],
+    ["non_compliant", "The term is missing"]);
+  assert.equal(finding.document_evidence.length, 1);
   const [result] = requirementResults([finding], undefined, []);
-  assert.equal(result.outcome, "verifier_rejected");
+  assert.equal(result.outcome, "officer_review");
 });
 
 test("a gap judged an ordinary remark is its own category, kept apart from disagreements", async () => {
@@ -109,8 +117,12 @@ test("a gap judged an ordinary remark is its own category, kept apart from disag
 test("materiality with severity is still not material; with any other check it is a disagreement", async () => {
   assert.equal((await review("materiality", "severity")).verification.reason_code, "NOT_MATERIAL");
   const mixed = await review("materiality", "gap");
-  assert.equal(mixed.verification.reason_code, "SEMANTIC_VERIFICATION_FAILED");
-  assert.equal(requirementResults([mixed], undefined, [])[0].outcome, "verifier_rejected");
+  assert.equal(mixed.verification.reason_code, "REVIEWER_DISPUTED");
+  assert.equal(requirementResults([mixed], undefined, [])[0].outcome, "officer_review");
+  // A failed evidence check is still a plain rejection.
+  const unsupported = await review("requirement");
+  assert.equal(unsupported.verification.reason_code, "SEMANTIC_VERIFICATION_FAILED");
+  assert.equal(requirementResults([unsupported], undefined, [])[0].outcome, "verifier_rejected");
 });
 
 test("a reviewer reply without the materiality check is not used", async () => {
@@ -192,6 +204,8 @@ test("a partly unsupported gap is listed once and referred to from manual review
   const limitations = ["UNSUPPORTED_DOCUMENT_MAPPING:REQ-1"];
   const html = reportTemplate({ ...report([gap()]), limitations });
   const manual = html.split("<section>").find((part) => part.startsWith("<h2>Requires manual review (1)"));
-  assert.match(manual, /rest requiring manual review: <bdi>REQ-1<\/bdi>/);
+  // Referred to by its text, never by its internal ID.
+  assert.match(manual, /rest requiring manual review:<\/p><ul><li><span class="line"[^>]*>State a term<\/span><\/li><\/ul>/);
+  assert.doesNotMatch(html, /REQ-1/);
   assert.match(html, /Also requires manual review/);
 });
