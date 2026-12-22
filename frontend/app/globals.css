@@ -25,10 +25,11 @@
   --tb-slate: #5b6b7f;
 
   /* Backgrounds and surfaces */
-  --tb-white: #ffffff;
-  --tb-mint-cream: #f5fffa; /* page background */
-  --tb-cool-gray: #f6f8fa;
-  --tb-soft-surface: #eef3f7;
+  --tb-white: #ffffff; /* text on navy only */
+  --tb-mint-cream: #f5fffa; /* every light surface: pages, cards, fields */
+  /* Greens, not blue-grays: a blue-gray looks pink next to mint cream */
+  --tb-cool-gray: #ecf7f2;
+  --tb-soft-surface: #e4f1eb;
   --tb-border: #dde4eb;
 
   /* Status base colors (fills, dots, chart series) */
@@ -71,9 +72,9 @@
   --background: var(--tb-mint-cream);
   --foreground: var(--tb-navy);
 
-  --card: var(--tb-white);
+  --card: var(--tb-mint-cream);
   --card-foreground: var(--tb-navy);
-  --popover: var(--tb-white);
+  --popover: var(--tb-mint-cream);
   --popover-foreground: var(--tb-navy);
 
   --primary: var(--tb-navy);
@@ -131,7 +132,7 @@
   --chart-5: var(--tb-noncompliant);
 
   /* Sidebar */
-  --sidebar: var(--tb-white);
+  --sidebar: var(--tb-mint-cream);
   --sidebar-foreground: var(--tb-slate);
   --sidebar-primary: var(--tb-navy);
   --sidebar-primary-foreground: var(--tb-white);
@@ -184,7 +185,7 @@
 
 /* A light card inside .section-navy: gets the normal tokens back */
 .section-light {
-  --background: var(--tb-white);
+  --background: var(--tb-mint-cream);
   color: var(--foreground);
 }
 

@@ -82,7 +82,7 @@ export function DocumentViewer({
               className={cn(
                 "focus-visible:ring-ring/40 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium outline-none focus-visible:ring-[3px]",
                 selected
-                  ? "bg-foreground text-background border-foreground"
+                  ? "bg-foreground text-white border-foreground"
                   : "border-border hover:bg-muted",
               )}
             >
