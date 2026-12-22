@@ -11,13 +11,13 @@
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { drawPage, type PageImage } from "@/components/brand/vintage-page";
 import { cn } from "@/lib/utils";
+
+import { loadPapers, type Paper } from "./old-papers";
 
 const WIDTH = 150;
 const HEIGHT = (WIDTH * 620) / 450;
 const COUNT = 21;
-const DRAWN = 12; // different drawn pages; reused after that
 const ASSESS = 3;
 const DECIDE = 4;
 const LAST = 5;
@@ -110,7 +110,7 @@ export function ProcessStage({
   const lines = useRef<(SVGPathElement | null)[]>([]);
   const scan = useRef<HTMLDivElement>(null);
   const seal = useRef<HTMLDivElement>(null);
-  const [images, setImages] = useState<PageImage[]>([]);
+  const [images, setImages] = useState<Paper[]>([]);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(true);
   const stepNow = useRef(step);
@@ -129,21 +129,11 @@ export function ProcessStage({
 
   useEffect(() => {
     let cancelled = false;
-    const made: PageImage[] = [];
-    async function draw() {
-      await document.fonts?.ready;
-      for (let i = 0; i < DRAWN && !cancelled; i++) {
-        const page = await drawPage(i);
-        if (page) made.push(page);
-        // Lets the browser answer between pages.
-        await new Promise((next) => setTimeout(next));
-      }
-      if (!cancelled) setImages([...made]);
-    }
-    void draw();
+    void loadPapers().then((loaded) => {
+      if (!cancelled) setImages(loaded);
+    });
     return () => {
       cancelled = true;
-      made.forEach((page) => URL.revokeObjectURL(page.src));
     };
   }, []);
 
@@ -642,8 +632,11 @@ export function ProcessStage({
           <div className="pointer-events-none absolute inset-0 isolate [perspective:1400px]">
             {ready &&
               Array.from({ length: COUNT }, (_, i) => {
-                const image = images[i % images.length] as PageImage;
-                const mark = image.marks[0];
+                const image = images[i % images.length] as Paper;
+                const { mark } = image;
+                // Each page keeps its own shape, centred in its place.
+                const width = Math.min(1, (image.ratio * HEIGHT) / WIDTH);
+                const height = Math.min(1, WIDTH / image.ratio / HEIGHT);
                 const verdict = GAPS.includes(i)
                   ? "gap"
                   : UNSURE.includes(i)
@@ -662,29 +655,29 @@ export function ProcessStage({
                       visibility: "hidden",
                     }}
                   >
-                    <div className="absolute inset-[3px] shadow-[0_6px_16px_rgb(8_18_32/0.35)]" />
                     <div
-                      className="absolute inset-0 isolate bg-[length:100%_100%]"
-                      style={{ backgroundImage: `url("${image.src}")` }}
+                      className="absolute isolate bg-[length:100%_100%] drop-shadow-[0_5px_8px_rgb(8_18_32/0.4)]"
+                      style={{
+                        inset: `${(1 - height) * 50}% ${(1 - width) * 50}%`,
+                        backgroundImage: `url("${image.src}")`,
+                      }}
                     >
-                      {mark && (
-                        <div
-                          ref={(el) => {
-                            markers.current[i] = el;
-                          }}
-                          className="absolute rounded-[3px] mix-blend-multiply"
-                          style={{
-                            left: `${mark.x * 100 - 1}%`,
-                            top: `${mark.y * 100}%`,
-                            width: `${mark.width * 100 + 2}%`,
-                            height: `${mark.height * 100}%`,
-                            background: MARKERS[i % MARKERS.length],
-                            transform: "scaleX(0)",
-                            transformOrigin:
-                              direction === "rtl" ? "right" : "left",
-                          }}
-                        />
-                      )}
+                      <div
+                        ref={(el) => {
+                          markers.current[i] = el;
+                        }}
+                        className="absolute rounded-[3px] mix-blend-multiply"
+                        style={{
+                          left: `${mark.x * 100}%`,
+                          top: `${mark.y * 100}%`,
+                          width: `${mark.width * 100}%`,
+                          height: "4%",
+                          background: MARKERS[i % MARKERS.length],
+                          transform: "scaleX(0)",
+                          transformOrigin:
+                            direction === "rtl" ? "right" : "left",
+                        }}
+                      />
                     </div>
                     <div
                       ref={(el) => {

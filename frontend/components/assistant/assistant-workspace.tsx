@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Notice } from "@/components/auth/auth-ui";
 import { CheckCite, DataPattern } from "@/components/brand/elements";
+import { DisplayText } from "@/components/typography/arabic-display";
 import { Button } from "@/components/ui/button";
 import Glow from "@/components/ui/glow";
 import type { Locale } from "@/i18n/routing";
@@ -332,8 +333,8 @@ export function AssistantWorkspace({
                         className="h-auto w-40 [@media(max-height:44rem)]:hidden"
                         label={null}
                       />
-                      <h1 className="tb-headline text-3xl font-semibold tracking-tight text-balance">
-                        {t("title")}
+                      <h1 className="tb-headline text-3xl font-semibold tracking-tight text-balance rtl:tracking-normal">
+                        <DisplayText text={t("title")} />
                       </h1>
                       <p className="text-muted-foreground max-w-md text-balance">
                         {t("description")}

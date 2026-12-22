@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 
 import { CheckPattern, Wordmark } from "@/components/brand/elements";
 import { DisplayHeading } from "@/components/typography/arabic-display";
-import { arabicDisplay } from "@/config/typography";
 import { Link } from "@/i18n/navigation";
 
 import { StepRail } from "./step-rail";
@@ -48,7 +47,6 @@ export function AuthShell({ children }: { children: ReactNode }) {
             <DisplayHeading
               as="p"
               text={t("headline")}
-              {...arabicDisplay.authHeadline}
               // Kashida only from lg, where the headline is 36px
               decorateFrom="lg"
               // Extra line spacing in Arabic so the highlight doesn't touch the next line
@@ -73,7 +71,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           {common("backToHome")}
         </Link>
         <div className="flex flex-1 items-center justify-center py-8">
-          <div className="w-full max-w-[420px]">{children}</div>
+          <div className="w-full max-w-3xl">{children}</div>
         </div>
       </main>
     </div>

@@ -1,7 +1,7 @@
 import { setRequestLocale } from "next-intl/server";
 
-import { DataPattern } from "@/components/brand/elements";
-import { Cta } from "@/components/landing/cta";
+import { CheckPattern, DataPattern } from "@/components/brand/elements";
+import { Contact } from "@/components/landing/contact";
 import { Faq } from "@/components/landing/faq";
 import { Features } from "@/components/landing/features";
 import { Footer } from "@/components/landing/footer";
@@ -22,7 +22,7 @@ export default async function Home({
   return (
     <main className="bg-background text-foreground min-h-screen w-full">
       <Navbar />
-      {/* One background behind both parts, so no edge shows between them */}
+      {/* One background behind all these parts, so no edge shows between them */}
       <div className="section-navy relative overflow-hidden">
         <DataPattern
           tone="navy"
@@ -32,12 +32,19 @@ export default async function Home({
         <Hero />
         <Regulations />
         <Roles />
+        <Features />
+        <Stats />
       </div>
-      <Features />
-      <Stats />
       <Faq />
-      <Cta />
-      <Footer />
+      <div className="section-navy relative overflow-hidden">
+        <CheckPattern
+          tone="navy"
+          background
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+        <Contact />
+        <Footer />
+      </div>
     </main>
   );
 }

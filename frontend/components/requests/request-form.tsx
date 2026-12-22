@@ -18,12 +18,13 @@ import type {
   UploadTarget,
 } from "@backend/requests/types";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Circle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { type Control, useForm, useWatch } from "react-hook-form";
 
 import { Notice } from "@/components/auth/auth-ui";
+import { NavyPage } from "@/components/portal/navy-page";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -36,12 +37,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { uploadFile } from "@/lib/upload";
-import { cn } from "@/lib/utils";
 
 import {
   attachedFile,
   DocumentSlot,
   type FileUpload,
+  releaseFile,
+  RequiredMark,
   UploadContext,
 } from "./file-drop";
 import { RequestConfirmation } from "./request-confirmation";
@@ -60,8 +62,11 @@ const noticeFor = (reason?: FailReason): FormNotice =>
 /** Files uploaded at the same time. */
 const PARALLEL_UPLOADS = 3;
 
-/** Solid navy, never grayed out: the button validates on click instead. */
-const PRIMARY = "bg-primary hover:bg-primary/90 bg-none";
+/** Solid, never grayed out: the button validates on click instead. */
+const PRIMARY = "bg-primary hover:bg-primary/90 h-12 w-full bg-none text-base";
+
+const FIELD =
+  "bg-muted/40 hover:border-brand-navy/40 focus-visible:bg-card h-12 rounded-lg px-4 text-base";
 
 export function RequestForm({
   draftId: initialDraftId,
@@ -98,8 +103,6 @@ export function RequestForm({
     // We scroll to the first error in page order ourselves.
     shouldFocusError: false,
   });
-  const documents = useWatch({ control: form.control, name: "documents" });
-
   const { submitCount } = form.formState;
   const pendingFocus = useRef(false);
   const [focusTick, setFocusTick] = useState(0);
@@ -275,6 +278,9 @@ export function RequestForm({
   }
 
   function startAnother() {
+    Object.values(form.getValues("documents")).forEach(
+      (file) => file && releaseFile(file),
+    );
     form.reset(EMPTY_REQUEST);
     setSubmitted(null);
     setDraftId(undefined);
@@ -292,268 +298,298 @@ export function RequestForm({
     );
   }
 
-  const requiredDone = requestConfig.requiredDocuments.filter(
-    (key) => documents[key] !== null,
-  ).length;
-
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pt-3 pb-8 sm:px-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          {t("title")}
-        </h1>
-        <p className="text-muted-foreground">{t("description")}</p>
-      </header>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <Form {...form}>
-          <form
-            ref={formRef}
-            noValidate
-            onSubmit={(ev) => form.handleSubmit(onSubmit, focusFirstError)(ev)}
-            className="flex flex-col gap-6"
-          >
-            {(notice || (continuing && draftId)) && (
-              <div ref={noticeRef} tabIndex={-1} className="outline-none">
-                {notice?.kind === "draft-saved" ? (
-                  <Notice tone="success">
-                    {t("notices.draftSaved", { id: notice.id })}
-                  </Notice>
-                ) : notice?.kind === "cancelled" ? (
-                  <Notice tone="info">
-                    {t("notices.cancelled", { id: notice.id })}
-                  </Notice>
-                ) : notice ? (
-                  <Notice tone="error">
-                    {t(
-                      {
-                        "upload-failed": "notices.uploadFailed",
-                        "files-rejected": "notices.filesRejected",
-                        storage: "notices.storage",
-                        error: "notices.error",
-                      }[notice.kind],
-                    )}
-                  </Notice>
-                ) : (
-                  <Notice tone="info">
-                    {t(
-                      initialStatus === "uploading"
-                        ? "notices.continuingUpload"
-                        : "notices.continuing",
-                      { id: draftId! },
-                    )}
-                  </Notice>
-                )}
-              </div>
-            )}
-
-            <p className="text-muted-foreground text-sm">{t("allRequired")}</p>
-
-            <UploadContext
-              value={{
-                uploads,
-                locked,
-                onRetry: () => formRef.current?.requestSubmit(),
-              }}
-            >
-              {/* No edits while uploading: the server already has these answers. */}
-              <fieldset disabled={locked} className="contents">
-                {/* a. Request details */}
-                <Card title={t("sections.details")}>
-                  <FormField
-                    control={form.control}
-                    name="requestTitle"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t("fields.requestTitle")}</FormLabel>
-                        <FormControl>
-                          <Input
-                            autoComplete="off"
-                            maxLength={200}
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="providerName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t("fields.providerName")}</FormLabel>
-                        <FormControl>
-                          <Input autoComplete="organization" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="requestDescription"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t("fields.requestDescription")}</FormLabel>
-                        <FormControl>
-                          <Textarea
-                            rows={4}
-                            placeholder={t("placeholders.requestDescription")}
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </Card>
-
-                {/* b. Documents */}
-                <Card
-                  title={t("sections.documents")}
-                  description={t("documentsHint")}
+    <NavyPage title={t("title")} description={t("description")}>
+      <Form {...form}>
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={(ev) => form.handleSubmit(onSubmit, focusFirstError)(ev)}
+          // A file dropped beside a page must not open in the browser.
+          onDragOver={(ev) => ev.preventDefault()}
+          onDrop={(ev) => ev.preventDefault()}
+          className="section-navy @container bg-transparent!"
+        >
+          <div className="grid items-start gap-x-7 gap-y-10 @[40rem]:grid-cols-[minmax(0,1fr)_13rem] @3xl:grid-cols-[minmax(0,1fr)_16rem] @3xl:gap-x-10 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="flex min-w-0 flex-col gap-10">
+              {(notice || (continuing && draftId)) && (
+                <div
+                  ref={noticeRef}
+                  tabIndex={-1}
+                  className="section-light -mb-4 outline-none"
                 >
-                  {requestConfig.requiredDocuments.map((key) => (
-                    <FormField
-                      key={key}
-                      control={form.control}
-                      name={`documents.${key}`}
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t(`documents.${key}`)}</FormLabel>
-                          <DocumentSlot
-                            value={field.value}
-                            onChange={field.onChange}
-                          />
-                          <FormMessage />
-                        </FormItem>
+                  {notice?.kind === "draft-saved" ? (
+                    <Notice tone="success">
+                      {t("notices.draftSaved", { id: notice.id })}
+                    </Notice>
+                  ) : notice?.kind === "cancelled" ? (
+                    <Notice tone="info">
+                      {t("notices.cancelled", { id: notice.id })}
+                    </Notice>
+                  ) : notice ? (
+                    <Notice tone="error">
+                      {t(
+                        {
+                          "upload-failed": "notices.uploadFailed",
+                          "files-rejected": "notices.filesRejected",
+                          storage: "notices.storage",
+                          error: "notices.error",
+                        }[notice.kind],
                       )}
-                    />
-                  ))}
-                </Card>
-              </fieldset>
-            </UploadContext>
+                    </Notice>
+                  ) : (
+                    <Notice tone="info">
+                      {t(
+                        initialStatus === "uploading"
+                          ? "notices.continuingUpload"
+                          : "notices.continuing",
+                        { id: draftId! },
+                      )}
+                    </Notice>
+                  )}
+                </div>
+              )}
 
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              {phase === "uploading" ? (
+              <UploadContext
+                value={{
+                  uploads,
+                  locked,
+                  checking: phase === "checking",
+                  onRetry: () => formRef.current?.requestSubmit(),
+                }}
+              >
+                {/* No edits while uploading: the server already has these answers. */}
+                <fieldset disabled={locked} className="contents">
+                  {/* a. Request details */}
+                  <section className="section-light bg-card overflow-hidden rounded-2xl shadow-xl">
+                    <header className="border-border bg-muted/60 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-6 py-4 @lg:px-8">
+                      <h2 className="text-lg font-semibold">
+                        {t("sections.details")}
+                      </h2>
+                      <p className="text-muted-foreground text-xs">
+                        {t("number.label")}:{" "}
+                        {draftId ? (
+                          <bdi
+                            dir="ltr"
+                            className="text-foreground font-semibold"
+                          >
+                            {draftId}
+                          </bdi>
+                        ) : (
+                          t("number.pending")
+                        )}
+                      </p>
+                    </header>
+                    <div className="grid gap-x-5 gap-y-6 px-6 pt-5 pb-7 @lg:px-8 @3xl:grid-cols-2">
+                      <p className="text-muted-foreground text-xs @3xl:col-span-2">
+                        {t.rich("requiredNote", {
+                          mark: () => (
+                            <span className="text-destructive text-sm font-bold">
+                              *
+                            </span>
+                          ),
+                        })}
+                      </p>
+                      <FormField
+                        control={form.control}
+                        name="requestTitle"
+                        render={({ field }) => (
+                          <FormItem className="content-start">
+                            <FormLabel>
+                              {t("fields.requestTitle")}
+                              <RequiredMark />
+                            </FormLabel>
+                            <FormControl>
+                              <Input
+                                aria-required
+                                autoComplete="off"
+                                maxLength={200}
+                                placeholder={t("placeholders.requestTitle")}
+                                {...field}
+                                className={FIELD}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="providerName"
+                        render={({ field }) => (
+                          <FormItem className="content-start">
+                            <FormLabel>
+                              {t("fields.providerName")}
+                              <RequiredMark />
+                            </FormLabel>
+                            <FormControl>
+                              <Input
+                                aria-required
+                                autoComplete="organization"
+                                placeholder={t("placeholders.providerName")}
+                                {...field}
+                                className={FIELD}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="requestDescription"
+                        render={({ field }) => (
+                          <FormItem className="content-start @3xl:col-span-2">
+                            <FormLabel>
+                              {t("fields.requestDescription")}
+                              <RequiredMark />
+                            </FormLabel>
+                            <FormControl>
+                              <Textarea
+                                aria-required
+                                placeholder={t(
+                                  "placeholders.requestDescription",
+                                )}
+                                {...field}
+                                className={`${FIELD} field-sizing-content h-auto max-h-96 min-h-36 resize-none py-3 leading-7`}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </section>
+
+                  {/* b. Documents */}
+                  <section className="flex flex-col gap-5">
+                    <header className="flex flex-col gap-1">
+                      <h2 className="text-xl font-semibold">
+                        {t("sections.documents")}
+                      </h2>
+                      <p className="text-muted-foreground text-sm">
+                        {t("documentsHint")}
+                      </p>
+                    </header>
+                    <div className="grid grid-cols-2 gap-x-5 gap-y-7 @lg:grid-cols-4 @[40rem]:gap-x-3.5 @3xl:gap-x-5">
+                      {requestConfig.requiredDocuments.map((key) => (
+                        <FormField
+                          key={key}
+                          control={form.control}
+                          name={`documents.${key}`}
+                          render={({ field }) => (
+                            <FormItem className="min-w-0 content-start">
+                              <DocumentSlot
+                                label={t(`documents.${key}`)}
+                                value={field.value}
+                                onChange={field.onChange}
+                              />
+                            </FormItem>
+                          )}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                </fieldset>
+              </UploadContext>
+            </div>
+
+            <aside className="mx-auto flex w-full max-w-80 flex-col gap-5 @[40rem]:sticky @[40rem]:top-20">
+              <Progress control={form.control} />
+              <div className="flex flex-col gap-3">
                 <Button
-                  type="button"
-                  variant="outline"
+                  type="submit"
                   size="lg"
-                  onClick={cancelUpload}
-                >
-                  {t("actions.cancelUpload")}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  onClick={onSaveDraft}
                   aria-disabled={busy !== null}
-                  aria-busy={busy === "draft"}
+                  aria-busy={busy === "submit"}
+                  className={PRIMARY}
                 >
-                  {busy === "draft" && (
+                  {busy === "submit" && (
                     <Loader2 className="animate-spin" aria-hidden />
                   )}
-                  {busy === "draft"
-                    ? t("actions.saving")
-                    : t("actions.saveDraft")}
+                  {phase === "uploading"
+                    ? t("actions.uploading")
+                    : phase === "checking"
+                      ? t("actions.checking")
+                      : busy === "submit"
+                        ? t("actions.submitting")
+                        : t("actions.submit")}
                 </Button>
-              )}
-              <Button
-                type="submit"
-                size="lg"
-                aria-disabled={busy !== null}
-                aria-busy={busy === "submit"}
-                className={PRIMARY}
-              >
-                {busy === "submit" && (
-                  <Loader2 className="animate-spin" aria-hidden />
-                )}
-                {phase === "uploading"
-                  ? t("actions.uploading")
-                  : phase === "checking"
-                    ? t("actions.checking")
-                    : busy === "submit"
-                      ? t("actions.submitting")
-                      : t("actions.submit")}
-              </Button>
-            </div>
-          </form>
-        </Form>
-
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
-          <section className="bg-card border-border rounded-2xl border p-6">
-            <h2 className="font-semibold">{t("aside.requiredDocuments")}</h2>
-            <p className="text-muted-foreground mt-1 text-xs">
-              {t("aside.progress", {
-                done: requiredDone,
-                total: requestConfig.requiredDocuments.length,
-              })}
-            </p>
-            <ul className="mt-4 flex flex-col gap-3 text-sm">
-              {requestConfig.requiredDocuments.map((key) => {
-                const done = documents[key] !== null;
-                return (
-                  <li key={key} className="flex items-start gap-2.5">
-                    {done ? (
-                      <CheckCircle2
-                        className="text-compliant-foreground mt-0.5 size-4 shrink-0"
-                        aria-hidden
-                      />
-                    ) : (
-                      <Circle
-                        className="text-muted-foreground mt-0.5 size-4 shrink-0"
-                        aria-hidden
-                      />
+                {phase === "uploading" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="w-full bg-transparent"
+                    onClick={cancelUpload}
+                  >
+                    {t("actions.cancelUpload")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="w-full bg-transparent"
+                    onClick={onSaveDraft}
+                    aria-disabled={busy !== null}
+                    aria-busy={busy === "draft"}
+                  >
+                    {busy === "draft" && (
+                      <Loader2 className="animate-spin" aria-hidden />
                     )}
-                    <span className={cn(!done && "text-muted-foreground")}>
-                      {t(`documents.${key}`)}
-                      <span className="sr-only">
-                        {" "}
-                        {done ? t("aside.attached") : t("aside.missing")}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-          <section className="section-navy rounded-2xl p-6">
-            <h2 className="font-semibold">{t("aside.nextTitle")}</h2>
-            <ol className="text-muted-foreground mt-3 flex list-decimal flex-col gap-2 ps-5 text-sm">
-              <li>{t("aside.next1")}</li>
-              <li>{t("aside.next2")}</li>
-              <li>{t("aside.next3")}</li>
-            </ol>
-          </section>
-        </aside>
-      </div>
-    </div>
+                    {busy === "draft"
+                      ? t("actions.saving")
+                      : t("actions.saveDraft")}
+                  </Button>
+                )}
+              </div>
+              <section className="border-border border-t pt-5">
+                <h2 className="text-sm font-semibold">{t("next.title")}</h2>
+                <ol className="text-muted-foreground marker:text-brand-teal mt-3 flex list-decimal flex-col gap-2 ps-5 text-sm marker:font-semibold">
+                  <li>{t("next.step1")}</li>
+                  <li>{t("next.step2")}</li>
+                  <li>{t("next.step3")}</li>
+                </ol>
+              </section>
+            </aside>
+          </div>
+        </form>
+      </Form>
+    </NavyPage>
   );
 }
 
-function Card({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
+/** How much is filled in. Apart, so typing redraws only this. */
+function Progress({ control }: { control: Control<RequestFormValues> }) {
+  const t = useTranslations("requests.form.progress");
+  const [title, provider, description, documents] = useWatch({
+    control,
+    name: ["requestTitle", "providerName", "requestDescription", "documents"],
+  });
+  const parts = [
+    title.trim(),
+    provider.trim(),
+    description.trim(),
+    ...requestConfig.requiredDocuments.map((key) => documents[key]),
+  ];
+  const done = parts.filter(Boolean).length;
   return (
-    <section className="bg-card border-border flex flex-col gap-5 rounded-2xl border p-6 sm:p-8">
-      <header className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {description && (
-          <p className="text-muted-foreground text-sm">{description}</p>
-        )}
-      </header>
-      {children}
-    </section>
+    <div className="flex flex-col gap-3">
+      <p className="text-lg font-semibold">
+        {done === parts.length
+          ? t("ready")
+          : t("count", { done, total: parts.length })}
+      </p>
+      <div aria-hidden className="flex gap-1">
+        {parts.map((_, i) => (
+          <span
+            key={i}
+            className={`h-1.5 flex-1 rounded-full transition-colors duration-500 ${i < done ? "bg-brand-teal" : "bg-white/15"}`}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -1,12 +1,14 @@
 "use client";
 
 import type { RequestSummary } from "@backend/requests/types";
+import { Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { AUTH_PRIMARY } from "@/components/auth/auth-ui";
-import { Submit } from "@/components/brand/elements";
+import { Wordmark } from "@/components/brand/elements";
 import { StatusBadge } from "@/components/brand/status-badge";
+import { NavyPage } from "@/components/portal/navy-page";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { formatDate } from "@/lib/format";
@@ -49,46 +51,54 @@ export function RequestConfirmation({
   ];
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 sm:px-8">
-      <section className="bg-card border-border flex flex-col items-center gap-4 rounded-2xl border p-8 text-center">
-        <Submit className="h-auto w-32" label={null} />
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
-        >
-          {t("title")}
-        </h1>
-        <p className="text-muted-foreground max-w-prose">
-          {t("body", { id: request.id })}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <bdi dir="ltr" className="text-lg font-semibold">
-            {request.id}
-          </bdi>
-          <StatusBadge status="submitted" />
-        </div>
-      </section>
-
-      <section className="bg-card border-border rounded-2xl border p-6 sm:p-8">
-        <h2 className="text-lg font-semibold">{t("summary")}</h2>
-        <dl className="divide-border mt-4 divide-y text-sm">
-          <Row label={t("submittedOn")}>
-            {request.submittedAt &&
-              formatDate(locale, new Date(request.submittedAt), {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-          </Row>
-          {rows.map(([label, value]) => (
-            <Row key={label} label={label}>
-              {value}
+    <NavyPage
+      title={t("title")}
+      description={t("body", { id: request.id })}
+      headingRef={headingRef}
+    >
+      <div className="relative">
+        <div
+          aria-hidden
+          className="absolute inset-0 rotate-[1.2deg] rounded-sm bg-[#e4d9c0]"
+        />
+        <section className="section-light relative rounded-sm bg-[#fdfaf2] px-6 pt-6 pb-8 shadow-[0_24px_60px_-12px_rgb(4_14_28/0.6)] sm:px-10 sm:pt-8 sm:pb-10">
+          <header className="border-brand-navy/80 flex items-end justify-between gap-4 border-b-2 pb-4">
+            <Wordmark className="h-12 w-auto" label={null} />
+            <div className="flex flex-col items-end gap-1.5">
+              <bdi dir="ltr" className="font-semibold">
+                {request.id}
+              </bdi>
+              <StatusBadge status="submitted" />
+            </div>
+          </header>
+          <h2 className="sr-only">{t("summary")}</h2>
+          <dl className="divide-border mt-4 divide-y text-sm">
+            <Row label={t("submittedOn")}>
+              {request.submittedAt &&
+                formatDate(locale, new Date(request.submittedAt), {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
             </Row>
-          ))}
-        </dl>
-      </section>
+            {rows.map(([label, value]) => (
+              <Row key={label} label={label}>
+                {value}
+              </Row>
+            ))}
+          </dl>
+          <div
+            aria-hidden
+            className="animate-in fade-in zoom-in-150 fill-mode-both ms-auto mt-6 w-fit delay-300 duration-300 motion-reduce:animate-none"
+          >
+            <div className="flex size-24 -rotate-12 flex-col items-center justify-center rounded-full border-4 border-double border-[#0e6a63] bg-[#2ec4b6]/15 leading-tight font-bold text-[#0e5f59]">
+              <Check className="size-6" strokeWidth={3} />
+              {t("stamp")}
+            </div>
+          </div>
+        </section>
+      </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+      <div className="section-navy mt-4 flex flex-col gap-3 bg-transparent! sm:flex-row sm:justify-center">
         <Button asChild size="lg" className={AUTH_PRIMARY}>
           <Link href="/employee/requests">{t("viewRequests")}</Link>
         </Button>
@@ -96,12 +106,13 @@ export function RequestConfirmation({
           type="button"
           variant="outline"
           size="lg"
+          className="bg-transparent"
           onClick={onStartAnother}
         >
           {t("another")}
         </Button>
       </div>
-    </div>
+    </NavyPage>
   );
 }
 

@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Notice } from "@/components/auth/auth-ui";
 import { Button } from "@/components/ui/button";
+import { loadPdfjs, PDFJS_FILES } from "@/lib/pdfjs";
 import { cn } from "@/lib/utils";
 
 /** The app's route for a regulation PDF (frontend/app/api/regulations/file) */
@@ -29,24 +30,16 @@ const opened = new Map<string, Promise<PDFDocumentProxy>>();
 function openPdf(url: string) {
   let pdf = opened.get(url);
   if (!pdf) {
-    pdf = import("pdfjs-dist").then((pdfjs) => {
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-        "pdfjs-dist/build/pdf.worker.min.mjs",
-        import.meta.url,
-      ).toString();
-      // Range requests: a big regulation is loaded a page at a time.
-      // The /pdfjs/ files are copied from pdfjs-dist by scripts/copy-pdfjs.mjs:
-      // without wasm/ a scanned page (CCITT, JBIG2, JPEG 2000) stays blank.
-      return pdfjs.getDocument({
-        url,
-        wasmUrl: "/pdfjs/wasm/",
-        standardFontDataUrl: "/pdfjs/standard_fonts/",
-        cMapUrl: "/pdfjs/cmaps/",
-        iccUrl: "/pdfjs/iccs/",
-        disableAutoFetch: true,
-        disableStream: true,
-      }).promise;
-    });
+    // Range requests: a big regulation is loaded a page at a time.
+    pdf = loadPdfjs().then(
+      (pdfjs) =>
+        pdfjs.getDocument({
+          url,
+          ...PDFJS_FILES,
+          disableAutoFetch: true,
+          disableStream: true,
+        }).promise,
+    );
     pdf.catch(() => opened.delete(url));
     opened.set(url, pdf);
   }

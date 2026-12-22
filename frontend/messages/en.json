@@ -35,7 +35,7 @@
     "uploading": "Upload not finished"
   },
   "hero": {
-    "title": "Regulatory assessment for every outsourcing request",
+    "title": "Artificial intelligence checks the request. The officer decides.",
     "description": "Submit an outsourcing request with its documents. TIBYAN assesses it against the regulations and shows its sources. The compliance officer reviews the result and decides.",
     "howItWorks": "How it works"
   },
@@ -113,6 +113,10 @@
     "analytics": {
       "title": "Officer analytics",
       "description": "Requests received and decided over time, gaps by priority and document, and the most cited regulations."
+    },
+    "scenes": {
+      "gap": "Gap found",
+      "regulation": "Rules on Outsourcing"
     }
   },
   "stats": {
@@ -144,16 +148,45 @@
       "a": "The request form asks for a title, the provider name and a description, plus four documents: the contract (agreement), the risk assessment, the commercial registration and the practice license."
     }
   },
-  "cta": {
-    "title": "Try TIBYAN with your compliance team",
-    "description": "Questions or a pilot for your bank: {email}",
-    "contact": "Contact us"
+  "contact": {
+    "title": "Contact us",
+    "description": "Have a question, or want to try TIBYAN at your bank? Write to us.",
+    "try": "Or try it yourself now:",
+    "form": {
+      "topic": "What is it about?",
+      "topics": {
+        "trial": "Try TIBYAN",
+        "question": "A question",
+        "support": "Help"
+      },
+      "name": "Name",
+      "bank": "Bank (optional)",
+      "message": "Message",
+      "send": "Send message",
+      "note": "We only use your email to reply to you.",
+      "email": "Email",
+      "sending": "Sending…",
+      "sent": {
+        "title": "We got your message",
+        "description": "Thank you. We will reply to you by email.",
+        "again": "Send another message"
+      },
+      "errors": {
+        "invalid": "Check the fields, then send again.",
+        "busy": "We are getting many messages now. Try again in ten minutes.",
+        "storage": "Your message could not be sent. Try again.",
+        "nameRequired": "Enter your name.",
+        "emailRequired": "Enter your email.",
+        "email": "Enter a valid email, like name@bank.com",
+        "messageRequired": "Write your message."
+      }
+    }
   },
   "footer": {
     "tagline": "AI regulatory assessment for bank requests.",
-    "product": "Product",
-    "company": "Company",
-    "copyright": "© {year} TIBYAN. All rights reserved"
+    "copyright": "© {year} TIBYAN. All rights reserved",
+    "links": "Site links",
+    "top": "Back to top"
   },
   "elements": {
     "LogoMark": "Circle and check",
@@ -201,7 +234,7 @@
     }
   },
   "auth": {
-    "headline": "AI checks the request. People make the decision.",
+    "headline": "Artificial intelligence checks the request. The officer decides.",
     "subtext": "Submit banking requests, get them checked against SAMA regulations, and keep every finding traceable to its source.",
     "railLabel": "How TIBYAN works",
     "steps": {
@@ -404,11 +437,10 @@
     "form": {
       "metaTitle": "New outsourcing request",
       "title": "New outsourcing request",
-      "description": "Enter the request details and attach the four required documents. The AI review runs after you submit.",
-      "allRequired": "All fields are required unless marked optional.",
+      "description": "Write the request and attach its four documents.",
       "sections": {
         "details": "Request details",
-        "documents": "Documents"
+        "documents": "The four documents"
       },
       "fields": {
         "requestTitle": "Request title",
@@ -416,6 +448,8 @@
         "requestDescription": "Request description"
       },
       "placeholders": {
+        "requestTitle": "Example: IT support services",
+        "providerName": "The registered company name",
         "requestDescription": "What will the provider do for the bank, and in what scope?"
       },
       "documentsHint": "PDF, PNG or JPG, up to 10 MB each.",
@@ -454,20 +488,26 @@
         "cancelled": "Upload cancelled. Request {id} isn't submitted. Submit again to finish it.",
         "storage": "The document storage can't be reached right now. Try again in a few minutes."
       },
-      "aside": {
-        "requiredDocuments": "Required documents",
-        "progress": "{done} of {total} attached",
-        "attached": "attached",
-        "missing": "not attached yet",
-        "nextTitle": "What happens next",
-        "next1": "The AI review checks your fields and documents.",
-        "next2": "Anything missing shows on My requests for you to complete.",
-        "next3": "A compliance officer reviews the findings and decides."
+      "progress": {
+        "count": "{done} of {total} complete",
+        "ready": "Ready to submit"
+      },
+      "next": {
+        "title": "What happens after you submit?",
+        "step1": "TIBYAN reads the documents and assesses them against the regulations.",
+        "step2": "A compliance officer reviews the findings and decides.",
+        "step3": "The decision and its notes appear on My requests."
+      },
+      "requiredNote": "Fields marked with <mark></mark> are mandatory.",
+      "required": "(mandatory)",
+      "number": {
+        "label": "Request no.",
+        "pending": "given when you save or submit"
       }
     },
     "files": {
-      "dropOne": "Drag a file here, or choose one",
-      "hint": "PDF, PNG or JPG, up to {size} MB",
+      "choose": "Choose a file or drag it",
+      "drop": "Drop the file here",
       "attached": "Attached",
       "remove": "Remove",
       "removeNamed": "Remove {name}",
@@ -500,7 +540,8 @@
       "submittedOn": "Submitted on",
       "documents": "Documents",
       "viewRequests": "View my requests",
-      "another": "Submit another request"
+      "another": "Submit another request",
+      "stamp": "Sent"
     },
     "list": {
       "metaTitle": "My requests",

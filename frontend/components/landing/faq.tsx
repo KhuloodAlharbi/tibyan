@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 
+import { DisplayText } from "@/components/typography/arabic-display";
 import {
   Accordion,
   AccordionContent,
@@ -17,7 +18,7 @@ export function Faq({ className }: { className?: string }) {
     <Section id="about" className={className}>
       <div className="max-w-container mx-auto flex flex-col items-center gap-8">
         <h2 className="tb-headline text-center text-3xl font-semibold sm:text-5xl">
-          {t("title")}
+          <DisplayText text={t("title")} />
         </h2>
         <Accordion type="single" collapsible className="w-full max-w-[800px]">
           {ITEMS.map((key) => (

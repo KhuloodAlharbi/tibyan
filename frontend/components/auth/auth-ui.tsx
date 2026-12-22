@@ -3,6 +3,7 @@
 import { AlertCircle, CheckCircle2, Clock, Info } from "lucide-react";
 import * as React from "react";
 
+import { DisplayText } from "@/components/typography/arabic-display";
 import { cn } from "@/lib/utils";
 
 export function AuthHeading({
@@ -19,12 +20,14 @@ export function AuthHeading({
       <h1
         ref={headingRef}
         tabIndex={headingRef ? -1 : undefined}
-        className="text-3xl font-semibold tracking-tight outline-none"
+        className="tb-headline text-3xl font-semibold outline-none sm:text-4xl xl:text-5xl"
       >
-        {title}
+        <DisplayText text={title} />
       </h1>
       {description && (
-        <p className="text-muted-foreground text-base">{description}</p>
+        <p className="text-muted-foreground text-base sm:text-lg">
+          {description}
+        </p>
       )}
     </header>
   );

@@ -43,7 +43,8 @@ const normalizeSentence = (text: string) =>
     .trim();
 
 // Marks apply only when a heading is this exact sentence, never to the same
-// words elsewhere. Today: the landing hero and the auth panel headline.
+// words elsewhere. Used by the landing hero and the auth panel headline, with
+// the same two ideas marked in both languages.
 const sentenceMarks: { sentence: string; marks: HeadingMark[] }[] = [
   {
     sentence: "الذكاء الاصطناعي يفحص الطلب، والقرار لصاحب الصلاحية.",
@@ -58,6 +59,14 @@ const sentenceMarks: { sentence: string; marks: HeadingMark[] }[] = [
       },
     ],
   },
+  {
+    sentence:
+      "Artificial intelligence checks the request. The officer decides.",
+    marks: [
+      { phrase: "Artificial intelligence", style: HIGHLIGHT },
+      { phrase: "The officer", style: RED_UNDERLINE },
+    ],
+  },
 ];
 
 export function marksForSentence(text: string): HeadingMark[] | undefined {
@@ -66,12 +75,36 @@ export function marksForSentence(text: string): HeadingMark[] | undefined {
     ?.marks;
 }
 
-// One decorated word per headline. The text itself lives in messages/ar.json.
-export const arabicDisplay: Record<
-  "heroTitle" | "authHeadline",
-  { kashida?: KashidaSpec & { word: string }; swash?: boolean }
-> = {
-  // Kashida after ح in يفحص.
-  heroTitle: { kashida: { word: "يفحص", at: 3, length: 2 }, swash: true },
-  authHeadline: { kashida: { word: "يفحص", at: 3, length: 2 }, swash: true },
+// Where the kashida goes in each headline word: after letter `at`, one per
+// word. Words not listed stay plain, which keeps a line readable. The text
+// itself lives in messages/ar.json, without tatweel.
+export const KASHIDA: Record<string, KashidaSpec> = {
+  ستستخدم: { at: 5, length: 1 },
+  تبيان: { at: 3, length: 2 },
+  يفحص: { at: 3, length: 2 },
+  الاصطناعي: { at: 6, length: 1 },
+  والقرار: { at: 4, length: 1 },
+  الصلاحية: { at: 6, length: 1 },
+  مسار: { at: 2, length: 1 },
+  الرفع: { at: 4, length: 1 },
+  القرار: { at: 3, length: 2 },
+  لمراجعة: { at: 5, length: 1 },
+  الطلبات: { at: 5, length: 2 },
+  المصرفية: { at: 6, length: 1 },
+  الأسئلة: { at: 4, length: 1 },
+  الشائعة: { at: 3, length: 2 },
+  تواصل: { at: 4, length: 2 },
+  معنا: { at: 3, length: 1 },
+  المؤشرات: { at: 5, length: 2 },
+  الأنظمة: { at: 5, length: 2 },
+  إسناد: { at: 3, length: 2 },
+  جديد: { at: 3, length: 1 },
+  رفع: { at: 2, length: 1 },
+  الطلب: { at: 4, length: 2 },
+  طلباتي: { at: 3, length: 2 },
+  التحقق: { at: 5, length: 2 },
+  تريد: { at: 3, length: 1 },
 };
+
+/** The one word that also gets swash letter forms. */
+export const SWASH_WORD = "يفحص";

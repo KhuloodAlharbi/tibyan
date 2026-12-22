@@ -1,5 +1,6 @@
 import { useLocale, useTranslations } from "next-intl";
 
+import { DisplayText } from "@/components/typography/arabic-display";
 import Glow from "@/components/ui/glow";
 import { Section } from "@/components/ui/section";
 import { cn } from "@/lib/utils";
@@ -27,7 +28,10 @@ export function Roles({ className }: { className?: string }) {
   return (
     <Section
       id="how-it-works"
-      className={cn("relative sm:py-16 md:pt-16 md:pb-10", className)}
+      className={cn(
+        "relative [--line-width:0] sm:py-16 md:pt-16 md:pb-10",
+        className,
+      )}
     >
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <Glow variant="center" />
@@ -35,7 +39,7 @@ export function Roles({ className }: { className?: string }) {
       <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-6">
         <div className="flex flex-col items-center gap-4 px-4 text-center">
           <h2 className="tb-headline text-3xl leading-tight font-semibold sm:text-5xl sm:leading-tight">
-            {t("title")}
+            <DisplayText text={t("title")} />
           </h2>
           <p className="tb-reading text-md text-muted-foreground max-w-[640px] font-medium sm:text-xl">
             {t("description")}

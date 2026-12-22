@@ -1,7 +1,7 @@
 import { useLocale } from "next-intl";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 
-import { marksForSentence } from "@/config/typography";
+import { KASHIDA, marksForSentence, SWASH_WORD } from "@/config/typography";
 import { cn } from "@/lib/utils";
 
 // Arabic display headings: kashida, swash and phrase marks.
@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 // added only when rendering, so messages/ar.json stays clean. Screen readers
 // and copy-paste get the clean text.
 //
-// Use only for big headlines (32px+): hero, auth panel, section titles.
+// Which words get one is set in config/typography.ts (KASHIDA), for every
+// headline at once. Use only for big headlines: hero, section and page titles.
 // No effect in English.
 
 const TATWEEL = "ـ";
@@ -86,30 +87,12 @@ export function applyKashida(word: string, { at, length = 1 }: KashidaSpec) {
   return clean.slice(0, insertAt) + TATWEEL.repeat(n) + clean.slice(insertAt);
 }
 
-/** Screen readers get `clean`; everyone else sees `decorated`. */
-function Decorated({ clean, decorated }: { clean: string; decorated: string }) {
-  if (clean === decorated) return <>{clean}</>;
-  return (
-    <>
-      <span className="sr-only">{clean}</span>
-      <span aria-hidden className="select-none">
-        {decorated}
-      </span>
-    </>
-  );
-}
-
-/** One decorated word. `<Kashida text="ثمانية" at={5} length={2} />` */
-export function Kashida({
-  text,
-  at,
-  length = 1,
-}: { text: string } & KashidaSpec) {
-  const locale = useLocale();
-  if (locale !== "ar") return <>{text}</>;
-  return (
-    <Decorated clean={text} decorated={applyKashida(text, { at, length })} />
-  );
+/** Adds the kashida set in KASHIDA to each word that has one. */
+function decorate(text: string) {
+  return text.replace(/[\u0621-\u0652]+/g, (word) => {
+    const spec = Object.hasOwn(KASHIDA, word) ? KASHIDA[word] : undefined;
+    return spec ? applyKashida(word, spec) : word;
+  });
 }
 
 /** Screen size from which the heading is 32px+. Smaller sizes render plain. */
@@ -162,77 +145,61 @@ function withMarks(text: string, marks: HeadingMark[] | undefined): ReactNode {
   return parts;
 }
 
-export interface DisplayHeadingProps {
-  as?: ElementType;
-  /** Text from messages, without tatweel. */
+/**
+ * A headline's words, for use inside any heading: kashida in Arabic, plus
+ * the marks set for this exact sentence. The text comes in without tatweel.
+ */
+export function DisplayText({
+  text,
+  decorateFrom = "always",
+}: {
   text: string;
-  /** The one decorated word and where its kashida goes. */
-  kashida?: KashidaSpec & { word: string };
-  /** Swash on the decorated word only. */
-  swash?: boolean;
-  /** Defaults to the marks set for this exact sentence in config/typography.ts. */
-  marks?: HeadingMark[];
-  /** Screen size from which kashida and swash show. */
+  /** Screen size from which kashida and swash show */
   decorateFrom?: DecorateFrom;
-  className?: string;
-  style?: CSSProperties;
-  id?: string;
+}) {
+  const locale = useLocale();
+  const marks = marksForSentence(text);
+  const plain = withMarks(text, marks);
+  const decorated = locale === "ar" ? decorate(text) : text;
+  if (decorated === text) return <>{plain}</>;
+
+  const show = SHOW[decorateFrom];
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className={cn("select-none", show.decorated)}>
+        {withMarks(decorated, [
+          ...(marks ?? []).map((mark) => ({
+            ...mark,
+            phrase: decorate(mark.phrase),
+          })),
+          { phrase: decorate(SWASH_WORD), className: SWASH },
+        ])}
+      </span>
+      {show.plain && (
+        <span aria-hidden className={show.plain}>
+          {plain}
+        </span>
+      )}
+    </>
+  );
 }
 
-/** Headline in Serif Text Bold (Arabic), with optional kashida, swash and marks. */
+/** Headline in Serif Text Bold (Arabic), with its kashida and marks. */
 export function DisplayHeading({
   as: Tag = "h2",
   text,
-  kashida,
-  swash = false,
-  marks,
-  decorateFrom = "always",
+  decorateFrom,
   className,
-  style,
-  id,
-}: DisplayHeadingProps) {
-  const locale = useLocale();
-  marks ??= marksForSentence(text);
-  let content: ReactNode = withMarks(text, marks);
-
-  if (locale === "ar" && kashida) {
-    const words = text.split(/(\s+)/); // keep spaces
-    const target = words.findIndex(
-      (w) => w.replace(/[،.؛:!؟]+$/, "") === kashida.word,
-    );
-    if (target === -1) {
-      if (process.env.NODE_ENV !== "production") {
-        console.warn(
-          `[DisplayHeading] word "${kashida.word}" not found in "${text}".`,
-        );
-      }
-    } else {
-      const punct = words[target].slice(kashida.word.length);
-      const word = applyKashida(kashida.word, kashida);
-      if (word !== kashida.word || swash) {
-        const show = SHOW[decorateFrom];
-        content = (
-          <>
-            <span className="sr-only">{text}</span>
-            <span aria-hidden className={cn("select-none", show.decorated)}>
-              {withMarks(words.slice(0, target).join(""), marks)}
-              <span className={cn(swash && SWASH)}>{word}</span>
-              {withMarks(punct + words.slice(target + 1).join(""), marks)}
-            </span>
-            {show.plain && (
-              <span aria-hidden className={show.plain}>
-                {withMarks(text, marks)}
-              </span>
-            )}
-          </>
-        );
-      }
-    }
-  }
-
+}: {
+  as?: ElementType;
+  text: string;
+  decorateFrom?: DecorateFrom;
+  className?: string;
+}) {
   return (
-    <Tag id={id} style={style} className={cn("tb-headline", className)}>
-      {content}
+    <Tag className={cn("tb-headline", className)}>
+      <DisplayText text={text} decorateFrom={decorateFrom} />
     </Tag>
   );
 }
