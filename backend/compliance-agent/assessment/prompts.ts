@@ -390,6 +390,36 @@ ASSESSMENT RULES:
    document satisfies its own part, it is
    compliant.
 
+8. DOCUMENT PRESENCE AND ASSESSMENT SCOPE:
+
+   submitted_document_types lists the document
+   types available in the request's retrieval
+   results.
+
+   Assess only the obligations that belong to
+   the current document_type.
+
+   Never report another document as missing
+   merely because it is not included in the
+   current document's text.
+
+   If another document type is listed in
+   submitted_document_types, do not claim that
+   it was not submitted.
+
+   For example, a commercial registration does
+   not need to contain the practice license,
+   and a practice license does not need to
+   contain the commercial registration.
+
+   Document presence does not establish its
+   validity, authenticity, scope or compliance.
+
+   If another document's contents are needed
+   to establish compliance, do not invent them.
+   Leave that obligation to its own assessment
+   or report insufficient evidence when needed.
+
 ASSESSMENT STATUSES:
 
 - compliant:
@@ -510,6 +540,8 @@ IMPORTANT:
 
 - If applicability cannot be established,
   use insufficient_evidence.
+
+
 
 ${requirementOnly}
 EVIDENCE RULES:

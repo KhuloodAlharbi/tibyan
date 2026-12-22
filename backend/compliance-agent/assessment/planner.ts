@@ -25,6 +25,8 @@ export interface AssessmentTask {
 
   source_evidence: RetrievedEvidence[];
 
+  submitted_document_types?: DocumentType[];
+
   issues: string[];
 
   /** Already assessed by the version being retried; only its review failed */
@@ -302,6 +304,10 @@ export function buildAssessmentPlan(
         requirement,
 
         document_type: documentType,
+
+        submitted_document_types: evidence.documents.map(
+          (item) => item.document_type
+        ),
 
         document_id:
           document?.document_id ?? null,

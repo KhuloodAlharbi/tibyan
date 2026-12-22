@@ -365,6 +365,8 @@ const describeTask = (task: AssessmentTask, candidates: DocumentCandidate[] = []
     source_chunk_ids: task.requirement.source_chunk_ids,
     document_type: task.document_type,
     other_document_types: otherDocumentTypes(task),
+    submitted_document_types:
+     task.submitted_document_types ?? [],
     retrieval_issues: task.issues,
     ...taskDates(task),
     ...(isClauseReview(task.requirement.requirement_id) ? {

@@ -200,6 +200,20 @@ IMPORTANT:
 
 - Return only structured JSON.
 
+- Assess only obligations belonging to the
+  current document_type.
+
+- Reject any finding that claims another
+  document is missing solely because it is
+  absent from the current document's text.
+
+- If a document type is listed in
+  submitted_document_types, reject any claim
+  that this document was not submitted.
+
+- Do not confuse document presence with
+  validity, authenticity or compliance.
+
 - Never approve or reject the overall
   request.
 `.trim();
@@ -597,6 +611,13 @@ const describeFinding = (task: AssessmentTask, finding: Finding) => ({
   source_text: task.requirement.source_text,
   source_chunk_ids: task.requirement.source_chunk_ids,
   document_type: task.document_type,
+  submitted_document_types:
+   task.submitted_document_types ?? [],
+
+  other_document_types:
+   (task.requirement.document_types ?? []).filter(
+     (type) => type !== task.document_type
+  ),
   retrieval_issues: task.issues,
   ...taskDates(task),
   ...(isClauseReview(task.requirement.requirement_id) && task.clauses[0]?.context
