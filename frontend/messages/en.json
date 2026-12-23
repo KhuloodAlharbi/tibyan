@@ -89,34 +89,22 @@
     }
   },
   "features": {
-    "title": "Built for how bank requests are actually reviewed",
-    "assessment": {
-      "title": "AI assessment",
-      "description": "Once a request is submitted, TIBYAN reads its documents and assesses them against the regulations."
+    "title": "What does TIBYAN do?",
+    "read": {
+      "word": "It reads",
+      "note": "the documents, and checks them against the regulations."
     },
-    "cited": {
-      "title": "Every gap has a source",
-      "description": "Each gap TIBYAN finds shows the regulation text it is based on."
+    "cite": {
+      "word": "It cites",
+      "note": "the regulation behind every gap."
     },
     "follow": {
-      "title": "Follow every request",
-      "description": "Employees see the status of each request, the officer's decision and any notes."
+      "word": "It follows",
+      "note": "each request, up to the decision."
     },
-    "documents": {
-      "title": "Four documents, one review",
-      "description": "The contract, risk assessment, commercial registration and practice license are reviewed together."
-    },
-    "officerDecides": {
-      "title": "The officer decides",
-      "description": "AI findings are advisory. The compliance officer reviews them and records the decision."
-    },
-    "analytics": {
-      "title": "Officer analytics",
-      "description": "Requests received and decided over time, gaps by priority and document, and the most cited regulations."
-    },
-    "scenes": {
-      "gap": "Gap found",
-      "regulation": "Rules on Outsourcing"
+    "decide": {
+      "word": "The officer decides",
+      "note": "TIBYAN only advises."
     }
   },
   "stats": {

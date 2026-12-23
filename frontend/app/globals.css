@@ -715,14 +715,6 @@
 .tb-scene[data-on] [data-f] {
   animation-play-state: running;
 }
-.tb-scene [data-f="fade"] {
-  animation-name: tb-f-fade;
-  animation-duration: 0.3s;
-}
-.tb-scene [data-f="ink"] {
-  animation-name: tb-f-ink;
-  animation-duration: 0.3s;
-}
 .tb-scene [data-f="pop"] {
   animation-name: tb-f-pop;
   animation-duration: 0.35s;
@@ -742,19 +734,22 @@
   transform-origin: top;
   animation-name: tb-f-drop;
 }
-.tb-scene [data-f="grow"] {
-  transform-origin: bottom;
-  animation-name: tb-f-drop;
-  animation-duration: 0.8s;
-}
-.tb-scene [data-f="gather"] {
-  animation-name: tb-f-gather;
-  animation-duration: 1.1s;
-}
-.tb-scene [data-f="sweep"] {
-  animation-name: tb-f-sweep;
-  animation-duration: 2.2s;
+.tb-scene [data-f="read"],
+.tb-scene [data-f="scan"] {
+  animation-duration: 1.6s;
   animation-timing-function: ease-in-out;
+}
+.tb-scene [data-f="read"] {
+  --hidden: inset(-20% 105% -20% -5%);
+  clip-path: inset(-20% -5%);
+  animation-name: tb-f-read;
+}
+[dir="rtl"] .tb-scene [data-f="read"] {
+  --hidden: inset(-20% -5% -20% 105%);
+}
+.tb-scene [data-f="scan"] {
+  opacity: 0;
+  animation-name: tb-f-scan;
 }
 .tb-scene [data-f="rise"] {
   animation-name: tb-f-rise;
@@ -770,16 +765,6 @@
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-}
-@keyframes tb-f-fade {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes tb-f-ink {
-  from {
-    color: var(--foreground);
   }
 }
 @keyframes tb-f-pop {
@@ -807,23 +792,22 @@
     transform: scaleY(0);
   }
 }
-@keyframes tb-f-gather {
+@keyframes tb-f-read {
   from {
-    opacity: 0.35;
-    transform: translate(var(--x), var(--y)) rotate(var(--r));
+    clip-path: var(--hidden);
   }
 }
-@keyframes tb-f-sweep {
+@keyframes tb-f-scan {
   from {
+    inset-inline-start: 0;
     opacity: 1;
-    transform: translateY(-3.5rem);
   }
-  85% {
+  90% {
     opacity: 1;
   }
   to {
+    inset-inline-start: 100%;
     opacity: 0;
-    transform: translateY(13rem);
   }
 }
 @keyframes tb-f-rise {
@@ -847,9 +831,6 @@
 @media (prefers-reduced-motion: reduce) {
   .tb-scene [data-f] {
     animation: none !important;
-  }
-  .tb-scene [data-f="sweep"] {
-    opacity: 0;
   }
 }
 
