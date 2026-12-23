@@ -1,0 +1,12 @@
+# Build context for backend/Dockerfile (the Python retrieval service).
+# Allowlist: everything is left out, then only what the image needs is added back.
+# This keeps .env, logs, caches, tests, evaluation data (answer key) and the
+# TypeScript code (built into the frontend image) out of the image.
+*
+
+!requirements.txt
+!app/
+
+# Python bytecode inside app/
+**/__pycache__
+**/*.py[cod]

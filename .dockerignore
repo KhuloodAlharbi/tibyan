@@ -1,0 +1,37 @@
+# Build context for frontend/Dockerfile (container: Next.js + compliance agent).
+# Built from the repository root because the app also compiles the agent's
+# TypeScript in ../backend and imports ../docs/schemas.
+# The Python API (backend/app) has its own image: see backend/.dockerignore.
+# Allowlist: everything is left out, then only what the build needs is added back.
+# If the frontend starts importing a new backend folder, add it here.
+*
+
+!frontend/
+
+# Backend TypeScript imported by the app (@backend/...).
+!backend/assistant/
+!backend/azure/
+!backend/compliance-agent/
+!backend/config/
+!backend/contact/
+!backend/qa/
+!backend/regulations/
+!backend/requests/
+!backend/db.ts
+!backend/logs.ts
+
+!docs/schemas/request.v1.schema.json
+
+# Secrets: never in the image (settings come from the container's environment).
+**/.env
+**/.env.*
+
+# Installed or generated in the build itself.
+**/node_modules
+frontend/.next
+frontend/public/pdfjs
+**/*.tsbuildinfo
+
+# Docs and local tool files.
+**/*.md
+**/.claude
