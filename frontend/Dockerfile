@@ -46,6 +46,10 @@ WORKDIR /app/frontend
 
 COPY --from=build --chown=node:node /app/frontend ./
 
+# backend/logs.ts writes the app's log files to /app/backend/logs.
+# The non-root user cannot create folders in /app, so create it here.
+RUN mkdir -p /app/backend/logs && chown node:node /app/backend/logs
+
 # The official Node image's non-root user.
 USER node
 EXPOSE 3000
