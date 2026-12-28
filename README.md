@@ -20,6 +20,10 @@ regulations (for example SAMA's outsourcing rules) and gives the compliance offi
 
 The interface is available in Arabic and English.
 
+## Data
+
+The project data is on Google Drive: [TIBYAN data](https://drive.google.com/drive/folders/1gLV2oaZG4PfvUMs1atMOScpR7_3PZjdn)
+
 ## How it works
 
 ```text
